@@ -316,13 +316,5 @@ If you add new functionality, keep the following in mind:
 * avoid duplicating authentication logic
 * add tests for new behavior
 
-## License
-
-Keep the license and attribution notices required by the code you distribute.
-
-Your own additions and refactors should be documented clearly in the changelog or README.
-
-## Final word
 
 AlphaForge is a research framework for alpha template generation, validation, simulation, and mining. The goal is to keep the system practical, extensible, and understandable while improving template quality and workflow speed.
-
