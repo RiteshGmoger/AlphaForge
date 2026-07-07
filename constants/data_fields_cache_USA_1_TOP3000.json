@@ -1,0 +1,5979 @@
+[
+  {
+    "id": "actual_cashflow_per_share_value_quarterly",
+    "description": "Cash Flow Per Share - actual value for the quarter",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4684,
+    "userCount": 285,
+    "alphaCount": 400,
+    "themes": []
+  },
+  {
+    "id": "actual_dividend_value_quarterly",
+    "description": "Dividend - Actual value for the quarter",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.612,
+    "userCount": 88,
+    "alphaCount": 110,
+    "themes": []
+  },
+  {
+    "id": "actual_eps_value_quarterly",
+    "description": "Earnings Per Share (Income Statement/Per Share) (Actual)",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 447,
+    "alphaCount": 810,
+    "themes": []
+  },
+  {
+    "id": "actual_sales_value_annual",
+    "description": "Sales - Actual Value",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9943,
+    "userCount": 240,
+    "alphaCount": 316,
+    "themes": []
+  },
+  {
+    "id": "actual_sales_value_quarterly",
+    "description": "Sales - Value in financial services income statement (in millions)",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 276,
+    "alphaCount": 421,
+    "themes": []
+  },
+  {
+    "id": "actuals_reporting_currency",
+    "description": "Home currency of instrument",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9876,
+    "userCount": 129,
+    "alphaCount": 268,
+    "themes": []
+  },
+  {
+    "id": "actuals_value_currency_code",
+    "description": "Pricing Currency where the security trades",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 3003,
+    "alphaCount": 4274,
+    "themes": []
+  },
+  {
+    "id": "adj_net_income_avg",
+    "description": "Average adjusted net profit, excluding non-recurring items, for the period.",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.8557,
+    "userCount": 43,
+    "alphaCount": 64,
+    "themes": []
+  },
+  {
+    "id": "adj_net_income_median",
+    "description": "Median adjusted net profit, excluding non-recurring items, for the period.",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.8557,
+    "userCount": 21,
+    "alphaCount": 24,
+    "themes": []
+  },
+  {
+    "id": "adj_net_income_stddev",
+    "description": "Standard deviation of adjusted net profit estimates, excluding non-recurring items.",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5597,
+    "userCount": 19,
+    "alphaCount": 19,
+    "themes": []
+  },
+  {
+    "id": "anl4_adjusted_netincome_ft",
+    "description": "Adjusted net income - forecast type (revision/new/...)",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "coverage": 0.8706,
+    "userCount": 26336,
+    "alphaCount": 51888,
+    "themes": []
+  },
+  {
+    "id": "anl4_ads1detailafv110_bk",
+    "description": "Broker name (int)",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.688,
+    "userCount": 99,
+    "alphaCount": 192,
+    "themes": []
+  },
+  {
+    "id": "anl4_ads1detailafv110_estvalue",
+    "description": "Estimation value",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6878,
+    "userCount": 86,
+    "alphaCount": 160,
+    "themes": []
+  },
+  {
+    "id": "anl4_ads1detailafv110_person",
+    "description": "Broker Id",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.688,
+    "userCount": 350,
+    "alphaCount": 853,
+    "themes": []
+  },
+  {
+    "id": "anl4_ads1detailafv110_prevval",
+    "description": "The Previous Estimation of Financial Item",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6856,
+    "userCount": 69,
+    "alphaCount": 126,
+    "themes": []
+  },
+  {
+    "id": "anl4_ads1detailqfv110_bk",
+    "description": "Broker name (int)",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6295,
+    "userCount": 238,
+    "alphaCount": 586,
+    "themes": []
+  },
+  {
+    "id": "anl4_ads1detailqfv110_estvalue",
+    "description": "Estimation value",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6292,
+    "userCount": 63,
+    "alphaCount": 132,
+    "themes": []
+  },
+  {
+    "id": "anl4_ads1detailqfv110_person",
+    "description": "Broker Id",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6295,
+    "userCount": 305,
+    "alphaCount": 329,
+    "themes": []
+  },
+  {
+    "id": "anl4_ads1detailqfv110_prevval",
+    "description": "The previous estimation of financial item",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6268,
+    "userCount": 161,
+    "alphaCount": 361,
+    "themes": []
+  },
+  {
+    "id": "anl4_adxqfv110_down",
+    "description": "Number of lower estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6979,
+    "userCount": 889,
+    "alphaCount": 1036,
+    "themes": []
+  },
+  {
+    "id": "anl4_adxqfv110_high",
+    "description": "The highest estimation",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6979,
+    "userCount": 84,
+    "alphaCount": 114,
+    "themes": []
+  },
+  {
+    "id": "anl4_adxqfv110_low",
+    "description": "The lowest estimation",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6979,
+    "userCount": 534,
+    "alphaCount": 592,
+    "themes": []
+  },
+  {
+    "id": "anl4_adxqfv110_mean",
+    "description": "Mean of estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6979,
+    "userCount": 94,
+    "alphaCount": 115,
+    "themes": []
+  },
+  {
+    "id": "anl4_adxqfv110_median",
+    "description": "Median of estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6979,
+    "userCount": 95,
+    "alphaCount": 119,
+    "themes": []
+  },
+  {
+    "id": "anl4_adxqfv110_numest",
+    "description": "The number of forecasts counted in aggregation",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6979,
+    "userCount": 1118,
+    "alphaCount": 1516,
+    "themes": []
+  },
+  {
+    "id": "anl4_adxqfv110_pu",
+    "description": "The number of upper estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.6979,
+    "userCount": 2626,
+    "alphaCount": 4883,
+    "themes": []
+  },
+  {
+    "id": "anl4_ady_down",
+    "description": "Number of lower estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.7196,
+    "userCount": 101,
+    "alphaCount": 133,
+    "themes": []
+  },
+  {
+    "id": "anl4_ady_high",
+    "description": "The highest estimation",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.7196,
+    "userCount": 58,
+    "alphaCount": 83,
+    "themes": []
+  },
+  {
+    "id": "anl4_ady_low",
+    "description": "The lowest estimation",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.7196,
+    "userCount": 53,
+    "alphaCount": 92,
+    "themes": []
+  },
+  {
+    "id": "anl4_ady_mean",
+    "description": "Mean of estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.7196,
+    "userCount": 38,
+    "alphaCount": 49,
+    "themes": []
+  },
+  {
+    "id": "anl4_ady_median",
+    "description": "Median of estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.7196,
+    "userCount": 33,
+    "alphaCount": 42,
+    "themes": []
+  },
+  {
+    "id": "anl4_ady_numest",
+    "description": "The number of forecasts counted in aggregation",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.7196,
+    "userCount": 754,
+    "alphaCount": 1024,
+    "themes": []
+  },
+  {
+    "id": "anl4_ady_pu",
+    "description": "The number of upper estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "coverage": 0.7196,
+    "userCount": 2266,
+    "alphaCount": 5677,
+    "themes": []
+  },
+  {
+    "id": "anl4_af_cfps_value",
+    "description": "Cash Flow Per Share - Actual Value",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6156,
+    "userCount": 106,
+    "alphaCount": 137,
+    "themes": []
+  },
+  {
+    "id": "anl4_af_div_value",
+    "description": "Dividend - Actual value",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.758,
+    "userCount": 339,
+    "alphaCount": 409,
+    "themes": []
+  },
+  {
+    "id": "anl4_af_eps_value",
+    "description": "Earnings Per Share - Actual Value",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9956,
+    "userCount": 665,
+    "alphaCount": 824,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_actual",
+    "description": "Announced financial data",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9199,
+    "userCount": 59,
+    "alphaCount": 90,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_cfps_high",
+    "description": "Cash Flow Per Share - The highest estimation for the annual forecast",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6751,
+    "userCount": 68,
+    "alphaCount": 79,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_cfps_low",
+    "description": "Cash Flow Per Share - The lowest estimation for the upcoming fiscal year",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6751,
+    "userCount": 106,
+    "alphaCount": 131,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_cfps_mean",
+    "description": "Cash Flow Per Share - average of estimations for the annual frequency",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6751,
+    "userCount": 103,
+    "alphaCount": 139,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_cfps_median",
+    "description": "Cash Flow Per Share - Median value among forecasts for the annual frequency",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6751,
+    "userCount": 294,
+    "alphaCount": 345,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_cfps_number",
+    "description": "Cash Flow Per Share - number of estimations for annual frequency",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6751,
+    "userCount": 179,
+    "alphaCount": 218,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_div_high",
+    "description": "Dividend per share - The highest estimation for the annual forecast.",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.8232,
+    "userCount": 46,
+    "alphaCount": 49,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_div_low",
+    "description": "Dividend - The lowest estimation for the annual forecast",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.8232,
+    "userCount": 52,
+    "alphaCount": 60,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_div_mean",
+    "description": "Dividend per share - average of estimations for annual frequency",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.8232,
+    "userCount": 61,
+    "alphaCount": 64,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_div_median",
+    "description": "Dividend per share - Median value among forecasts",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.8232,
+    "userCount": 47,
+    "alphaCount": 68,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_div_number",
+    "description": "Number of estimations for Dividend per share - annually",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.8232,
+    "userCount": 82,
+    "alphaCount": 90,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_div_std",
+    "description": "Dividend per share - standard deviation of estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3948,
+    "userCount": 28,
+    "alphaCount": 31,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_dts_spe",
+    "description": "Earnings per share - standard deviation of estimations",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.691,
+    "userCount": 163,
+    "alphaCount": 196,
+    "themes": []
+  },
+  {
+    "id": "anl4_afv4_eps_high",
+    "description": "Earnings per share - The highest estimation",
+    "dataset": {
+      "id": "analyst4",
+      "name": "Analyst Estimate Data for Equity"
+    },
+    "category": {
+      "id": "analyst",
+      "name": "Analyst"
+    },
+    "subcategory": {
+      "id": "analyst-analyst-estimates",
+      "name": "Analyst Estimates"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 694,
+    "alphaCount": 1020,
+    "themes": []
+  },
+  {
+    "id": "beta_last_30_days_spy",
+    "description": "The rolling beta value of the security relative to SPY, calculated via regression over the last 30 calendar days, representing market sensitivity",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9765,
+    "userCount": 670,
+    "alphaCount": 1531,
+    "themes": []
+  },
+  {
+    "id": "beta_last_360_days_spy",
+    "description": "The rolling beta value of the security relative to SPY, calculated via regression over the last 360 calendar days, representing market sensitivity",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9482,
+    "userCount": 860,
+    "alphaCount": 1549,
+    "themes": []
+  },
+  {
+    "id": "beta_last_60_days_spy",
+    "description": "The rolling beta value of the security relative to SPY, calculated via regression over the last 60 calendar days, representing market sensitivity",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9752,
+    "userCount": 851,
+    "alphaCount": 1874,
+    "themes": []
+  },
+  {
+    "id": "beta_last_90_days_spy",
+    "description": "The rolling beta value of the security relative to SPY, calculated via regression over the last 90 calendar days, representing market sensitivity",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9734,
+    "userCount": 587,
+    "alphaCount": 1499,
+    "themes": []
+  },
+  {
+    "id": "correlation_last_30_days_spy",
+    "description": "The Pearson correlation coefficient of daily log returns between the security and SPY, calculated over the most recent 30 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9765,
+    "userCount": 530,
+    "alphaCount": 1201,
+    "themes": []
+  },
+  {
+    "id": "correlation_last_360_days_spy",
+    "description": "The Pearson correlation coefficient of daily log returns between the security and SPY, calculated over the most recent 360 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9482,
+    "userCount": 842,
+    "alphaCount": 1521,
+    "themes": []
+  },
+  {
+    "id": "correlation_last_60_days_spy",
+    "description": "The Pearson correlation coefficient of daily log returns between the security and SPY, calculated over the most recent 60 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9752,
+    "userCount": 949,
+    "alphaCount": 1692,
+    "themes": []
+  },
+  {
+    "id": "correlation_last_90_days_spy",
+    "description": "The Pearson correlation coefficient of daily log returns between the security and SPY, calculated over the most recent 90 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9734,
+    "userCount": 508,
+    "alphaCount": 1054,
+    "themes": []
+  },
+  {
+    "id": "systematic_risk_last_30_days",
+    "description": "The portion of the security’s return variance attributed to systematic (market) risk, quantified as R² from a regression on SPY, over the last 30 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.965,
+    "userCount": 474,
+    "alphaCount": 957,
+    "themes": []
+  },
+  {
+    "id": "systematic_risk_last_360_days",
+    "description": "The portion of the security’s return variance attributed to systematic (market) risk, quantified as R² from a regression on SPY, over the last 360 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.937,
+    "userCount": 816,
+    "alphaCount": 1368,
+    "themes": []
+  },
+  {
+    "id": "systematic_risk_last_60_days",
+    "description": "The portion of the security’s return variance attributed to systematic (market) risk, quantified as R² from a regression on SPY, over the last 60 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9637,
+    "userCount": 761,
+    "alphaCount": 1367,
+    "themes": []
+  },
+  {
+    "id": "systematic_risk_last_90_days",
+    "description": "The portion of the security’s return variance attributed to systematic (market) risk, quantified as R² from a regression on SPY, over the last 90 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9619,
+    "userCount": 1163,
+    "alphaCount": 2113,
+    "themes": []
+  },
+  {
+    "id": "unsystematic_risk_last_30_days",
+    "description": "The portion of return variance not explained by SPY (idiosyncratic risk), calculated as 1 minus R² over the last 30 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.965,
+    "userCount": 612,
+    "alphaCount": 1445,
+    "themes": []
+  },
+  {
+    "id": "unsystematic_risk_last_360_days",
+    "description": "The portion of return variance not explained by SPY (idiosyncratic risk), calculated as 1 minus R² over the last 360 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.937,
+    "userCount": 3765,
+    "alphaCount": 12199,
+    "themes": []
+  },
+  {
+    "id": "unsystematic_risk_last_60_days",
+    "description": "The portion of return variance not explained by SPY (idiosyncratic risk), calculated as 1 minus R² over the last 60 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9637,
+    "userCount": 1002,
+    "alphaCount": 2171,
+    "themes": []
+  },
+  {
+    "id": "unsystematic_risk_last_90_days",
+    "description": "The portion of return variance not explained by SPY (idiosyncratic risk), calculated as 1 minus R² over the last 90 calendar days",
+    "dataset": {
+      "id": "model51",
+      "name": "Systematic Risk Metrics"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-risk-models",
+      "name": "Risk Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.9619,
+    "userCount": 2229,
+    "alphaCount": 4631,
+    "themes": []
+  },
+  {
+    "id": "actual_earnings_per_share_2",
+    "description": "Actual earnings per share value reported in the news",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.7121,
+    "userCount": 12,
+    "alphaCount": 17,
+    "themes": []
+  },
+  {
+    "id": "actual_earnings_per_share_3",
+    "description": "Actual Earnings Per Share value conveyed by the news release",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.4467,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "actual_earnings_per_share_4",
+    "description": "Actual Earnings Per Share reported for day 1 in 'All Filter' module",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.8294,
+    "userCount": 11,
+    "alphaCount": 15,
+    "themes": []
+  },
+  {
+    "id": "actual_earnings_per_share_value",
+    "description": "Actual Earnings Per Share reported in the news release",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.8912,
+    "userCount": 6,
+    "alphaCount": 8,
+    "themes": []
+  },
+  {
+    "id": "actual_earnings_per_share_value_2_1555",
+    "description": "Actual Earnings Per Share value reported in the news",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.8865,
+    "userCount": 3,
+    "alphaCount": 3,
+    "themes": []
+  },
+  {
+    "id": "actual_earnings_per_share_value_afterhours",
+    "description": "The actual Earnings Per Share (EPS) value reported and mentioned in the news release",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.4467,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "actual_eps_value",
+    "description": "Actual reported Earnings Per Share on Day 1",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.8294,
+    "userCount": 5,
+    "alphaCount": 7,
+    "themes": []
+  },
+  {
+    "id": "actual_eps_value_2",
+    "description": "The actual Earnings Per Share value released in the news event",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.7121,
+    "userCount": 7,
+    "alphaCount": 9,
+    "themes": []
+  },
+  {
+    "id": "advantageous_position_flag",
+    "description": "Indicator of whether a long or short position would have been more favorable.",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 5,
+    "alphaCount": 9,
+    "themes": []
+  },
+  {
+    "id": "advantageous_position_flag_pre_filter",
+    "description": "Indicator for whether a long (1), neutral (0), or short (-1) position would have been more advantageous, based on move after the news in session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9427,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "after_hours_vwap_2",
+    "description": "Volume-Weighted Average Price after trade or post-market session on Day 1",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "after_hours_vwap_value",
+    "description": "Post session volume weighted average price",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.3426,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "after_session_vwap",
+    "description": "Volume weighted average price in the post-session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9664,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "afterhours_volume_weighted_avg_price",
+    "description": "Post-market Volume Weighted Average Price for the session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "aggregate_session_vwap_2",
+    "description": "Volume weighted average price for all sessions combined throughout the day",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.3533,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "aggregate_sessions_vwap",
+    "description": "Volume Weighted Average Price across all periods in the session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "all_sessions_volume_weighted_avg_price",
+    "description": "Volume Weighted Average Price for all trades during the session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.3552,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "all_sessions_vwap",
+    "description": "Volume Weighted Average Price calculated over all trades within the event window or current day (D1) for the \"All\" session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "annual_dividend_percent",
+    "description": "Dividend yield percentage for the stock",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.4837,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_dividend_percent_2_1555",
+    "description": "Dividend yield percentage (annual dividend divided by stock price)",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.4808,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_dividend_percent_of_share_price",
+    "description": "Dividend yield percentage for Day 1 in the filter module",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.487,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_dividend_yield",
+    "description": "Dividend yield (annual dividend / stock price) for the security on Day 1",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.487,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_dividend_yield_pct",
+    "description": "Dividend yield percentage for the stock in After Hours Day 1",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.4327,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_dividend_yield_pct_2",
+    "description": "Dividend yield ratio (annual dividend divided by stock price, in percentage)",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.4327,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_dividend_yield_percent",
+    "description": "Dividend yield percentage for the security on the session day",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.4315,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_dividend_yield_percent_2",
+    "description": "Dividend yield percentage for the stock on the event day during pre-market session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.4315,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_dividend_yield_percent_3",
+    "description": "Dividend yield percentage for the stock during the session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.4847,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "average_true_range_14_1555",
+    "description": "Fourteen-day Average True Range, a volatility measure",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "average_true_range_14d",
+    "description": "14-period Average True Range (ATR) for the security on the event day, representing recent volatility, in the \"All\" session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "average_true_range_14day",
+    "description": "Fourteen day Average True Range",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.958,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "average_true_range_14day_3",
+    "description": "Fourteen day Average True Range",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.958,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "average_true_range_14day_filter",
+    "description": "The average true range of the stock over the past fourteen days, measuring volatility",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9638,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "average_true_range_fourteen_periods",
+    "description": "Average True Range over the past 14 days for the security",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "best_position_indicator",
+    "description": "Long/Short indicator or signal for day 1 in 'All Filter' module",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 5,
+    "alphaCount": 10,
+    "themes": []
+  },
+  {
+    "id": "closing_session_volume_count",
+    "description": "Trading volume at main session close",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.3532,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "closing_volume",
+    "description": "Trading volume at the close of the main session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9488,
+    "userCount": 2,
+    "alphaCount": 5,
+    "themes": []
+  },
+  {
+    "id": "current_day_traded_volume",
+    "description": "Current day's session trading volume",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9677,
+    "userCount": 4,
+    "alphaCount": 4,
+    "themes": []
+  },
+  {
+    "id": "current_day_trading_volume",
+    "description": "Total trading volume during the current after-hours session on Day 1",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9677,
+    "userCount": 3,
+    "alphaCount": 3,
+    "themes": []
+  },
+  {
+    "id": "current_day_trading_volume_2",
+    "description": "Current trading volume in filter module on Day 1",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 12,
+    "alphaCount": 13,
+    "themes": []
+  },
+  {
+    "id": "current_day_volume",
+    "description": "Current trade volume for the security at the time of record/event within event day (D1), \"All\" session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 9,
+    "alphaCount": 9,
+    "themes": []
+  },
+  {
+    "id": "current_day_volume_2_1555",
+    "description": "Current session trading volume",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 10,
+    "alphaCount": 10,
+    "themes": []
+  },
+  {
+    "id": "current_to_average_volume_ratio",
+    "description": "Current session's volume divided by movement volume (Curr_Vol / Mov_Vol)",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.966,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "current_to_average_volume_ratio_2",
+    "description": "Trading volume ratio (vs. prior period) for day 1 in 'All Filter'",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "current_to_moving_avg_vol_ratio",
+    "description": "Ratio of current session volume to 30-day moving average session volume (Curr_Vol / Mov_Vol)",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.966,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "current_to_moving_avg_volume_ratio",
+    "description": "Current volume divided by movement volume, indicating volume compared to normal movement",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "current_to_moving_volume_ratio",
+    "description": "Current volume divided by moving average volume (Curr_Vol / Mov_Vol)",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9524,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "current_to_moving_volume_ratio_2_1555",
+    "description": "Ratio of current volume to moving volume; measures relative trading activity",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "current_trading_volume_2",
+    "description": "Current day's session total trading volume",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9449,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "current_trading_volume_count",
+    "description": "Total trading volume for the current day's session",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 8,
+    "alphaCount": 10,
+    "themes": []
+  },
+  {
+    "id": "current_trading_volume_pre",
+    "description": "Current day's session trading volume",
+    "dataset": {
+      "id": "news12",
+      "name": "US News Data"
+    },
+    "category": {
+      "id": "news",
+      "name": "News"
+    },
+    "subcategory": {
+      "id": "news-news",
+      "name": "News"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.9449,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "analyst_revision_rank_derivative",
+    "description": "Daily-indicator variant of momentum capturing recent price moves and analyst estimate revisions",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 447,
+    "alphaCount": 699,
+    "themes": []
+  },
+  {
+    "id": "cashflow_efficiency_rank_derivative",
+    "description": "Ranks stocks by their ability to generate cash flows and operational profitability",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 247,
+    "alphaCount": 355,
+    "themes": []
+  },
+  {
+    "id": "composite_factor_score_derivative",
+    "description": "Momentum score based on analyst revisions; intraday variant",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 269,
+    "alphaCount": 379,
+    "themes": []
+  },
+  {
+    "id": "earnings_certainty_rank_derivative",
+    "description": "Measures the sustainability and certainty of earnings quality",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 226,
+    "alphaCount": 361,
+    "themes": []
+  },
+  {
+    "id": "fscore_bfl_growth",
+    "description": "Growth composite estimating expected medium-term growth potential (e.g., revenues, earnings); higher is better (0–100)",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3807,
+    "userCount": 24,
+    "alphaCount": 31,
+    "themes": []
+  },
+  {
+    "id": "fscore_bfl_momentum",
+    "description": "Composite momentum measure reflecting recent price dynamics and analyst estimate revisions to identify improving or deteriorating names",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3774,
+    "userCount": 32,
+    "alphaCount": 52,
+    "themes": []
+  },
+  {
+    "id": "fscore_bfl_profitability",
+    "description": "Profitability composite ranking firms by ability to generate cash flows and operational efficiency; higher is better (0–100)",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3797,
+    "userCount": 24,
+    "alphaCount": 50,
+    "themes": []
+  },
+  {
+    "id": "fscore_bfl_quality",
+    "description": "Composite measuring earnings quality, stability, and balance-sheet resilience",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3828,
+    "userCount": 48,
+    "alphaCount": 67,
+    "themes": []
+  },
+  {
+    "id": "fscore_bfl_surface",
+    "description": "Static composite “style surface” score aggregating the five primary style scores; larger surface implies higher rank",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.374,
+    "userCount": 28,
+    "alphaCount": 30,
+    "themes": []
+  },
+  {
+    "id": "fscore_bfl_surface_accel",
+    "description": "Acceleration (derivative) of the pentagon surface score relative to the previous month",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3726,
+    "userCount": 55,
+    "alphaCount": 83,
+    "themes": []
+  },
+  {
+    "id": "fscore_bfl_total",
+    "description": "Blended composite M-Score combining the static pentagon surface score and its acceleration into an overarching rating",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3726,
+    "userCount": 16,
+    "alphaCount": 21,
+    "themes": []
+  },
+  {
+    "id": "fscore_bfl_value",
+    "description": "Valuation composite indicating how under- or overpriced a stock is versus common valuation measures; higher is better (cheaper) (0–100)",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3808,
+    "userCount": 84,
+    "alphaCount": 110,
+    "themes": []
+  },
+  {
+    "id": "fscore_growth",
+    "description": "Composite measuring the stock’s expected medium-term growth potential",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2987,
+    "userCount": 146,
+    "alphaCount": 300,
+    "themes": []
+  },
+  {
+    "id": "fscore_momentum",
+    "description": "Composite momentum metric focused on recent analyst estimate revisions to identify stocks experiencing upward or downward revisions",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2973,
+    "userCount": 315,
+    "alphaCount": 546,
+    "themes": []
+  },
+  {
+    "id": "fscore_profitability",
+    "description": "Composite ranking stocks by their ability to generate cash flows and operational profitability",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2981,
+    "userCount": 209,
+    "alphaCount": 351,
+    "themes": []
+  },
+  {
+    "id": "fscore_quality",
+    "description": "Composite measuring the sustainability and certainty of earnings",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2993,
+    "userCount": 795,
+    "alphaCount": 1568,
+    "themes": []
+  },
+  {
+    "id": "fscore_surface",
+    "description": "Static overall “style surface” score combining Value, Growth, Profitability, Momentum, and Quality; larger surface implies higher rank",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2957,
+    "userCount": 175,
+    "alphaCount": 453,
+    "themes": []
+  },
+  {
+    "id": "fscore_surface_accel",
+    "description": "Acceleration (derivative) of the pentagon surface score, indicating whether the overall style surface is rising or falling versus the previous month",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2946,
+    "userCount": 106,
+    "alphaCount": 233,
+    "themes": []
+  },
+  {
+    "id": "fscore_total",
+    "description": "Final blended score that combines the static pentagon surface score with its acceleration",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2946,
+    "userCount": 151,
+    "alphaCount": 362,
+    "themes": []
+  },
+  {
+    "id": "fscore_value",
+    "description": "Composite assessing whether the stock is under- or overpriced using standard valuation measures (e.g., multiples)",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2981,
+    "userCount": 292,
+    "alphaCount": 497,
+    "themes": []
+  },
+  {
+    "id": "growth_potential_rank_derivative",
+    "description": "Composite growth score qualifying the stock’s expected medium‑term growth potential",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 177,
+    "alphaCount": 240,
+    "themes": []
+  },
+  {
+    "id": "multi_factor_acceleration_score_derivative",
+    "description": "Change in the acceleration of multi-factor score compared to previous period.",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 186,
+    "alphaCount": 243,
+    "themes": []
+  },
+  {
+    "id": "multi_factor_static_score_derivative",
+    "description": "Change in static multi-factor score compared to previous period.",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 130,
+    "alphaCount": 172,
+    "themes": []
+  },
+  {
+    "id": "relative_valuation_rank_derivative",
+    "description": "Assesses whether the stock is under or overpriced based on standard valuation multiples indicator variant",
+    "dataset": {
+      "id": "model16",
+      "name": "Fundamental Scores"
+    },
+    "category": {
+      "id": "model",
+      "name": "Model"
+    },
+    "subcategory": {
+      "id": "model-valuation-models",
+      "name": "Valuation Models"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 1.0,
+    "userCount": 148,
+    "alphaCount": 229,
+    "themes": []
+  },
+  {
+    "id": "assets",
+    "description": "Assets - Total",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 50364,
+    "alphaCount": 156144,
+    "themes": []
+  },
+  {
+    "id": "assets_curr",
+    "description": "Current Assets - Total",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 3780,
+    "alphaCount": 15299,
+    "themes": []
+  },
+  {
+    "id": "bookvalue_ps",
+    "description": "Book Value Per Share",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 2787,
+    "alphaCount": 10231,
+    "themes": []
+  },
+  {
+    "id": "capex",
+    "description": "Capital Expenditures",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 12736,
+    "alphaCount": 28843,
+    "themes": []
+  },
+  {
+    "id": "cash",
+    "description": "Cash",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 2859,
+    "alphaCount": 12210,
+    "themes": []
+  },
+  {
+    "id": "cash_st",
+    "description": "Cash and Short-Term Investments",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1773,
+    "alphaCount": 8928,
+    "themes": []
+  },
+  {
+    "id": "cashflow",
+    "description": "Cashflow (Annual)",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 3230,
+    "alphaCount": 10173,
+    "themes": []
+  },
+  {
+    "id": "cashflow_dividends",
+    "description": "Cash Dividends (Cash Flow)",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 2848,
+    "alphaCount": 6183,
+    "themes": []
+  },
+  {
+    "id": "cashflow_fin",
+    "description": "Financing Activities - Net Cash Flow",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 2253,
+    "alphaCount": 7984,
+    "themes": []
+  },
+  {
+    "id": "cashflow_invst",
+    "description": "Investing Activities - Net Cash Flow",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1380,
+    "alphaCount": 4992,
+    "themes": []
+  },
+  {
+    "id": "cashflow_op",
+    "description": "Operating Activities - Net Cash Flow",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 8477,
+    "alphaCount": 19344,
+    "themes": []
+  },
+  {
+    "id": "cogs",
+    "description": "Cost of Goods Sold",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 2325,
+    "alphaCount": 10494,
+    "themes": []
+  },
+  {
+    "id": "current_ratio",
+    "description": "Current Ratio",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1960,
+    "alphaCount": 7019,
+    "themes": []
+  },
+  {
+    "id": "debt",
+    "description": "Debt",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 11351,
+    "alphaCount": 29340,
+    "themes": []
+  },
+  {
+    "id": "debt_lt",
+    "description": "Long-Term Debt - Total",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 8827,
+    "alphaCount": 16498,
+    "themes": []
+  },
+  {
+    "id": "debt_st",
+    "description": "Debt in Current Liabilities",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 4665,
+    "alphaCount": 10658,
+    "themes": []
+  },
+  {
+    "id": "depre_amort",
+    "description": "Depreciation and Amortization - Total",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1467,
+    "alphaCount": 5128,
+    "themes": []
+  },
+  {
+    "id": "ebit",
+    "description": "Earnings Before Interest and Taxes",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 9056,
+    "alphaCount": 20976,
+    "themes": []
+  },
+  {
+    "id": "ebitda",
+    "description": "Earnings Before Interest",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 8613,
+    "alphaCount": 21245,
+    "themes": []
+  },
+  {
+    "id": "employee",
+    "description": "Employees",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1562,
+    "alphaCount": 5482,
+    "themes": []
+  },
+  {
+    "id": "enterprise_value",
+    "description": "Enterprise Value",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 10979,
+    "alphaCount": 42074,
+    "themes": []
+  },
+  {
+    "id": "eps",
+    "description": "Earnings Per Share (Basic) - Including Extraordinary Items",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 3782,
+    "alphaCount": 17062,
+    "themes": []
+  },
+  {
+    "id": "equity",
+    "description": "Common/Ordinary Equity - Total",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 6995,
+    "alphaCount": 24110,
+    "themes": []
+  },
+  {
+    "id": "fnd6_acdo",
+    "description": "Current Assets of Discontinued Operations",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 6511,
+    "alphaCount": 14094,
+    "themes": []
+  },
+  {
+    "id": "fnd6_acodo",
+    "description": "Other Current Assets Excl Discontinued Operations",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1510,
+    "alphaCount": 3402,
+    "themes": []
+  },
+  {
+    "id": "fnd6_acox",
+    "description": "Current Assets - Other - Sundry",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1562,
+    "alphaCount": 2988,
+    "themes": []
+  },
+  {
+    "id": "fnd6_acqgdwl",
+    "description": "Acquired Assets - Goodwill",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 741,
+    "alphaCount": 1355,
+    "themes": []
+  },
+  {
+    "id": "fnd6_acqintan",
+    "description": "Acquired Assets - Intangibles",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 321,
+    "alphaCount": 645,
+    "themes": []
+  },
+  {
+    "id": "fnd6_adesinda_curcd",
+    "description": "ISO Currency Code - Company Annual Market",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 3621,
+    "alphaCount": 6162,
+    "themes": []
+  },
+  {
+    "id": "fnd6_aldo",
+    "description": "Long-term Assets of Discontinued Operations",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 726,
+    "alphaCount": 1481,
+    "themes": []
+  },
+  {
+    "id": "fnd6_am",
+    "description": "Amortization of Intangibles",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 563,
+    "alphaCount": 1659,
+    "themes": []
+  },
+  {
+    "id": "fnd6_aodo",
+    "description": "Other Assets excluding Discontinued Operations",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 525,
+    "alphaCount": 970,
+    "themes": []
+  },
+  {
+    "id": "fnd6_aox",
+    "description": "Assets - Other - Sundry",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 745,
+    "alphaCount": 1422,
+    "themes": []
+  },
+  {
+    "id": "fnd6_aqc",
+    "description": "Acquisitions",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1060,
+    "alphaCount": 1652,
+    "themes": []
+  },
+  {
+    "id": "fnd6_aqi",
+    "description": "Acquisitions - Income Contribution",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 219,
+    "alphaCount": 322,
+    "themes": []
+  },
+  {
+    "id": "fnd6_aqs",
+    "description": "Acquisitions - Sales Contribution",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 179,
+    "alphaCount": 408,
+    "themes": []
+  },
+  {
+    "id": "fnd6_beta",
+    "description": "beta",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 303,
+    "alphaCount": 680,
+    "themes": []
+  },
+  {
+    "id": "fnd6_capxs",
+    "description": "Capital Expenditures",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 104,
+    "alphaCount": 139,
+    "themes": []
+  },
+  {
+    "id": "fnd6_capxv",
+    "description": "Capital Expend Property, Plant and Equipment Schd V",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1034,
+    "alphaCount": 2125,
+    "themes": []
+  },
+  {
+    "id": "fnd6_caxts",
+    "description": "Cost and Expenses - Total",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "VECTOR",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 59,
+    "alphaCount": 87,
+    "themes": []
+  },
+  {
+    "id": "fnd6_ceql",
+    "description": "Common Equity - Liquidation Value",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 584,
+    "alphaCount": 2079,
+    "themes": []
+  },
+  {
+    "id": "fnd6_ch",
+    "description": "Cash",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 600,
+    "alphaCount": 2019,
+    "themes": []
+  },
+  {
+    "id": "fnd6_ci",
+    "description": "Comprehensive Income - Total",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 532,
+    "alphaCount": 2146,
+    "themes": []
+  },
+  {
+    "id": "fnd6_cibegni",
+    "description": "Comp Inc - Beginning Net Income",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 326,
+    "alphaCount": 933,
+    "themes": []
+  },
+  {
+    "id": "fnd6_cicurr",
+    "description": "Comp Inc - Currency Trans Adj",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 1301,
+    "alphaCount": 2643,
+    "themes": []
+  },
+  {
+    "id": "fnd6_cidergl",
+    "description": "Comp Inc - Derivative Gains/Losses",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 669,
+    "alphaCount": 1059,
+    "themes": []
+  },
+  {
+    "id": "fnd6_cik",
+    "description": "nonimportant technical code",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 841,
+    "alphaCount": 2217,
+    "themes": []
+  },
+  {
+    "id": "fnd6_cimii",
+    "description": "Comprehensive Income - Noncontrolling Interest",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 278,
+    "alphaCount": 515,
+    "themes": []
+  },
+  {
+    "id": "fnd6_ciother",
+    "description": "Comp. Inc. - Other Adj.",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 4175,
+    "alphaCount": 5439,
+    "themes": []
+  },
+  {
+    "id": "fnd6_cipen",
+    "description": "Comprehensive Income - Minimum Pension Adjustment",
+    "dataset": {
+      "id": "fundamental6",
+      "name": "Company Fundamental Data for Equity"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-fundamental-data",
+      "name": "Fundamental Data"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.5,
+    "userCount": 512,
+    "alphaCount": 1022,
+    "themes": []
+  },
+  {
+    "id": "accrued_liabilities_total",
+    "description": "Total amount of accrued liabilities.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.44,
+    "userCount": 81,
+    "alphaCount": 108,
+    "themes": []
+  },
+  {
+    "id": "accrued_liabilities_total_2",
+    "description": "Total amount of liabilities that have been incurred but not yet paid.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4701,
+    "userCount": 45,
+    "alphaCount": 52,
+    "themes": []
+  },
+  {
+    "id": "accumulated_amortization_customer_intangibles",
+    "description": "Total accumulated amortization for customer-related finite-lived intangible assets.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3144,
+    "userCount": 222,
+    "alphaCount": 233,
+    "themes": []
+  },
+  {
+    "id": "accumulated_amortization_customer_intangibles_2",
+    "description": "Total amortization recorded for customer-related finite-lived intangible assets.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4287,
+    "userCount": 6,
+    "alphaCount": 6,
+    "themes": []
+  },
+  {
+    "id": "accumulated_amortization_finite_intangibles",
+    "description": "Total amortization recorded for finite-lived intangible assets.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6623,
+    "userCount": 6,
+    "alphaCount": 6,
+    "themes": []
+  },
+  {
+    "id": "accumulated_depreciation_depletion_amortization_ppne",
+    "description": "Total accumulated depreciation, depletion, and amortization for property, plant, and equipment.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.7855,
+    "userCount": 29,
+    "alphaCount": 29,
+    "themes": []
+  },
+  {
+    "id": "accumulated_oci_net_of_tax_value",
+    "description": "Accumulated other comprehensive income or loss after tax adjustments.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.7351,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "acquired_cash_equivalents_business_combination",
+    "description": "Cash and equivalents acquired in a business combination.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2835,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "acquired_finite_intangible_assets",
+    "description": "Finite-lived intangible assets acquired during the period.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4213,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "acquired_finite_intangible_assets_total",
+    "description": "Total value of finite-lived intangible assets acquired.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4097,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "acquired_goodwill_value",
+    "description": "Value of goodwill acquired in a business combination.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4166,
+    "userCount": 6,
+    "alphaCount": 6,
+    "themes": []
+  },
+  {
+    "id": "acquired_intangible_avg_useful_life",
+    "description": "Weighted average useful life of acquired finite-lived intangible assets.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2801,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "acquired_property_equipment_value",
+    "description": "Value of property, plant, and equipment acquired in a business combination.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3111,
+    "userCount": 3,
+    "alphaCount": 3,
+    "themes": []
+  },
+  {
+    "id": "acquisition_assets_property_plant_equipment",
+    "description": "Property, plant, and equipment assets acquired in a business combination.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3656,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "acquisition_goodwill_amount",
+    "description": "Amount of goodwill acquired in a business combination.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.452,
+    "userCount": 8,
+    "alphaCount": 8,
+    "themes": []
+  },
+  {
+    "id": "acquisition_identifiable_assets_recognized",
+    "description": "Recognized identifiable assets acquired in a business combination.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2728,
+    "userCount": 117,
+    "alphaCount": 131,
+    "themes": []
+  },
+  {
+    "id": "acquisition_liabilities_assumed",
+    "description": "Liabilities assumed in a business combination.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2575,
+    "userCount": 3,
+    "alphaCount": 3,
+    "themes": []
+  },
+  {
+    "id": "acquisition_proforma_revenue",
+    "description": "Pro forma revenue from business acquisitions.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4275,
+    "userCount": 4,
+    "alphaCount": 4,
+    "themes": []
+  },
+  {
+    "id": "acquisition_related_costs_expense",
+    "description": "Costs incurred that are directly related to a business combination acquisition.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3808,
+    "userCount": 3,
+    "alphaCount": 3,
+    "themes": []
+  },
+  {
+    "id": "acquisition_related_expenses",
+    "description": "Costs incurred in relation to business combinations and acquisitions.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4216,
+    "userCount": 4,
+    "alphaCount": 4,
+    "themes": []
+  },
+  {
+    "id": "acquisition_total_purchase_price",
+    "description": "Total purchase price paid for a business combination.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6087,
+    "userCount": 5,
+    "alphaCount": 6,
+    "themes": []
+  },
+  {
+    "id": "acquisition_total_purchase_value",
+    "description": "Total purchase price paid in a business combination.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6468,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "actual_return_on_pension_plan_assets",
+    "description": "Actual return generated by assets in a defined benefit plan.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2869,
+    "userCount": 25,
+    "alphaCount": 33,
+    "themes": []
+  },
+  {
+    "id": "afss_accumulated_oci_adjustment_net_tax",
+    "description": "Net of tax adjustment to accumulated other comprehensive income for available-for-sale securities.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2523,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "allocated_sbp_expense_rsu",
+    "description": "Allocated expense for share-based compensation related to restricted stock units.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4211,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "allocated_sbp_expense_stock_options",
+    "description": "Allocated expense for share-based compensation related to stock options.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3147,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "allocated_sbp_expense_total",
+    "description": "Total allocated expense for share-based compensation.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.8562,
+    "userCount": 46,
+    "alphaCount": 49,
+    "themes": []
+  },
+  {
+    "id": "allowance_for_doubtful_accounts_2",
+    "description": "Reserve set aside for potentially uncollectible accounts receivable.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6344,
+    "userCount": 3,
+    "alphaCount": 3,
+    "themes": []
+  },
+  {
+    "id": "amortized_cost_available_securities",
+    "description": "Amortized cost of securities classified as available for sale.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2605,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_deferred_income_tax_expense",
+    "description": "Expense recognized for deferred income taxes during the annual period.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.7828,
+    "userCount": 1,
+    "alphaCount": 3,
+    "themes": []
+  },
+  {
+    "id": "annual_intangible_amortization_expense_second_year",
+    "description": "Amortization expense for finite-lived intangible assets in the second year, annual basis.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6484,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "annual_intangible_assets_net_carrying_value",
+    "description": "Net carrying value of finite-lived intangible assets for the annual period.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.6131,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "antidilutive_securities_eps_exclusion_count",
+    "description": "Number of antidilutive securities excluded from EPS calculation.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.769,
+    "userCount": 6,
+    "alphaCount": 6,
+    "themes": []
+  },
+  {
+    "id": "antidilutive_securities_excluded_eps",
+    "description": "Number of antidilutive securities excluded from earnings per share computation.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.7495,
+    "userCount": 3,
+    "alphaCount": 3,
+    "themes": []
+  },
+  {
+    "id": "antidilutive_stock_options_excluded_eps",
+    "description": "Number of stock options excluded from EPS calculation due to antidilutive effect.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3752,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "antidilutive_stock_options_excluded_eps_2",
+    "description": "Number of stock options excluded from earnings per share calculation due to antidilutive effect.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3632,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "assets_fair_value_lvl1",
+    "description": "Recurring fair value of level 1 assets.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4858,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "assets_fair_value_lvl2",
+    "description": "Recurring fair value of level 2 assets.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4826,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "authorized_exercisable_options_count_price_range",
+    "description": "Number of exercisable options authorized under stock option plans within a specified exercise price range.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3142,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "authorized_option_shares_outstanding_count",
+    "description": "Number of outstanding shares authorized under stock option plans within exercise price range.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.337,
+    "userCount": 2,
+    "alphaCount": 2,
+    "themes": []
+  },
+  {
+    "id": "authorized_share_award_total",
+    "description": "Total number of shares authorized for share-based payment awards.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.343,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "authorized_stock_buyback_amount",
+    "description": "Maximum amount authorized for stock repurchase programs.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3422,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "authorized_stock_repurchase_amount",
+    "description": "Total amount authorized for stock repurchase programs.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3565,
+    "userCount": 5,
+    "alphaCount": 5,
+    "themes": []
+  },
+  {
+    "id": "available_debt_securities_value",
+    "description": "Value of debt securities classified as available for sale.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2591,
+    "userCount": 3,
+    "alphaCount": 3,
+    "themes": []
+  },
+  {
+    "id": "available_for_sale_securities_amortized_cost",
+    "description": "Amortized cost of securities available for sale.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2814,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  },
+  {
+    "id": "available_for_sale_securities_oci_adjustment",
+    "description": "Net-of-tax adjustment for available-for-sale securities in other comprehensive income.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.4233,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "available_for_sale_securities_oci_net",
+    "description": "Net adjustment to accumulated other comprehensive income for available-for-sale securities, net of tax.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2943,
+    "userCount": 0,
+    "alphaCount": 0,
+    "themes": []
+  },
+  {
+    "id": "available_for_sale_securities_value",
+    "description": "Value of securities classified as available for sale.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.2924,
+    "userCount": 51,
+    "alphaCount": 69,
+    "themes": []
+  },
+  {
+    "id": "available_for_sale_securities_value_2",
+    "description": "Value of securities available for sale.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3151,
+    "userCount": 4,
+    "alphaCount": 4,
+    "themes": []
+  },
+  {
+    "id": "avg_grant_date_fair_value_forfeited_equity_awards",
+    "description": "Weighted average grant date fair value of forfeited equity awards, excluding options.",
+    "dataset": {
+      "id": "fundamental2",
+      "name": "Report Footnotes"
+    },
+    "category": {
+      "id": "fundamental",
+      "name": "Fundamental"
+    },
+    "subcategory": {
+      "id": "fundamental-footnotes",
+      "name": "Footnotes"
+    },
+    "region": "USA",
+    "delay": 1,
+    "universe": "TOP3000",
+    "type": "MATRIX",
+    "dateCoverage": 1.0,
+    "coverage": 0.3306,
+    "userCount": 1,
+    "alphaCount": 1,
+    "themes": []
+  }
+]

@@ -1,0 +1,55 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual envs
+.venv/
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Secrets
+credential.txt
+credential.txt.backup
+.env
+.env.*
+
+# Backups
+*.bak
+*.backup
+*.orig
+*.old
+*.pre_session_reuse.bak
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+*.tables_created
+
+# Generated / local files
+project_tree.txt
+
+# Python test caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Build output
+build/
+dist/
+*.egg-info/

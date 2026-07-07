@@ -1,0 +1,51 @@
+```toml
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alphaforge"
+version = "0.1.0"
+description = "DeepSeek-first WorldQuant alpha research and mining framework"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Ritesh G. Moger" }
+]
+keywords = ["worldquant", "alpha", "mining", "deepseek", "quantitative", "trading"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+
+dependencies = [
+    "requests>=2.28.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "black>=22.0.0",
+    "flake8>=5.0.0",
+]
+
+[project.scripts]
+alphaforge = "generation_two.gui.run_gui:main"
+generation-two = "generation_two.gui.run_gui:main"
+
+[tool.setuptools]
+packages = ["generation_two"]
+
+[tool.setuptools.package-data]
+generation_two = [
+    "constants/*.json",
+    "gui/**/*.py",
+    "core/**/*.py",
+    "ollama/**/*.py",
+    "data_fetcher/**/*.py",
+    "storage/**/*.py",
+]
