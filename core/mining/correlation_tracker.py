@@ -6,7 +6,9 @@ Tracks correlations between alphas to maximize low-correlation simulations
 import logging
 import sqlite3
 import json
-from typing import List, Dict, Optional, Tuple
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any, List, Dict, Optional, Tuple
 from collections import defaultdict
 
 logger = logging.getLogger(__name__)
@@ -93,6 +95,32 @@ class CorrelationTracker:
         except Exception as e:
             logger.debug(f"Error getting correlation: {e}")
             return None
+
+    def calculate_pairwise_correlation(self, returns1: Mapping[str, Any] | Sequence[Any], returns2: Mapping[str, Any] | Sequence[Any]) -> Optional[float]:
+        """Pearson correlation over aligned finite observations."""
+        if isinstance(returns1, Mapping) and isinstance(returns2, Mapping):
+            pairs = [(returns1[key], returns2[key]) for key in sorted(set(returns1) & set(returns2))]
+        elif isinstance(returns1, Sequence) and not isinstance(returns1, (str, bytes)) and isinstance(returns2, Sequence) and not isinstance(returns2, (str, bytes)):
+            if len(returns1) != len(returns2):
+                return None
+            pairs = list(zip(returns1, returns2))
+        else:
+            raise TypeError("returns must both be mappings or both be numeric sequences")
+        if len(pairs) < 2:
+            return None
+        left, right = [], []
+        for raw_left, raw_right in pairs:
+            if isinstance(raw_left, bool) or not isinstance(raw_left, (int, float)) or isinstance(raw_right, bool) or not isinstance(raw_right, (int, float)):
+                raise ValueError("return observations must be numeric and not bool")
+            value_left, value_right = float(raw_left), float(raw_right)
+            if not math.isfinite(value_left) or not math.isfinite(value_right):
+                raise ValueError("return observations must be finite")
+            left.append(value_left); right.append(value_right)
+        mean_left, mean_right = sum(left) / len(left), sum(right) / len(right)
+        centered_left = [value - mean_left for value in left]
+        centered_right = [value - mean_right for value in right]
+        denominator = math.sqrt(sum(value * value for value in centered_left) * sum(value * value for value in centered_right))
+        return None if denominator == 0.0 else sum(a * b for a, b in zip(centered_left, centered_right)) / denominator
     
     def get_average_correlation(self, template: str, existing_alpha_ids: List[str]) -> float:
         """

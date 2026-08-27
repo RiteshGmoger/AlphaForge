@@ -82,7 +82,7 @@ class SlotManager:
     - Maximum 8 slots total
     """
     
-    def __init__(self, max_slots: int = 8):
+    def __init__(self, max_slots: int = 8, quartermaster=None):
         """
         Initialize slot manager
         
@@ -93,6 +93,7 @@ class SlotManager:
         self.slots: List[Slot] = [Slot(slot_id=i) for i in range(max_slots)]
         self.lock = threading.Lock()
         self.slot_assignments: Dict[int, int] = {}  # {template_index: slot_id}
+        self.quartermaster = quartermaster
         
     def get_slots_required(self, region: str) -> int:
         """
@@ -104,6 +105,11 @@ class SlotManager:
         Returns:
             Number of slots required (1 for most, 2 for GLB)
         """
+        # The legacy GLB=2 rule was a local heuristic, not a platform rule.
+        # Quartermaster-backed callers use one parent slot; the old behavior is
+        # retained only for callers that have not crossed the B3 seam yet.
+        if self.quartermaster is not None:
+            return 1
         return 2 if region == "GLB" else 1
     
     def find_available_slots(self, num_slots: int) -> Optional[List[int]]:
@@ -116,6 +122,16 @@ class SlotManager:
         Returns:
             List of available slot IDs or None if not available
         """
+        if self.quartermaster is not None:
+            connection = self.quartermaster.store._connect()
+            try:
+                rows = connection.execute(
+                    "SELECT slot_id FROM qm_slots WHERE state='IDLE' ORDER BY slot_id LIMIT ?",
+                    (num_slots,),
+                ).fetchall()
+                return [int(row["slot_id"]) for row in rows] if len(rows) == num_slots else None
+            finally:
+                connection.close()
         with self.lock:
             # Try to find consecutive available slots
             for start in range(self.max_slots - num_slots + 1):
@@ -136,6 +152,13 @@ class SlotManager:
             List of assigned slot IDs or None if no slots available
         """
         num_slots = self.get_slots_required(region)
+        # B3 DELIVERED: when a Quartermaster is injected, slot state lives in
+        # qm_slots and every claim happens inside one BEGIN IMMEDIATE transaction
+        # (core/quartermaster/reservation_store.py), so the FOUNDATION.md Part 4.2
+        # race cannot occur. The legacy in-memory path below still releases the lock
+        # between find_available_slots() and assign_slot(); it survives only for
+        # callers that have no Quartermaster. Route new work through the
+        # Quartermaster, never through this class.
         slot_ids = self.find_available_slots(num_slots)
         
         if not slot_ids:
@@ -254,12 +277,16 @@ class SlotManager:
     
     def get_active_slots_count(self) -> int:
         """Get number of active (running) slots"""
+        if self.quartermaster is not None:
+            return self.quartermaster.capacity().active_parents
         with self.lock:
             return sum(1 for slot in self.slots if slot.status == SlotStatus.RUNNING)
     
     def get_available_slots_count(self) -> int:
         """Get number of available slots (considering GLB takes 2)"""
         # This is a simplified calculation - actual availability depends on slot layout
+        if self.quartermaster is not None:
+            return self.quartermaster.capacity().idle_parents
         with self.lock:
             idle_count = sum(1 for slot in self.slots if slot.status == SlotStatus.IDLE)
             # Can fit at least idle_count single-slot simulations

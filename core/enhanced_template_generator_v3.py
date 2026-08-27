@@ -5,6 +5,7 @@ Modular implementation using separate components
 
 import logging
 import time
+from pathlib import Path
 from typing import List, Dict, Optional, Any
 import sys
 import os
@@ -12,9 +13,16 @@ import os
 from ..evolution import SelfOptimizer, AlphaQualityMonitor, AlphaEvolutionEngine, AlphaResult, OnTheFlyTester
 from .template_generator import TemplateGenerator
 from .simulator_tester import SimulatorTester, SimulationSettings, SimulationResult
+from .research_pipeline import ResearchPipeline
+from .orchestration import ResearchOrchestrator
 from ..storage import BacktestStorage, AlphaRegrouper, AlphaRetrospect
 from ..ollama import RegionThemeManager, OllamaManager
-from ..self_evolution import EvolutionExecutor, CodeGenerator, CodeEvaluator
+from ..self_evolution import (
+    CodeEvaluator,
+    CodeGenerator,
+    EvolutionExecutor,
+    SelfEvolutionGovernanceGate,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +47,16 @@ class EnhancedTemplateGeneratorV3:
         db_path: str = "generation_two_backtests.db",
         ollama_url: str = "http://localhost:11434",
         ollama_model: str = "qwen2.5-coder:1.5b",
-        session=None  # reuse an already-authenticated requests.Session
+        session=None,  # reuse an already-authenticated requests.Session
+        research_pipeline=None,
+        research_orchestrator=None,
+        rule_book=None,
+        defender=None,
+        memory_db_path: str = "generation_two_memory_bank.db",
+        market_data_api=None,
+        quartermaster=None,
+        governance_db_path: str = "generation_two_governance.db",
+        governance_program_id: str = "LOCAL_RESEARCH_PIPELINE",
     ):
         """
         Initialize Generation Two system
@@ -62,10 +79,51 @@ class EnhancedTemplateGeneratorV3:
             db_path=db_path,  # Pass database path to template generator
             session=session  # Reuse if given -- skips a redundant login
         )
+        self.quartermaster = quartermaster
+        if self.quartermaster is None and self.template_generator.sess is not None:
+            try:
+                from .quartermaster import Quartermaster
+
+                self.quartermaster = Quartermaster(
+                    Path(db_path),
+                    session=self.template_generator.sess,
+                )
+                logger.warning(
+                    "Quartermaster was not provided; created an internal control-plane instance to avoid legacy submit fallback."
+                )
+            except Exception as exc:
+                logger.error("Failed to initialize fallback Quartermaster: %s", exc)
+                raise RuntimeError(
+                    "Quartermaster initialization failed; refusing legacy simulation fallback."
+                ) from exc
         
         # Theme manager
         self.theme_manager = RegionThemeManager()
         self.backtest_storage = BacktestStorage(db_path)
+        self.research_pipeline = research_pipeline or ResearchPipeline.build_default(
+            memory_db_path=memory_db_path,
+            backtest_db_path=db_path,
+            rule_book=rule_book,
+            defender=defender,
+            market_data_api=market_data_api,
+            # B5 governance is a precondition, not an option: the gate is
+            # provisioned here so every screened candidate spends a counted
+            # trial, and the Quartermaster database is named so B3's remote
+            # attempts are read into the same family's trial count.
+            governance_db_path=governance_db_path,
+            quartermaster_db_path=db_path,
+            governance_program_id=governance_program_id,
+        )
+        # Generation happens before a Trial Record exists, so usage is
+        # recorded as unlinked evidence instead of inventing a future trial ID.
+        if getattr(self.template_generator, "deepseek_client", None) is not None:
+            self.template_generator.deepseek_client.usage_writer = self.research_pipeline.writer
+        self.quality_monitor = AlphaQualityMonitor()
+        self.research_orchestrator = research_orchestrator or ResearchOrchestrator.build_default(
+            self.research_pipeline,
+            data_field_fetcher=getattr(self.template_generator, "data_field_fetcher", None),
+            health_monitor=self.quality_monitor,
+        )
         self.regrouper = AlphaRegrouper()
         self.retrospect = AlphaRetrospect()
         
@@ -78,13 +136,28 @@ class EnhancedTemplateGeneratorV3:
         # Region configurations
         self.region_configs = self._get_region_configs()
         # Pass template_generator reference for re-authentication support
-        self.simulator_tester = SimulatorTester(self.session, self.region_configs, self.template_generator)
+        self.simulator_tester = SimulatorTester(
+            self.session,
+            self.region_configs,
+            self.template_generator,
+            research_pipeline=self.research_pipeline,
+            research_orchestrator=self.research_orchestrator,
+            quartermaster=self.quartermaster,
+        )
         
         # Generation Two components
         self.self_optimizer = SelfOptimizer()
         self.evolution_engine = AlphaEvolutionEngine()
-        self.quality_monitor = AlphaQualityMonitor()
         self.on_the_fly_tester = OnTheFlyTester(self)
+        self.evolution_executor = EvolutionExecutor(
+            CodeGenerator(ollama_manager=self.template_generator.ollama_manager),
+            CodeEvaluator(),
+            SelfEvolutionGovernanceGate(
+                self.research_pipeline.rule_book,
+                workspace_root=Path(__file__).resolve().parents[1],
+            ),
+            integration_callback=self._integrate_evolved_module,
+        )
         
         # Evolution parameters
         self.evolution_enabled = True
@@ -110,7 +183,9 @@ class EnhancedTemplateGeneratorV3:
             neutralization: str = "INDUSTRY"  # Always risk neutralized
         
         configs = {}
-        for region in ['USA', 'EUR', 'CHN', 'ASI', 'GLB', 'IND']:
+        from .region_config import REGION_DEFAULT_UNIVERSE
+
+        for region in REGION_DEFAULT_UNIVERSE:
             try:
                 region_cfg = get_region_config(region, delay=1)
                 # Use default universe and neutralization
@@ -224,7 +299,7 @@ class EnhancedTemplateGeneratorV3:
                 template = self.template_generator.generate_template_from_prompt(
                     prompt,
                     region=region,
-                    use_ollama=True  # Smart Ollama with fallback
+                    use_ollama=False  # DeepSeek is primary
                 )
                 if template:
                     templates.append(template)
@@ -243,10 +318,7 @@ class EnhancedTemplateGeneratorV3:
                 try:
                     result = future.result(timeout=300)
                     new_results.append(result)
-                    
-                    # Store result
-                    if result.success:
-                        self.backtest_storage.store_result(result)
+                    # SimulatorTester finalizes every result through ResearchPipeline.
                 except Exception as e:
                     logger.error(f"Error getting result: {e}")
             
@@ -291,15 +363,9 @@ class EnhancedTemplateGeneratorV3:
             # Process on-the-fly test results
             self.on_the_fly_tester.process_test_results()
             
-            # Quality monitoring
-            for result in new_results:
-                if result.success:
-                    alpha_id = self.generate_alpha_id(result.template, result.region)
-                    self.quality_monitor.track_alpha(alpha_id, {
-                        'sharpe': result.sharpe,
-                        'fitness': result.fitness,
-                        'returns': result.returns
-                    })
+            # Quality tracking is now an idempotent post-trial stage owned by
+            # ResearchOrchestrator. Keeping a second append path here would
+            # create duplicate health observations for the same simulation.
             
             logger.info(
                 f"Total results: {len(self.all_results)}, "

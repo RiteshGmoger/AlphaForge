@@ -9,6 +9,7 @@ from typing import List, Dict
 import logging
 import time
 import threading
+from tkinter import simpledialog
 
 from ...theme import COLORS, FONTS, STYLES
 
@@ -35,6 +36,8 @@ class Step4Generation:
         self.generation_threads = []
         self.gen_slot_manager = None
         self.generated_templates = []
+        self.selected_hypothesis = ""
+        self.hypothesis_proposals = []
         
         self._create_widgets()
     
@@ -55,6 +58,35 @@ class Step4Generation:
             fg=COLORS['text_primary'],
             bg=COLORS['bg_panel']
         ).pack(pady=5)
+
+        # Optional research-driven generation. Generic generation below remains
+        # unchanged and is still the fallback when no hypothesis is supplied.
+        research_frame = tk.LabelFrame(
+            self.frame, text="Research hypothesis (optional)",
+            fg=COLORS['accent_cyan'], bg=COLORS['bg_panel'],
+        )
+        research_frame.pack(fill=tk.X, padx=10, pady=5)
+        self.hypothesis_text = tk.Text(
+            research_frame, height=3, wrap=tk.WORD,
+            bg=COLORS['bg_secondary'], fg=COLORS['text_primary'],
+            insertbackground=COLORS['text_primary'],
+        )
+        self.hypothesis_text.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5, pady=5)
+        hypothesis_actions = tk.Frame(research_frame, bg=COLORS['bg_panel'])
+        hypothesis_actions.pack(side=tk.RIGHT, padx=5, pady=5)
+        tk.Button(
+            hypothesis_actions, text="PROPOSE FROM HISTORY",
+            command=self._propose_hypotheses, **STYLES['button'],
+        ).pack(fill=tk.X, pady=2)
+        tk.Button(
+            hypothesis_actions, text="GENERATE FROM HYPOTHESIS",
+            command=self._generate_from_hypothesis, **STYLES['button'],
+        ).pack(fill=tk.X, pady=2)
+        self.hypothesis_status = tk.Label(
+            research_frame, text="Manual idea is accepted; history proposals require evidence.",
+            fg=COLORS['text_secondary'], bg=COLORS['bg_panel'], font=FONTS['default'],
+        )
+        self.hypothesis_status.pack(anchor=tk.W, padx=5, pady=(0, 5))
         
         # Ideation controls
         ideation_frame = tk.Frame(self.frame, bg=COLORS['bg_panel'])
@@ -790,7 +822,7 @@ Generate a valid FASTEXPR expression that uses operator(data_field, parameters) 
             coordinator_thread = threading.Thread(target=generation_coordinator, daemon=True)
             coordinator_thread.start()
             self.generation_threads.append(coordinator_thread)
-            
+
             # Start slot update thread - HEAVILY OPTIMIZED to prevent GUI freezing
             def update_gen_slots_display():
                 """Periodically update generation slot displays with aggressive throttling"""
@@ -870,6 +902,97 @@ Generate a valid FASTEXPR expression that uses operator(data_field, parameters) 
             self.generation_running = False
             self.generate_button.config(state=tk.NORMAL)
             self.stop_generation_button.config(state=tk.DISABLED)
+
+    def _propose_hypotheses(self):
+        """Ask 2.11 for evidence-grounded proposals from the real ledgers."""
+        try:
+            from ....core.researcher import ResearcherAI
+            from ....memory_bank.intelligence_ledger import DatasetOperatorLedger
+            from ....memory_bank.lessons_learned import LessonsLearnedLedger
+            pipeline = getattr(self.workflow.generator, "research_pipeline", None)
+            query_api = getattr(pipeline, "query_api", None)
+            if query_api is None:
+                raise RuntimeError("canonical research query API is unavailable")
+            result = ResearcherAI(
+                DatasetOperatorLedger(query_api=query_api),
+                LessonsLearnedLedger(query_api=query_api),
+            ).research(region=self.ideation_region.get(), count=5)
+            self.hypothesis_proposals = list(result.hypotheses)
+            if result.status == "NO_HYPOTHESIS":
+                self.hypothesis_status.config(text="No evidence-backed proposals yet. Enter a manual hypothesis.")
+                messagebox.showinfo("Researcher AI", result.reasoning)
+                return
+            choices = "\n".join(f"{i + 1}. {h.title}" for i, h in enumerate(self.hypothesis_proposals))
+            choice = simpledialog.askinteger(
+                "Researcher AI proposals", choices + "\n\nEnter proposal number:",
+                parent=self.parent_frame.winfo_toplevel(), minvalue=1,
+                maxvalue=len(self.hypothesis_proposals),
+            )
+            if choice is not None:
+                proposal = self.hypothesis_proposals[choice - 1]
+                self.selected_hypothesis = proposal.to_generator_prompt()
+                self.hypothesis_text.delete("1.0", tk.END)
+                self.hypothesis_text.insert("1.0", self.selected_hypothesis)
+                self.hypothesis_status.config(
+                    text=f"Selected {proposal.hypothesis_id} ({proposal.evidence_strength} evidence)."
+                )
+        except Exception as exc:
+            logger.exception("Researcher proposal failed")
+            self.hypothesis_status.config(text=f"Researcher unavailable: {type(exc).__name__}; manual input works.")
+            messagebox.showwarning("Researcher AI unavailable", "Enter a manual hypothesis and generate from it.")
+
+    def _generate_from_hypothesis(self):
+        """Run hypothesis -> existing Generator -> existing Validator."""
+        if not self.workflow.generator:
+            messagebox.showerror("Error", "Generator not initialized")
+            return
+        hypothesis = self.hypothesis_text.get("1.0", tk.END).strip()
+        if not hypothesis:
+            messagebox.showwarning("Missing hypothesis", "Enter an idea or request proposals from history.")
+            return
+        region = self.ideation_region.get()
+        self.hypothesis_status.config(text="Generating and validating hypothesis candidates...")
+
+        def work():
+            try:
+                generator = self.workflow.generator.template_generator
+                fields = generator.get_data_fields_for_region(region)
+                if not fields:
+                    raise RuntimeError(f"No data fields available for {region}")
+                field_names = [item.get("id") or item.get("name") for item in fields if isinstance(item, dict)]
+                candidates = generator.generate_from_hypothesis(
+                    hypothesis, [name for name in field_names if name], region=region,
+                )
+                templates = self._validated_hypothesis_templates(generator, candidates, region, hypothesis)
+                self.workflow.frame.after_idle(lambda: self._finish_hypothesis_generation(templates))
+            except Exception as exc:
+                logger.exception("Hypothesis generation failed")
+                self.workflow.frame.after_idle(
+                    lambda error=str(exc): messagebox.showerror("Hypothesis generation failed", error)
+                )
+
+        threading.Thread(target=work, daemon=True).start()
+
+    @staticmethod
+    def _validated_hypothesis_templates(generator, candidates, region, hypothesis):
+        """Return only candidates accepted by the existing TemplateValidator."""
+        validator = getattr(generator, "template_validator", None)
+        templates = []
+        for candidate in candidates or ():
+            if not isinstance(candidate, str) or not candidate.strip():
+                continue
+            if validator is not None:
+                valid, _, _ = validator.validate_template(candidate, region=region, delay=1)
+                if not valid:
+                    continue
+            templates.append({"template": candidate, "region": region, "hypothesis": hypothesis})
+        return templates
+
+    def _finish_hypothesis_generation(self, templates):
+        self._update_templates_list(templates)
+        self.hypothesis_status.config(
+            text=f"Generated {len(templates)} validated candidate(s) from the hypothesis."
+        )
     
     def _stop_generation(self):
         """Stop running template generation"""

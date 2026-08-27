@@ -32,6 +32,7 @@ class DataFieldFetcher:
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(exist_ok=True)
         self.data_fields: Dict[str, List[Dict]] = {}  # {region: [fields]}
+        self.last_fetch_complete: Optional[bool] = None
     
     def fetch_data_fields(
         self,
@@ -39,22 +40,56 @@ class DataFieldFetcher:
         delay: int = 1,
         universe: str = None,
         force_refresh: bool = False,
-        try_all_universes: bool = False
+        try_all_universes: bool = False,
+        write_cache: bool = True,
+        *,
+        category: Optional[str] = None,
+        subcategory: Optional[str] = None,
+        data_set: Optional[str] = None,
+        search: Optional[str] = None,
+        order: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
     ) -> List[Dict]:
         """
         Get data fields for a specific region and delay with local caching
         (Matching generation_one approach: fetch by dataset with pagination)
-        
+
         Args:
             region: Region code (USA, EUR, CHN, ASI, etc.)
             delay: Delay value (default: 1)
             universe: Universe code (e.g., "TOP3000", "MINVOL1M")
             force_refresh: Force refresh from API even if cache exists
             try_all_universes: If True and universe fails, try all universes for the region
-            
+            write_cache: Persist successful live results. Watchdog callers set this False.
+            category, subcategory, data_set, search, order, limit, offset:
+                keyword-only server-side filters (B6). When any of them is given the
+                request is a single filtered `/data-fields` page: the local cache is
+                neither read nor written, because a filtered result is not the region's
+                catalogue and must never be stored as if it were.
+
         Returns:
             List of data field dictionaries
         """
+        filters_given = any(
+            value is not None
+            for value in (category, subcategory, data_set, search, order, limit, offset)
+        )
+        if filters_given:
+            resolved = universe
+            if not resolved:
+                try:
+                    from ..core.region_config import get_default_universe
+                    resolved = get_default_universe(region)
+                except ImportError:
+                    resolved = 'TOP3000'
+            payload = self.page_data_fields(
+                region=region, delay=delay, universe=resolved, category=category,
+                subcategory=subcategory, data_set=data_set, search=search, order=order,
+                limit=limit, offset=0 if offset is None else offset,
+            )
+            return list(payload.get('results') or [])
+
         # If universe not specified, try all universes for the region
         if not universe:
             if try_all_universes:
@@ -80,7 +115,9 @@ class DataFieldFetcher:
         # Try each universe until one succeeds
         all_fields = []
         for universe_to_try in universes_to_try:
-            fields = self._fetch_data_fields_for_universe(region, delay, universe_to_try, force_refresh)
+            fields = self._fetch_data_fields_for_universe(
+                region, delay, universe_to_try, force_refresh, write_cache
+            )
             if fields:
                 logger.info(f"[{region}] ✅ Successfully fetched {len(fields)} fields for universe {universe_to_try}")
                 return fields
@@ -95,7 +132,8 @@ class DataFieldFetcher:
         region: str,
         delay: int,
         universe: str,
-        force_refresh: bool = False
+        force_refresh: bool = False,
+        write_cache: bool = True,
     ) -> List[Dict]:
         """
         Internal method to fetch data fields for a specific universe
@@ -105,7 +143,7 @@ class DataFieldFetcher:
         cache_file = self.cache_dir / f"data_fields_cache_{cache_key}.json"
         
         # Try cache first (OPTIMIZED: check if already loaded in memory)
-        if region in self.data_fields and self.data_fields[region]:
+        if not force_refresh and region in self.data_fields and self.data_fields[region]:
             logger.debug(f"Using in-memory cache for {region} ({len(self.data_fields[region])} fields)")
             return self.data_fields[region]
         
@@ -188,6 +226,7 @@ class DataFieldFetcher:
                 universe = universe_map.get(region, 'TOP3000')
         
         try:
+            self.last_fetch_complete = True
             logger.info(f"[{region}] No cache found for delay={delay}, fetching from API...")
             logger.info(f"[{region}] Using universe: {universe}")
             
@@ -219,15 +258,18 @@ class DataFieldFetcher:
                         all_dataset_ids.extend(category_dataset_ids)
                         logger.info(f"[{region}] ✓ Found {len(category_dataset_ids)} {category} datasets")
                     else:
+                        self.last_fetch_complete = False
                         logger.warning(f"[{region}] ✗ Failed to get {category} datasets: {response.status_code} - {response.text[:200]}")
                 except Exception as e:
+                    self.last_fetch_complete = False
                     logger.error(f"[{region}] ✗ Error fetching {category} datasets: {e}", exc_info=True)
             
             # Remove duplicates and use the combined list
-            dataset_ids = list(set(all_dataset_ids))
+            dataset_ids = sorted(set(all_dataset_ids))
             logger.info(f"[{region}] Total unique datasets found: {len(dataset_ids)}")
             
             if not dataset_ids:
+                self.last_fetch_complete = False
                 logger.warning(f"[{region}] No datasets found, using fallback datasets")
                 dataset_ids = ['fundamental6', 'fundamental2', 'analyst4', 'model16', 'model51', 'news12']
                 logger.info(f"[{region}] Using {len(dataset_ids)} fallback datasets")
@@ -272,9 +314,11 @@ class DataFieldFetcher:
                             logger.info(f"[{region}] ✓ Found {len(fields)} fields in {dataset} page {page} (total from dataset: {len(dataset_fields)})")
                             page += 1
                         else:
+                            self.last_fetch_complete = False
                             logger.warning(f"[{region}] ✗ Failed to get fields from {dataset} page {page}: {response.status_code} - {response.text[:200]}")
                             break
                     except Exception as e:
+                        self.last_fetch_complete = False
                         logger.error(f"[{region}] ✗ Error fetching {dataset} page {page}: {e}", exc_info=True)
                         break
                 
@@ -323,13 +367,17 @@ class DataFieldFetcher:
             
             # Cache the fetched data
             logger.info(f"[{region}] Caching {len(field_list)} fields...")
-            self.data_fields[region] = field_list
-            self._save_cache(region, cache_file)
-            logger.info(f"[{region}] ✅ Successfully fetched and cached {len(field_list)} data fields")
+            if write_cache:
+                self.data_fields[region] = field_list
+                self._save_cache(region, cache_file)
+                logger.info(f"[{region}] ✅ Successfully fetched and cached {len(field_list)} data fields")
+            else:
+                logger.info(f"[{region}] Live comparison fetched {len(field_list)} fields without cache mutation")
             
             return field_list
                 
         except Exception as e:
+            self.last_fetch_complete = False
             logger.error(f"[{region}] ✗ Error fetching data fields: {e}", exc_info=True)
             logger.error(f"[{region}] Exception type: {type(e).__name__}")
             import traceback
@@ -392,3 +440,135 @@ class DataFieldFetcher:
             if cat:
                 categories.add(cat)
         return sorted(list(categories))
+
+    # ------------------------------------------------------------------
+    # B6 additions: server-side filtered, offset-paged reads.
+    #
+    # These are additive. Every method above keeps its signature and its return
+    # shape; B6 needs server-side filtering because handling 87k rows locally is
+    # the thing the funnel exists to avoid (B6.md 4 rule 1).
+    # ------------------------------------------------------------------
+
+    #: labs.md:202. Not raised to page faster - that is limit probing.
+    MAX_PAGE_LIMIT = 50
+    DATA_FIELDS_URL = 'https://api.worldquantbrain.com/data-fields'
+
+    #: The six optional metadata fields B6 needs. None means "the platform did not
+    #: report it"; a missing pyramidMultiplier defaulted to 1.0 would be a claim
+    #: about crowding that nobody made.
+    OPTIONAL_METADATA_KEYS = (
+        'coverage', 'turnover', 'userCount', 'alphaCount', 'pyramidMultiplier', 'themes',
+    )
+
+    @staticmethod
+    def optional_metadata(field: Dict) -> Dict:
+        """Surface the six optional metadata fields without inventing any of them."""
+        row = field or {}
+        surfaced: Dict = {}
+        for key in DataFieldFetcher.OPTIONAL_METADATA_KEYS:
+            value = row.get(key)
+            if key == 'themes':
+                surfaced[key] = tuple(value) if isinstance(value, (list, tuple)) else ()
+                continue
+            surfaced[key] = value if value is not None else None
+        return surfaced
+
+    def _field_query(
+        self,
+        *,
+        region: str,
+        delay: int,
+        universe: str,
+        instrument_type: str = 'EQUITY',
+        category: Optional[str] = None,
+        subcategory: Optional[str] = None,
+        data_set: Optional[str] = None,
+        search: Optional[str] = None,
+        order: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+    ) -> Dict:
+        """Build the documented query string. Absent filters are omitted, not blanked."""
+        page_limit = self.MAX_PAGE_LIMIT if limit is None else int(limit)
+        if not 1 <= page_limit <= self.MAX_PAGE_LIMIT:
+            raise ValueError(f"limit must be between 1 and {self.MAX_PAGE_LIMIT}")
+        params: Dict = {
+            'instrumentType': str(instrument_type),
+            'region': str(region),
+            'delay': int(delay),
+            'universe': str(universe),
+            'limit': page_limit,
+        }
+        if offset is not None:
+            if int(offset) < 0:
+                raise ValueError("offset cannot be negative")
+            params['offset'] = int(offset)
+        if category is not None:
+            params['category'] = str(category)
+        if subcategory is not None:
+            params['subcategory'] = str(subcategory)
+        if data_set is not None:
+            params['dataset.id'] = str(data_set)
+        if search is not None:
+            params['search'] = str(search)
+        if order is not None:
+            params['order'] = str(order)
+        return params
+
+    def page_data_fields(
+        self,
+        *,
+        region: str,
+        delay: int = 1,
+        universe: str = 'TOP3000',
+        instrument_type: str = 'EQUITY',
+        category: Optional[str] = None,
+        subcategory: Optional[str] = None,
+        data_set: Optional[str] = None,
+        search: Optional[str] = None,
+        order: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+        transport: Optional[object] = None,
+    ) -> Dict:
+        """One page of `/data-fields`, returned as the platform's own JSON object.
+
+        Returns `{'count': int, 'results': [...]}` untouched so the caller can pin the
+        reported total for drift detection. `transport`, when given, is an object with a
+        `get(url, params=...)` method - B6 passes its Quartermaster-backed read facade
+        so the request is observed by the same rate-limit ledger as everything else.
+        """
+        params = self._field_query(
+            region=region, delay=delay, universe=universe, instrument_type=instrument_type,
+            category=category, subcategory=subcategory, data_set=data_set, search=search,
+            order=order, limit=limit, offset=offset,
+        )
+        client = transport if transport is not None else self.session
+        if client is None:
+            raise RuntimeError("no authenticated session available for /data-fields")
+        response = client.get(self.DATA_FIELDS_URL, params=params)
+        status = getattr(response, 'status_code', 200)
+        if status != 200:
+            raise RuntimeError(f"data-fields request failed with status {status}")
+        payload = response.json()
+        return payload if isinstance(payload, dict) else {'count': None, 'results': list(payload or [])}
+
+    def field_details(
+        self,
+        field_id: str,
+        *,
+        region: str,
+        delay: int = 1,
+        universe: str = 'TOP3000',
+        instrument_type: str = 'EQUITY',
+        transport: Optional[object] = None,
+    ) -> Optional[Dict]:
+        """One field as the platform reports it for one scope, or None if absent."""
+        payload = self.page_data_fields(
+            region=region, delay=delay, universe=universe, instrument_type=instrument_type,
+            search=str(field_id), limit=self.MAX_PAGE_LIMIT, offset=0, transport=transport,
+        )
+        for row in payload.get('results') or ():
+            if str(row.get('id')) == str(field_id):
+                return row
+        return None

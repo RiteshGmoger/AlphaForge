@@ -9,7 +9,10 @@ from .core import (
     SimulatorTester,
     SimulationSettings,
     SimulationResult,
-    EnhancedTemplateGeneratorV3
+    EnhancedTemplateGeneratorV3,
+    ResearchOrchestrator,
+    AnalysisResult,
+    StageSnapshot,
 )
 
 # Evolution components
@@ -69,7 +72,8 @@ from .self_evolution import (
     ModuleTemplate,
     CodeEvaluator,
     EvaluationResult,
-    EvolutionExecutor
+    EvolutionExecutor,
+    SelfEvolutionGovernanceGate,
 )
 
 # GUI (optional, requires tkinter)
@@ -94,6 +98,9 @@ __all__ = [
     'SimulationSettings',
     'SimulationResult',
     'EnhancedTemplateGeneratorV3',
+    'ResearchOrchestrator',
+    'AnalysisResult',
+    'StageSnapshot',
     # Evolution
     'SelfOptimizer',
     'AlphaQualityMonitor',
@@ -133,6 +140,7 @@ __all__ = [
     'CodeEvaluator',
     'EvaluationResult',
     'EvolutionExecutor',
+    'SelfEvolutionGovernanceGate',
     # GUI
     'CyberpunkGUI',
     'HAS_GUI',

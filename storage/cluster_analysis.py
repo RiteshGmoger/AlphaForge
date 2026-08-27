@@ -10,8 +10,57 @@ from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
 from collections import defaultdict
 import hashlib
+import re
+from difflib import SequenceMatcher
 
 logger = logging.getLogger(__name__)
+
+_TOKEN_PATTERN = re.compile(
+    r"[A-Za-z_][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)|"
+    r"==|!=|<=|>=|&&|\|\||[-+*/^(),]|[^\s]"
+)
+
+STRUCTURAL_SIMILARITY_WEIGHTS = {
+    "shape": 0.35,
+    "operator_sequence": 0.15,
+    "operator_set": 0.15,
+    "fields": 0.25,
+    "parameters": 0.05,
+    "nesting": 0.05,
+}
+
+
+def _expression_tokens(expression: str) -> tuple[str, ...]:
+    """Tokenize without evaluating or reordering an expression."""
+    return tuple(token.lower() for token in _TOKEN_PATTERN.findall(expression))
+
+
+def _is_identifier(token: str) -> bool:
+    return bool(re.fullmatch(r"[a-z_][a-z0-9_]*", token))
+
+
+def _is_number(token: str) -> bool:
+    return bool(re.fullmatch(r"(?:\d+(?:\.\d*)?|\.\d+)", token))
+
+
+def _sequence_similarity(left: tuple[str, ...], right: tuple[str, ...]) -> float:
+    if not left and not right:
+        return 1.0
+    if not left or not right:
+        return 0.0
+    return SequenceMatcher(None, left, right, autojunk=False).ratio()
+
+
+def _set_similarity(left: frozenset[str], right: frozenset[str]) -> float:
+    if not left and not right:
+        return 1.0
+    if not left or not right:
+        return 0.0
+    return len(left & right) / len(left | right)
+
+
+def _structure_label(features: Dict) -> str:
+    return " ".join(features["skeleton"])
 
 
 @dataclass
@@ -25,6 +74,25 @@ class Cluster:
     avg_sharpe: float
     avg_fitness: float
     description: str = ""
+
+
+@dataclass(frozen=True)
+class StructuralSimilarity:
+    """Auditable structural comparison used by Module 4.2.
+
+    This is a deterministic heuristic over tokenized expression structure,
+    not a probability and not a literal duplicate verdict.
+    """
+
+    score: float
+    shape_similarity: float
+    operator_sequence_similarity: float
+    operator_set_similarity: float
+    field_similarity: float
+    parameter_similarity: float
+    nesting_similarity: float
+    left_structure: str
+    right_structure: str
 
 
 class ClusterAnalyzer:
@@ -46,6 +114,106 @@ class ClusterAnalyzer:
             db_path: Path to backtest database
         """
         self.db_path = db_path
+
+    def extract_structural_features(self, template: str) -> Dict:
+        """Return a deterministic, text-independent structural signature.
+
+        Identifiers used as operators are preserved in encounter order;
+        other identifiers become ``FIELD`` tokens in the skeleton and are
+        retained separately for field-overlap evidence. Numeric constants
+        become ``NUMBER`` in the skeleton but remain in ``parameters`` so
+        meaningful window/threshold changes are not silently normalized away.
+        Argument order and arithmetic punctuation are preserved.
+        """
+        if not isinstance(template, str) or not template.strip():
+            return {
+                "skeleton": tuple(),
+                "operators": tuple(),
+                "operator_set": frozenset(),
+                "fields": tuple(),
+                "field_set": frozenset(),
+                "parameters": tuple(),
+                "nesting_depth": 0,
+            }
+
+        tokens = _expression_tokens(template)
+        operator_positions = {
+            index
+            for index, token in enumerate(tokens[:-1])
+            if _is_identifier(token) and tokens[index + 1] == "("
+        }
+        operators = tuple(tokens[index] for index in sorted(operator_positions))
+        fields = tuple(
+            token
+            for index, token in enumerate(tokens)
+            if _is_identifier(token)
+            and index not in operator_positions
+            and token not in {"true", "false", "null", "nan"}
+        )
+        parameters = tuple(token for token in tokens if _is_number(token))
+        skeleton = tuple(
+            token
+            if index in operator_positions or not (_is_identifier(token) or _is_number(token))
+            else "NUMBER" if _is_number(token) else "FIELD"
+            for index, token in enumerate(tokens)
+        )
+        depth = 0
+        max_depth = 0
+        for token in tokens:
+            if token == "(":
+                depth += 1
+                max_depth = max(max_depth, depth)
+            elif token == ")":
+                depth = max(depth - 1, 0)
+        return {
+            "skeleton": skeleton,
+            "operators": operators,
+            "operator_set": frozenset(operators),
+            "fields": fields,
+            "field_set": frozenset(fields),
+            "parameters": parameters,
+            "nesting_depth": max_depth,
+        }
+
+    def compare_template_structure(self, template1: str, template2: str) -> StructuralSimilarity:
+        """Compare expressions using the existing cluster-analysis owner.
+
+        Raw expression text is never used as a similarity term. The weighted
+        score preserves hierarchy/order in the token skeleton, operators,
+        fields, numeric parameters, and nesting depth.
+        """
+        left = self.extract_structural_features(template1)
+        right = self.extract_structural_features(template2)
+        shape = _sequence_similarity(left["skeleton"], right["skeleton"])
+        operator_sequence = _sequence_similarity(left["operators"], right["operators"])
+        operator_set = _set_similarity(left["operator_set"], right["operator_set"])
+        field_similarity = _set_similarity(left["field_set"], right["field_set"])
+        parameter_similarity = _sequence_similarity(left["parameters"], right["parameters"])
+        max_depth = max(left["nesting_depth"], right["nesting_depth"], 1)
+        nesting = 1.0 - abs(left["nesting_depth"] - right["nesting_depth"]) / max_depth
+        score = (
+            STRUCTURAL_SIMILARITY_WEIGHTS["shape"] * shape
+            + STRUCTURAL_SIMILARITY_WEIGHTS["operator_sequence"] * operator_sequence
+            + STRUCTURAL_SIMILARITY_WEIGHTS["operator_set"] * operator_set
+            + STRUCTURAL_SIMILARITY_WEIGHTS["fields"] * field_similarity
+            + STRUCTURAL_SIMILARITY_WEIGHTS["parameters"] * parameter_similarity
+            + STRUCTURAL_SIMILARITY_WEIGHTS["nesting"] * nesting
+        )
+        return StructuralSimilarity(
+            score=round(max(0.0, min(1.0, score)), 6),
+            shape_similarity=round(shape, 6),
+            operator_sequence_similarity=round(operator_sequence, 6),
+            operator_set_similarity=round(operator_set, 6),
+            field_similarity=round(field_similarity, 6),
+            parameter_similarity=round(parameter_similarity, 6),
+            nesting_similarity=round(nesting, 6),
+            left_structure=_structure_label(left),
+            right_structure=_structure_label(right),
+        )
+
+    def calculate_structural_similarity(self, template1: str, template2: str) -> float:
+        """Compatibility convenience returning only the bounded score."""
+        return self.compare_template_structure(template1, template2).score
     
     def cluster_by_template_similarity(
         self,

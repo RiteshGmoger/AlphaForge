@@ -201,13 +201,14 @@ class SmartSearchEngine:
                 count = doc_words.count(token)
                 tf_scores[token] = count / total_words if total_words > 0 else 0
         
-        # Inverse Document Frequency (IDF)
-        # Simplified: use log of inverse frequency
+        # This helper scores one indexed document at a time, so the full corpus
+        # document frequency is not available here. Use a positive smoothed IDF
+        # weight for present terms; the previous log(1 / (1 + doc_count)) was
+        # negative and ranked non-matches above genuine matches.
         idf_scores = {}
         for token in query_tokens:
-            # Count documents containing token
-            doc_count = sum(1 for tokens in [document_tokens] if token in tokens)
-            idf_scores[token] = math.log(1.0 / (doc_count + 1)) if doc_count > 0 else 0
+            doc_count = 1 if token in document_tokens else 0
+            idf_scores[token] = math.log((1.0 + 1.0) / (1.0 + doc_count)) + 1.0 if doc_count else 0.0
         
         # TF-IDF score
         tfidf_score = sum(tf_scores.get(t, 0) * idf_scores.get(t, 0) for t in query_tokens)

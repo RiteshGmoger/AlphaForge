@@ -22,16 +22,18 @@ class TemplateValidator:
     3. Learning from simulation errors
     """
     
-    def __init__(self, operators: List[Dict] = None, data_fields: List[Dict] = None, ollama_manager=None, db_path: str = None, use_ast: bool = False):
+    def __init__(self, operators: List[Dict] = None, data_fields: List[Dict] = None, ollama_manager=None, db_path: str = None, use_ast: bool = False, provider_stack=None, usage_writer=None):
         """
         Initialize validator
-        
+
         Args:
             operators: List of operator dicts from operatorRAW.json
             data_fields: List of data field dicts from API
-            ollama_manager: Ollama manager for prompt-based correction
+            ollama_manager: Ollama manager, used as the secondary provider
             db_path: Path to database for storing compiler knowledge (defaults to "generation_two_backtests.db")
             use_ast: Whether to use AST parsing for validation (default: False - uses prompt engineering only)
+            provider_stack: Pre-built ProviderStack; built from the shared policy when omitted
+            usage_writer: Memory Bank writer for LLM usage observability
         """
         self.use_ast = use_ast
         self.db_path = db_path or "generation_two_backtests.db"
@@ -55,6 +57,18 @@ class TemplateValidator:
             self.compiler = None
         
         self.ollama_manager = ollama_manager
+        # Error-learning repair follows the repository provider policy:
+        # DeepSeek first, Ollama second, deterministic AST/regex fixes last.
+        # Ollama is kept as the constructor argument for callers that already
+        # pass one, but it is no longer the primary provider.
+        if provider_stack is not None:
+            self.provider_stack = provider_stack
+        else:
+            from .provider_policy import ProviderStack
+
+            self.provider_stack = ProviderStack(
+                ollama=ollama_manager, usage_writer=usage_writer
+            )
         
         # V2-style error patterns
         self.error_patterns = {
@@ -215,8 +229,8 @@ class TemplateValidator:
             if is_valid:
                 return fixed_ast, fixes_applied
         
-        # Method 2: V2-style prompt engineering (if Ollama available)
-        if self.ollama_manager and error_message:
+        # Method 2: V2-style prompt engineering (DeepSeek primary, Ollama fallback)
+        if self.provider_stack.any_available and error_message:
             fixed_prompt, prompt_fixes = self._fix_with_prompt_engineering(template, error_message, region, delay)
             if fixed_prompt and fixed_prompt != template:
                 # Validate the prompt-fixed version
@@ -398,10 +412,36 @@ class TemplateValidator:
         
         logger.warning("Could not find operatorRAW.json, using stored operators")
         return self.operators or []
-    
+
+    def _route_repair(self, *, role: str, system_prompt: str, user_prompt: str, max_tokens: int) -> Optional[str]:
+        """Send one repair prompt through the shared DeepSeek-first policy.
+
+        Returns None when every configured provider is unavailable, so the
+        caller keeps its deterministic AST/regex fixes as the final fallback.
+        """
+        from .model_routing import RoutingUnavailableError
+
+        try:
+            routed = self.provider_stack.route(
+                role=role,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                max_tokens=max_tokens,
+                temperature=0.2,
+            )
+        except RoutingUnavailableError as exc:
+            logger.debug(f"No LLM provider available for {role}: {exc}")
+            return None
+        if routed.fallback_used:
+            logger.warning(
+                f"{role}: {routed.fallback_from_tier} failed, answered by "
+                f"{routed.provider} ({'; '.join(routed.errors)})"
+            )
+        return routed.text
+
     def _fix_with_prompt_engineering(self, template: str, error_message: str, region: str = None, delay: int = None) -> Tuple[str, List[str]]:
         """Fix template using AI agent approach with multi-step diagnosis and fix - returns tuple for refeed compatibility"""
-        if not self.ollama_manager:
+        if not self.provider_stack.any_available:
             return template, []
         
         # Load operators from operatorRAW.json for accurate definitions
@@ -492,7 +532,12 @@ Common FASTEXPR errors:
 DIAGNOSIS (be specific):"""
 
         try:
-            diagnosis = self.ollama_manager.generate(diagnosis_prompt, max_tokens=200)
+            diagnosis = self._route_repair(
+                role="template_validator",
+                system_prompt="You diagnose WorldQuant Brain FASTEXPR expression errors. Answer concisely.",
+                user_prompt=diagnosis_prompt,
+                max_tokens=400,
+            )
             logger.debug(f"AI Diagnosis: {diagnosis[:100] if diagnosis else 'None'}")
         except Exception as e:
             logger.debug(f"Diagnosis step failed: {e}")
@@ -594,7 +639,15 @@ FIXED EXPRESSION:"""
         fixed = None  # Initialize to avoid "cannot access local variable" error
         try:
             # Use higher max_tokens for complex fixes
-            response = self.ollama_manager.generate(fix_prompt, max_tokens=800)
+            response = self._route_repair(
+                role="template_validator",
+                system_prompt=(
+                    "You repair WorldQuant Brain FASTEXPR expressions. "
+                    "Return only the corrected expression."
+                ),
+                user_prompt=fix_prompt,
+                max_tokens=800,
+            )
             if response:
                 # Extract expression from response
                 fixed = self._extract_expression_from_response(response)
@@ -766,98 +819,8 @@ FIXED EXPRESSION:"""
     
     def _extract_expression_from_response(self, response: str) -> str:
         """Extract FASTEXPR expression from LLM response with improved parsing"""
-        if not response:
-            return ""
-        
-        # Remove markdown code blocks
-        response = response.strip()
-        
-        # Remove ```fast or ```python or ``` or ```fast or ```fast
-        while response.startswith('```'):
-            lines = response.split('\n', 1)
-            if len(lines) > 1:
-                response = lines[1]
-            else:
-                response = ""
-            response = response.strip()
-            if response.endswith('```'):
-                response = response[:-3].strip()
-        
-        # Remove common explanatory prefixes (case insensitive)
-        explanatory_prefixes = [
-            'here is the corrected fastexpr alpha expression:',
-            'here is the corrected expression:',
-            'here is the expression:',
-            'the expression is:',
-            'corrected expression:',
-            'the corrected expression is:',
-            'fastexpr expression:',
-            'alpha expression:',
-            'expression:',
-            'fixed expression:',
-            'the fixed expression is:',
-            'corrected:',
-            'fixed:',
-            'answer:',
-            'result:',
-        ]
-        
-        response_lower = response.lower()
-        for prefix in explanatory_prefixes:
-            if response_lower.startswith(prefix):
-                response = response[len(prefix):].strip()
-                # Remove colon if present
-                response = response.lstrip(':').strip()
-                break
-        
-        # Remove quotes (both single and double, at start and end)
-        response = response.strip('"\'')
-        
-        # Remove backticks (common error)
-        response = response.replace('`', '')
-        
-        # Split into lines and find the best expression candidate
-        lines = [line.strip() for line in response.split('\n') if line.strip()]
-        expression_candidates = []
-        
-        for line in lines:
-            # Skip lines that are clearly not expressions
-            if any(skip in line.lower() for skip in ['explanation', 'note:', 'tip:', 'remember:', 'example:']):
-                continue
-            
-            # Remove backticks and quotes
-            line = line.replace('`', '').strip('"\'')
-            
-            # Check if line looks like an expression
-            # Must have parentheses and alphanumeric characters
-            if '(' in line and ')' in line:
-                # Count alphanumeric characters (should have operators and fields)
-                alnum_count = sum(1 for c in line if c.isalnum() or c in '._')
-                if alnum_count > 5:  # Minimum length check
-                    # Remove trailing punctuation
-                    line = line.rstrip('.,;!?')
-                    # Remove any remaining backticks
-                    line = line.replace('`', '')
-                    expression_candidates.append(line)
-        
-        # If we found expression candidates, use the longest one (usually most complete)
-        if expression_candidates:
-            response = max(expression_candidates, key=len)
-        elif lines:
-            # Fallback: use first non-empty line
-            response = lines[0]
-            response = response.rstrip('.,;!?')
-            response = response.replace('`', '').strip('"\'')
-        
-        # Final cleanup
-        response = response.strip()
-        response = response.replace('`', '')
-        
-        # Remove any leading/trailing quotes that might remain
-        response = response.strip('"\'')
-        
-        return response
-    
+        return extract_expression_from_response(response)
+
     def _combine_fixes(self, ast_fix: str, prompt_fix: str) -> str:
         """Combine AST fix and prompt fix intelligently"""
         # If prompt fix is valid, prefer it
@@ -1597,7 +1560,7 @@ FIXED EXPRESSION:"""
                     i += 1
         
         # If no specific fix found, try prompt engineering approach
-        if not fixes and self.ollama_manager:
+        if not fixes and self.provider_stack.any_available:
             logger.info("🔧 Trying prompt engineering for input count fix...")
             prompt = f"""Fix this FASTEXPR expression that has wrong number of operator parameters:
 
@@ -1610,9 +1573,17 @@ The operator has the wrong number of inputs. Fix it by:
 3. Keep the operator name and first parameter, adjust others
 
 Return ONLY the fixed expression, no explanations:"""
-            
+
             try:
-                response = self.ollama_manager.generate(prompt, max_tokens=300)
+                response = self._route_repair(
+                    role="template_validator",
+                    system_prompt=(
+                        "You repair WorldQuant Brain FASTEXPR expressions. "
+                        "Return only the corrected expression."
+                    ),
+                    user_prompt=prompt,
+                    max_tokens=400,
+                )
                 if response:
                     fixed = self._extract_expression_from_response(response)
                     if fixed and fixed != template:
@@ -1834,5 +1805,80 @@ Return ONLY the fixed expression, no explanations:"""
                     # Remove the operator call or let prompt engineering handle it
                     fixes.append(f"Detected unknown operator '{unknown_op}' - needs manual fix")
                     logger.warning(f"⚠️ Unknown operator '{unknown_op}' detected - prompt engineering will handle replacement")
-        
+
         return fixed_template, fixes
+
+
+_EXPLANATORY_PREFIXES = (
+    'here is the corrected fastexpr alpha expression:',
+    'here is the corrected expression:',
+    'here is the expression:',
+    'the expression is:',
+    'corrected expression:',
+    'the corrected expression is:',
+    'fastexpr expression:',
+    'alpha expression:',
+    'expression:',
+    'fixed expression:',
+    'the fixed expression is:',
+    'corrected:',
+    'fixed:',
+    'answer:',
+    'result:',
+)
+
+
+def extract_expression_from_response(response: str) -> str:
+    """Pull a bare FASTEXPR expression out of any provider's chat response.
+
+    Module-level so the generator can reuse it: DeepSeek and Ollama both wrap
+    expressions in prose, fences, or prefixes, and both need the same cleanup.
+    """
+    if not response:
+        return ""
+
+    response = response.strip()
+
+    # Strip markdown fences (```fast, ```python, ```)
+    while response.startswith('```'):
+        lines = response.split('\n', 1)
+        response = lines[1] if len(lines) > 1 else ""
+        response = response.strip()
+        if response.endswith('```'):
+            response = response[:-3].strip()
+
+    lowered = response.lower()
+    for prefix in _EXPLANATORY_PREFIXES:
+        if lowered.startswith(prefix):
+            response = response[len(prefix):].strip().lstrip(':').strip()
+            break
+
+    response = response.strip('"\'').replace('`', '')
+
+    lines = [line.strip() for line in response.split('\n') if line.strip()]
+    candidates = []
+    for line in lines:
+        if any(skip in line.lower() for skip in ('explanation', 'note:', 'tip:', 'remember:', 'example:')):
+            continue
+        line = line.replace('`', '').strip('"\'')
+        if '(' in line and ')' in line:
+            # Enough operators/fields to be an expression rather than prose
+            if sum(1 for char in line if char.isalnum() or char in '._') > 5:
+                candidates.append(line.rstrip('.,;!?').replace('`', ''))
+
+    if candidates:
+        response = max(candidates, key=len)
+    elif lines:
+        response = lines[0].rstrip('.,;!?').replace('`', '').strip('"\'')
+
+    response = response.strip().replace('`', '').strip('"\'')
+
+    # Models like to name the result ("alpha = ..."). FASTEXPR does allow
+    # assignment chains, but only with semicolons -- a single unterminated
+    # assignment is the naming habit, not a real statement, so drop the label.
+    if ';' not in response:
+        assigned = re.match(r'^[A-Za-z_][A-Za-z0-9_]*\s*=\s*(?!=)(.+)$', response)
+        if assigned:
+            response = assigned.group(1).strip()
+
+    return response

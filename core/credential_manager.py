@@ -16,6 +16,29 @@ from dataclasses import dataclass
 from getpass import getpass
 
 logger = logging.getLogger(__name__)
+AUTH_INTERACTION_REQUIRED = "AUTH_INTERACTION_REQUIRED"
+
+
+class AuthInteractionRequired(RuntimeError):
+    """A human browser interaction is required; retrying credentials cannot help."""
+    # B1 adds AUTH_INTERACTION_REQUIRED as a distinct non-retryable state.
+
+    def __init__(self, location: str | None = None, *, payload: dict | None = None):
+        self.location = location
+        self.payload = payload
+        self.state = AUTH_INTERACTION_REQUIRED
+        message = "WorldQuant authentication requires human biometric/browser interaction"
+        if location:
+            message += f" at {location}"
+        super().__init__(message)
+
+
+def raise_for_auth_interaction(response) -> None:
+    """Raise the distinct, non-retryable state for a biometric 401."""
+    if getattr(response, 'status_code', None) == 401:
+        location = getattr(response, 'headers', {}).get('Location')
+        if location:
+            raise AuthInteractionRequired(location)
 
 
 def brain_authenticate(session, username, password):
@@ -23,7 +46,6 @@ def brain_authenticate(session, username, password):
     Persona-aware auth — exact copy of working scraper logic.
     Works for both normal and consultant/biometric accounts.
     """
-    import time as _t
     session.auth = (username, password)
     resp = session.post('https://api.worldquantbrain.com/authentication', timeout=30)
     try:
@@ -37,31 +59,44 @@ def brain_authenticate(session, username, password):
         return True
 
     if "inquiry" in body:
+        # Preserve this exact inquiry and session. Calling /authentication again
+        # would create a new challenge and invalidate the browser handoff.
         verify_url = f"{resp.url}/persona?inquiry={body['inquiry']}"
-        print("\n" + "="*60)
-        print("BIOMETRIC VERIFICATION REQUIRED")
-        print("Open this exact link in your browser and complete it:")
-        print(f"  {verify_url}")
-        input("\nPress Enter once you see Congratulations youre done...")
-        confirm = session.post(
-            'https://api.worldquantbrain.com/authentication/persona',
-            json=body, timeout=30
-        )
-        if confirm.status_code not in (200, 201, 204):
-            print(f"Verification failed: {confirm.status_code} - {confirm.text[:300]}")
-            return False
-        check = session.get('https://api.worldquantbrain.com/data-sets', params={"limit": 1}, timeout=30)
-        if check.status_code == 429:
-            _t.sleep(5)
-            check = session.get('https://api.worldquantbrain.com/data-sets', params={"limit": 1}, timeout=30)
-        if check.status_code == 200:
-            print("Logged in.")
-            return True
-        print(f"Session not authenticated after biometric: {check.status_code} - {check.text[:300]}")
-        return False
+        raise AuthInteractionRequired(verify_url, payload=body)
+
+    raise_for_auth_interaction(resp)
 
     print(f"Login failed: {resp.status_code} - {body}")
     return False
+
+
+def complete_brain_authentication(session, challenge: AuthInteractionRequired) -> bool:
+    """Confirm one completed Persona inquiry on the session that created it."""
+    import time as _t
+
+    if not challenge.payload or "inquiry" not in challenge.payload:
+        return False
+    confirm = session.post(
+        'https://api.worldquantbrain.com/authentication/persona',
+        json=challenge.payload,
+        timeout=30,
+    )
+    if confirm.status_code not in (200, 201, 204):
+        logger.error("Persona confirmation failed with status %s", confirm.status_code)
+        return False
+    check = session.get(
+        'https://api.worldquantbrain.com/data-sets',
+        params={"limit": 1},
+        timeout=30,
+    )
+    if check.status_code == 429:
+        _t.sleep(5)
+        check = session.get(
+            'https://api.worldquantbrain.com/data-sets',
+            params={"limit": 1},
+            timeout=30,
+        )
+    return check.status_code == 200
 
 
 
@@ -110,6 +145,7 @@ class CredentialManager:
         self.credentials: Optional[Credentials] = None
         self.authenticated = False
         self.session: Optional[requests.Session] = None
+        self._pending_auth_session: Optional[requests.Session] = None
     
     def find_credential_file(self) -> Optional[Path]:
         """
@@ -270,7 +306,13 @@ class CredentialManager:
                 logger.error("❌ Authentication failed")
                 self.authenticated = False
                 return False
-            
+
+        except AuthInteractionRequired:
+            # The caller owns the browser handoff. Do not collapse this into a
+            # generic credential failure or the Persona URL is lost.
+            self._pending_auth_session = test_session
+            self.authenticated = False
+            raise
         except requests.exceptions.RequestException as e:
             logger.error(f"❌ Network error during credential validation: {e}")
             self.authenticated = False
@@ -279,6 +321,20 @@ class CredentialManager:
             logger.error(f"❌ Unexpected error during credential validation: {e}")
             self.authenticated = False
             return False
+
+    def complete_auth_interaction(self, challenge: AuthInteractionRequired) -> bool:
+        """Complete the pending Persona inquiry without starting a new one."""
+        session = self._pending_auth_session
+        if session is None or not self.credentials:
+            return False
+        if not complete_brain_authentication(session, challenge):
+            return False
+        from requests.auth import HTTPBasicAuth
+        session.auth = HTTPBasicAuth(self.credentials.username, self.credentials.password)
+        self.session = session
+        self.authenticated = True
+        self._pending_auth_session = None
+        return True
     
     def get_credentials(self) -> Optional[Credentials]:
         """
@@ -344,6 +400,7 @@ class CredentialManager:
         self.credentials = None
         self.authenticated = False
         self.session = None
+        self._pending_auth_session = None
         logger.info("Credentials cleared from memory")
 
 

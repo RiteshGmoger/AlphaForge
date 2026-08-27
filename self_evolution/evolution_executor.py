@@ -5,12 +5,17 @@ Executes and manages self-evolution cycles
 
 import logging
 import time
-from typing import Dict, List, Optional, Callable
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
 from dataclasses import dataclass
-from datetime import datetime
 
 from .code_generator import CodeGenerator
 from .code_evaluator import CodeEvaluator, EvaluationResult
+from .governance_gate import (
+    APPROVED_AFTER_HUMAN_REVIEW,
+    GovernanceResult,
+    SelfEvolutionGovernanceGate,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +29,23 @@ class EvolutionCycle:
     evaluated_modules: List[EvaluationResult]
     best_module: Optional[str] = None
     improvement_score: float = 0.0
+    proposal_ids: List[str] = None
+    gate_results: List[GovernanceResult] = None
+
+    def __post_init__(self) -> None:
+        if self.proposal_ids is None:
+            self.proposal_ids = []
+        if self.gate_results is None:
+            self.gate_results = []
+
+
+@dataclass(frozen=True)
+class GovernedExecution:
+    proposal_id: str
+    gate_result: GovernanceResult
+    module_path: Optional[str]
+    evaluation: Optional[EvaluationResult]
+    integrated: bool
 
 
 class EvolutionExecutor:
@@ -41,6 +63,7 @@ class EvolutionExecutor:
         self,
         code_generator: CodeGenerator,
         code_evaluator: CodeEvaluator,
+        governance_gate: SelfEvolutionGovernanceGate,
         integration_callback: Optional[Callable] = None
     ):
         """
@@ -49,15 +72,20 @@ class EvolutionExecutor:
         Args:
             code_generator: CodeGenerator instance
             code_evaluator: CodeEvaluator instance
+            governance_gate: mandatory 6.1 execution boundary
             integration_callback: Callback to integrate successful modules
         """
         self.code_generator = code_generator
         self.code_evaluator = code_evaluator
+        if governance_gate is None:
+            raise ValueError("governance_gate is mandatory; self-evolution cannot run ungated")
+        self.governance_gate = governance_gate
         self.integration_callback = integration_callback
         
         self.evolution_history: List[EvolutionCycle] = []
         self.active_modules: Dict[str, Any] = {}
         self.cycle_count = 0
+        self._proposal_cycles: Dict[str, EvolutionCycle] = {}
     
     def execute_evolution_cycle(
         self,
@@ -84,13 +112,15 @@ class EvolutionExecutor:
         
         logger.info(f"Starting evolution cycle {self.cycle_count}")
         
-        # 1. Generate modules
+        # Generate proposals only. Saving, evaluating (which executes code), loading,
+        # and integration are forbidden until approve_and_execute() records a human review.
         for i, objective in enumerate(objectives[:num_modules]):
             logger.info(f"Generating module {i+1}/{num_modules} for: {objective}")
             
-            # Generate code
-            if self.code_generator.ollama_manager:
-                code = self.code_generator.generate_with_ollama(
+            # Generate code. LLM proposals follow DeepSeek -> Ollama; with no
+            # provider wired, the deterministic template generator is used.
+            if self.code_generator.llm_enabled:
+                code = self.code_generator.generate_with_llm(
                     f"Create an optimization strategy: {objective}",
                     module_type="strategy"
                 )
@@ -104,50 +134,58 @@ class EvolutionExecutor:
             
             if code:
                 module_name = f"evolved_{self.cycle_count}_{i}"
-                module_path = self.code_generator.save_module(code, module_name)
-                cycle.generated_modules.append(module_path)
-        
-        # 2. Evaluate modules
-        for module_path in cycle.generated_modules:
-            with open(module_path, 'r') as f:
-                code = f.read()
-            
-            result = self.code_evaluator.evaluate_module(
-                code,
-                os.path.basename(module_path).replace('.py', '')
-            )
-            
-            cycle.evaluated_modules.append(result)
-            
-            if result.success:
-                logger.info(f"Module {module_path} evaluated successfully")
-            else:
-                logger.warning(f"Module {module_path} failed: {result.error_message}")
-        
-        # 3. Select best module
-        successful = [r for r in cycle.evaluated_modules if r.success]
-        if successful:
-            best = max(successful, key=lambda r: r.performance_score + r.safety_score)
-            cycle.best_module = best.module_name
-            cycle.improvement_score = best.performance_score + best.safety_score
-            
-            logger.info(f"Best module: {best.module_name} (score: {cycle.improvement_score:.3f})")
-            
-            # 4. Integrate best module
-            if self.integration_callback and best.success:
-                try:
-                    module = self.code_evaluator.load_module(
-                        cycle.generated_modules[successful.index(best)]
-                    )
-                    if module:
-                        self.integration_callback(module, best.module_name)
-                        self.active_modules[best.module_name] = module
-                except Exception as e:
-                    logger.error(f"Error integrating module: {e}")
+                target_path = f"generated_modules/{module_name}.py"
+                gate_result = self.governance_gate.create_proposal(
+                    target_path=target_path,
+                    proposed_content=code,
+                    generator=type(self.code_generator).__name__,
+                    metadata={"cycle_id": cycle.cycle_id, "objective": objective, "module_name": module_name},
+                )
+                cycle.proposal_ids.append(gate_result.proposal_id)
+                cycle.gate_results.append(gate_result)
+                self._proposal_cycles[gate_result.proposal_id] = cycle
         
         self.evolution_history.append(cycle)
         
         return cycle
+
+    def approve_and_execute(
+        self, proposal_id: str, *, reviewer: str, reason: str
+    ) -> GovernedExecution:
+        """Record explicit human approval, then execute the exact reviewed proposal."""
+        gate_result = self.governance_gate.record_human_review(
+            proposal_id, reviewer=reviewer, approved=True, reason=reason
+        )
+        if gate_result.decision != APPROVED_AFTER_HUMAN_REVIEW:
+            return GovernedExecution(proposal_id, gate_result, None, None, False)
+        proposal = self.governance_gate.get_approved_proposal(proposal_id)
+        target = self.governance_gate.workspace_root / proposal.target_path
+        module_path = self.code_generator.save_module(
+            proposal.proposed_content, target.stem, output_dir=str(target.parent)
+        )
+        result = self.code_evaluator.evaluate_module(proposal.proposed_content, target.stem)
+        cycle = self._proposal_cycles[proposal_id]
+        cycle.generated_modules.append(module_path)
+        cycle.evaluated_modules.append(result)
+        integrated = False
+        if result.success:
+            score = result.performance_score + result.safety_score
+            if score >= cycle.improvement_score:
+                cycle.best_module = result.module_name
+                cycle.improvement_score = score
+            if self.integration_callback:
+                module = self.code_evaluator.load_module(module_path)
+                if module is not None:
+                    self.integration_callback(module, result.module_name)
+                    self.active_modules[result.module_name] = module
+                    integrated = True
+        return GovernedExecution(proposal_id, gate_result, module_path, result, integrated)
+
+    def reject_proposal(self, proposal_id: str, *, reviewer: str, reason: str) -> GovernanceResult:
+        """Record explicit rejection; no generated code is saved or executed."""
+        return self.governance_gate.record_human_review(
+            proposal_id, reviewer=reviewer, approved=False, reason=reason
+        )
     
     def get_evolution_stats(self) -> Dict:
         """Get evolution statistics"""

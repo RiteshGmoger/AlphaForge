@@ -83,8 +83,9 @@ class Step6Mining:
         self._log_mining("=" * 80 + "\n")
         
         # Initialize core components
-        self.sim_counter = SimulationCounter()
-        self.mining_slot_manager = SlotManager(max_slots=8)
+        quartermaster = getattr(self.workflow.generator, "quartermaster", None)
+        self.sim_counter = SimulationCounter(quartermaster=quartermaster)
+        self.mining_slot_manager = SlotManager(max_slots=8, quartermaster=quartermaster)
         self.correlation_tracker = CorrelationTracker()
         self.duplicate_detector = MiningDuplicateDetector()
         self.search_strategy = SearchStrategyManager(SearchStrategy.BFS)  # Can be changed to DFS
@@ -138,9 +139,12 @@ class Step6Mining:
         """Update simulation counter display"""
         if hasattr(self, 'sim_counter') and self.sim_counter:
             status = self.sim_counter.get_status()
+            # An unobserved quota renders as UNKNOWN, never as "None" or a guessed 5000.
+            limit = status['limit'] if status['limit'] is not None else 'UNKNOWN'
+            remaining = status['remaining'] if status['remaining'] is not None else 'UNKNOWN'
             self.workflow.frame.after(0, lambda: self.ui.sim_counter_label.config(
-                text=f"Today's Simulations: {status['count']} / {status['limit']} (EST) - "
-                     f"{status['remaining']} remaining"
+                text=f"Today's Simulations: {status['count']} / {limit} (EST) - "
+                     f"{remaining} remaining"
             ))
     
     def _update_mining_slot_display(self, slot_id, status, template, region_info, progress, message, logs=None):

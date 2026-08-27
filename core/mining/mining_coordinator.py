@@ -1,6 +1,6 @@
 """
 Mining Coordinator for Continuous Mining
-Orchestrates the continuous mining process with 5000 simulation target
+Orchestrates continuous mining; quota truth comes from response headers.
 """
 
 import logging
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class MiningCoordinator:
     """
     Coordinates continuous mining with:
-    - 5000 simulation target
+    - header-sourced simulation quota
     - GLB 2-slot support
     - Low-correlation prioritization
     - Duplicate filtering
@@ -30,7 +30,7 @@ class MiningCoordinator:
     def __init__(
         self,
         db_path: str = "generation_two_backtests.db",
-        max_simulations: int = 5000,
+        max_simulations: Optional[int] = None,
         search_strategy: SearchStrategy = SearchStrategy.BFS,
         log_callback: Optional[Callable[[str], None]] = None
     ):
@@ -39,7 +39,8 @@ class MiningCoordinator:
         
         Args:
             db_path: Path to database
-            max_simulations: Maximum simulations per day (default: 5000)
+            max_simulations: Optional local planning target; platform quota is
+                never inferred here and is sourced from X-Ratelimit-* headers.
             search_strategy: Search strategy to use
             log_callback: Optional callback for logging
         """
@@ -126,15 +127,19 @@ class MiningCoordinator:
             while self.mining_active and not self.stop_flag:
                 # Check simulation limit
                 if not self.sim_counter.can_simulate():
-                    self._log("⚠️ Daily simulation limit reached. Waiting...")
+                    self._log("⚠️ Simulation quota exhausted or not yet observed. Waiting...")
                     time.sleep(3600)  # Check every hour
                     continue
-                
+
                 # Get current status
                 status = self.sim_counter.get_status()
                 remaining = status['remaining']
-                
-                if remaining <= 0:
+
+                # `remaining` is None until a real X-Ratelimit-* header is observed.
+                # can_simulate() already rejects that case, so reaching here with None
+                # means the quota went unknown mid-loop; treat it as no capacity rather
+                # than comparing None to an int.
+                if remaining is None or remaining <= 0:
                     self._log("⚠️ No simulations remaining for today")
                     time.sleep(3600)
                     continue
@@ -172,11 +177,9 @@ class MiningCoordinator:
                 
                 # Generate template
                 try:
-                    template = generator.template_generator.ollama_manager.generate_template(
-                        prompt=f"Generate a WorldQuant Brain FASTEXPR alpha expression for {region} region.",
-                        region=region,
-                        available_operators=generator.template_generator.operator_fetcher.operators if generator.template_generator.operator_fetcher else None,
-                        available_fields=generator.template_generator.get_data_fields_for_region(region)
+                    template = generator.template_generator.generate_template_from_prompt(
+                        f"Generate a WorldQuant Brain FASTEXPR alpha expression for {region} region.",
+                        region=region
                     )
                     
                     if template:

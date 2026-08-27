@@ -5,6 +5,7 @@ Main Cyberpunk GUI Window
 import logging
 import sys
 import os
+import webbrowser
 
 # Use print for immediate visibility (before logging is configured)
 print("[main_window] Starting imports...", flush=True)
@@ -23,6 +24,7 @@ print("[main_window]   ✓ Standard library imports", flush=True)
 
 print("[main_window] Importing GUI components...", flush=True)
 from .components.dashboard import DashboardPanel
+from .components.unified_dashboard import UnifiedDashboardPanel
 print("[main_window]   ✓ DashboardPanel", flush=True)
 from .components.evolution_panel import EvolutionPanel
 print("[main_window]   ✓ EvolutionPanel", flush=True)
@@ -37,6 +39,7 @@ print("[main_window]   ✓ WorkflowPanel", flush=True)
 from .components.log_terminal import LogTerminal
 print("[main_window]   ✓ LogTerminal", flush=True)
 from .theme import COLORS, FONTS, STYLES
+from .alphaforge_ui import AlphaForgeShell
 print("[main_window]   ✓ Theme", flush=True)
 
 # Import generation_two components
@@ -50,7 +53,8 @@ try:
         ConfigManager,
         EvolutionExecutor,
         CodeGenerator,
-        CodeEvaluator
+        CodeEvaluator,
+        SelfEvolutionGovernanceGate,
     )
     print("[main_window]   ✓ generation_two core components", flush=True)
 except Exception as e:
@@ -65,7 +69,7 @@ print("[main_window] All imports completed!", flush=True)
 class CyberpunkGUI:
     """Main cyberpunk-themed GUI application"""
     
-    def __init__(self, credentials_path: str = None):
+    def __init__(self, credentials_path: str = None, *, fixture_mode: bool = False):
         """
         Initialize GUI
         
@@ -79,6 +83,7 @@ class CyberpunkGUI:
         
         # Initialize credential manager
         from ..core.credential_manager import CredentialManager
+        self.fixture_mode = fixture_mode
         self.credential_manager = CredentialManager(base_path=credentials_path)
         
         # Initialize system (will be set after authentication)
@@ -87,8 +92,12 @@ class CyberpunkGUI:
         self.evolution_executor = None
         self.authenticated = False
         
-        # Authenticate before allowing access
-        if not self._authenticate(credentials_path):
+        # Fixture mode is explicit and read-only: it never loads credentials,
+        # creates a live session, or calls WorldQuant.
+        if fixture_mode:
+            logger.info("Fixture/demo mode enabled; skipping authentication and live generator setup")
+            self.authenticated = True
+        elif not self._authenticate(credentials_path):
             # Authentication failed - show error and exit
             self._show_auth_error()
             return
@@ -97,15 +106,46 @@ class CyberpunkGUI:
         if self.generator:
             code_gen = CodeGenerator(ollama_manager=self.generator.template_generator.ollama_manager)
             code_eval = CodeEvaluator()
+            governance_gate = SelfEvolutionGovernanceGate(
+                self.generator.research_pipeline.rule_book,
+                workspace_root=Path(__file__).resolve().parents[1],
+            )
             self.evolution_executor = EvolutionExecutor(
                 code_gen,
                 code_eval,
+                governance_gate,
                 integration_callback=self._integrate_module
             )
         
         self._create_widgets()
         # Setup logging after widgets are created (needs log_terminal)
         self._setup_logging()
+
+    def _validate_credentials_with_persona(self) -> bool:
+        """Validate credentials and hand off the non-retryable Persona state."""
+        from ..core.credential_manager import AuthInteractionRequired
+
+        try:
+            return self.credential_manager.validate_credentials()
+        except AuthInteractionRequired as exc:
+            if exc.location:
+                logger.warning("Persona verification required; opening browser URL")
+                webbrowser.open_new_tab(exc.location)
+            messagebox.showinfo(
+                "Persona verification required",
+                "WorldQuant requires browser verification.\n\n"
+                f"Verification URL:\n{exc.location or 'OPEN THE URL PRINTED IN THE LOG'}\n\n"
+                "Complete the verification in the browser, then click OK to retry authentication.",
+                parent=self.root,
+            )
+            if not self.credential_manager.complete_auth_interaction(exc):
+                messagebox.showerror(
+                    "Persona verification failed",
+                    "The original Persona inquiry was not confirmed. Start login again and complete the new browser challenge.",
+                    parent=self.root,
+                )
+                return False
+            return True
     
     def _authenticate(self, credentials_path: str = None) -> bool:
         """
@@ -121,7 +161,7 @@ class CyberpunkGUI:
             if os.path.exists(credentials_path):
                 logger.info(f"Loading credentials from: {credentials_path}")
                 if self.credential_manager.load_from_file(Path(credentials_path)):
-                    if self.credential_manager.validate_credentials():
+                    if self._validate_credentials_with_persona():
                         logger.info("✅ Authentication successful from file")
                         self.authenticated = True
                         self._initialize_generator()
@@ -131,7 +171,7 @@ class CyberpunkGUI:
         
         # Try auto-load from standard locations
         if self.credential_manager.load_from_file():
-            if self.credential_manager.validate_credentials():
+            if self._validate_credentials_with_persona():
                 logger.info("✅ Authentication successful from auto-detected file")
                 self.authenticated = True
                 self._initialize_generator()
@@ -147,7 +187,7 @@ class CyberpunkGUI:
             temp_creds = Credentials(username=username, password=password)
             self.credential_manager.credentials = temp_creds
             
-            if self.credential_manager.validate_credentials():
+            if self._validate_credentials_with_persona():
                 logger.info("✅ Authentication successful from dialog")
                 self.authenticated = True
                 self._initialize_generator()
@@ -179,7 +219,27 @@ class CyberpunkGUI:
             credentials = [creds.username, creds.password]
             
             # Pass credentials directly (no temp file needed)
-            self.generator = EnhancedTemplateGeneratorV3(credentials=credentials, session=session, deepseek_api_key=os.getenv("DEEPSEEK_API_KEY"))
+            # Every durable store is anchored to the package directory. The
+            # Quartermaster was already anchored while the generator's own
+            # databases defaulted to the process working directory, so B3's
+            # attempt ledger and B5's trial counts could end up in different
+            # files depending on where the GUI was launched from.
+            package_root = Path(__file__).resolve().parents[1]
+            backtests_db = package_root / "generation_two_backtests.db"
+            from ..core.quartermaster import Quartermaster
+            quartermaster = Quartermaster(
+                backtests_db,
+                session=session,
+            )
+            self.generator = EnhancedTemplateGeneratorV3(
+                credentials=credentials,
+                session=session,
+                deepseek_api_key=os.getenv("DEEPSEEK_API_KEY"),
+                quartermaster=quartermaster,
+                db_path=str(backtests_db),
+                memory_db_path=str(package_root / "generation_two_memory_bank.db"),
+                governance_db_path=str(package_root / "generation_two_governance.db"),
+            )
                 
         except Exception as e:
             logger.error(f"Failed to initialize generator: {e}", exc_info=True)
@@ -232,6 +292,8 @@ class CyberpunkGUI:
         
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
+        self.alphaforge_shell = AlphaForgeShell(self.notebook, legacy_callback=lambda: self.notebook.select(self.workflow_panel.frame))
+        self.notebook.add(self.alphaforge_shell.frame, text="ALPHAFORGE")
         
         # Workflow tab (first - guided experience)
         self.workflow_panel = WorkflowPanel(
@@ -241,10 +303,15 @@ class CyberpunkGUI:
         self.notebook.add(self.workflow_panel.frame, text="🚀 WORKFLOW")
         
         # Dashboard tab
-        self.dashboard = DashboardPanel(
+        query_api = getattr(getattr(self.generator, "research_pipeline", None), "query_api", None)
+        quality_monitor = getattr(self.generator, "quality_monitor", None)
+        health_provider = quality_monitor.get_alpha_health_status if quality_monitor is not None else None
+        self.dashboard = UnifiedDashboardPanel(
             self.notebook,
-            update_callback=self._get_system_stats
-        )
+            query_api=query_api,
+            health_provider=health_provider,
+            orchestrator=getattr(self.generator, "research_orchestrator", None),
+        ) if query_api is not None else DashboardPanel(self.notebook, update_callback=self._get_system_stats)
         self.notebook.add(self.dashboard.frame, text="📊 DASHBOARD")
         
         # Evolution tab

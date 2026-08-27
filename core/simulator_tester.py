@@ -6,11 +6,21 @@ Handles simulation submission and monitoring
 import logging
 import requests
 import time
-from typing import Dict, Optional, List, Callable
-from dataclasses import dataclass
+import threading
+from typing import Dict, Optional, List, Callable, Any, Mapping
+from dataclasses import dataclass, field
 from concurrent.futures import Future, ThreadPoolExecutor
 
 logger = logging.getLogger(__name__)
+
+try:
+    from .credential_manager import AuthInteractionRequired, raise_for_auth_interaction
+    from .worldquant.rate_limit import GLOBAL_RATE_LIMIT_STORE
+    from .governance.errors import GovernanceError
+except ImportError:  # top-level ``core`` launch mode
+    from core.credential_manager import AuthInteractionRequired, raise_for_auth_interaction
+    from core.worldquant.rate_limit import GLOBAL_RATE_LIMIT_STORE
+    from core.governance.errors import GovernanceError
 
 
 @dataclass
@@ -69,6 +79,12 @@ class SimulationResult:
     timestamp: float = 0.0
     # Raw data for future analysis
     raw_data: str = ""  # JSON string of full API response
+    # Optional exact daily history. Empty means the upstream API did not expose it.
+    pnl_series: Dict[str, float] = field(default_factory=dict)
+    # Deterministic bridge identity assigned by ResearchPipeline.
+    trial_id: str = ""
+    # True only when polling reached a remote terminal state.
+    remote_terminal: bool = False
 
 
 class SimulatorTester:
@@ -78,7 +94,16 @@ class SimulatorTester:
     Separated from template generation for modularity.
     """
     
-    def __init__(self, session: requests.Session, region_configs: Dict, template_generator=None):
+    def __init__(
+        self,
+        session: requests.Session,
+        region_configs: Dict,
+        template_generator=None,
+        research_pipeline=None,
+        research_orchestrator=None,
+        rate_limit_store=None,
+        quartermaster=None,
+    ):
         """
         Initialize simulator tester
         
@@ -92,6 +117,18 @@ class SimulatorTester:
         self.template_generator = template_generator  # For re-authentication if needed
         self.executor = ThreadPoolExecutor(max_workers=8)
         self.active_simulations = {}  # {alpha_id: Future}
+        self.research_pipeline = research_pipeline
+        self.research_orchestrator = research_orchestrator
+        self._trial_ids_by_progress_url: Dict[str, str] = {}
+        self._trial_id_lock = threading.Lock()
+        self.rate_limit_store = rate_limit_store or GLOBAL_RATE_LIMIT_STORE
+        self.quartermaster = quartermaster
+        self._reservation_keys_by_progress_url: Dict[str, str] = {}
+
+    def _capture_response(self, response) -> None:
+        """Capture any rate-limit observation and stop biometric retries."""
+        self.rate_limit_store.capture(getattr(response, 'headers', {}) or {})
+        raise_for_auth_interaction(response)
     
     def submit_simulation(
         self, 
@@ -153,11 +190,60 @@ class SimulatorTester:
                 settings_dict['neutralization'] = 'INDUSTRY'
                 logger.warning(f"⚠️ Forced neutralization from NONE to INDUSTRY (all alphas must be risk neutralized)")
             
+            trial_id = None
+            if self.research_pipeline is not None:
+                screening = self.research_pipeline.screen_candidate(
+                    template,
+                    region=region,
+                    universe=settings_dict.get('universe'),
+                    settings=settings,
+                )
+                if not screening.accepted:
+                    logger.info("Critic rejected candidate before submission: %s", template)
+                    return None
+                trial_id = screening.trial_id
+
             simulation_data = {
                 'type': 'REGULAR',
                 'settings': settings_dict,
                 'regular': template
             }
+
+            if self.quartermaster is not None:
+                from .quartermaster import CacheHit, Refusal
+
+                # The family is the statistical scope B5 budgets and B5's
+                # AttemptLedger reads back out of qm_attempt_ledger. Writing a
+                # literal "LEGACY" here severed that seam: remote attempts landed
+                # in a family no budget had ever authorised, so they were counted
+                # by nobody. Use the pipeline's real family when there is one.
+                family_id = getattr(self.research_pipeline, "budget_family_id", None) or "LEGACY"
+                reserved = self.quartermaster.reserve(
+                    [simulation_data],
+                    hypothesis_version_id=trial_id or "LEGACY",
+                    family_id=family_id,
+                )
+                if isinstance(reserved, CacheHit):
+                    logger.info("Quartermaster cache hit for region %s", region)
+                    return f"cache://{reserved.alpha_ids[0]}" if reserved.alpha_ids else None
+                if isinstance(reserved, Refusal):
+                    logger.warning("Quartermaster refused simulation: %s", reserved.code)
+                    if trial_id and self.research_pipeline:
+                        self.research_pipeline.record_submission_failure(trial_id, reserved.code)
+                    return None
+                submitted = self.quartermaster.submit(reserved)
+                if submitted.state != "SUBMITTED" or not submitted.progress_url:
+                    if trial_id and self.research_pipeline:
+                        self.research_pipeline.record_submission_failure(
+                            trial_id, submitted.error_code or submitted.state
+                        )
+                    return None
+                progress_url = submitted.progress_url
+                self._reservation_keys_by_progress_url[progress_url] = reserved.key
+                if trial_id:
+                    with self._trial_id_lock:
+                        self._trial_ids_by_progress_url[progress_url] = trial_id
+                return progress_url
             
             # Use make_api_request if available, otherwise use session directly
             if self.template_generator and hasattr(self.template_generator, 'make_api_request'):
@@ -172,27 +258,111 @@ class SimulatorTester:
                     'https://api.worldquantbrain.com/simulations',
                     json=simulation_data
                 )
+            self._capture_response(response)
             
             if response.status_code == 201:
                 progress_url = response.headers.get('Location')
                 if not progress_url:
                     logger.error("No Location header in response")
+                    if trial_id and self.research_pipeline:
+                        self.research_pipeline.record_submission_failure(trial_id, "No Location header in response")
                     return None
+                if trial_id:
+                    with self._trial_id_lock:
+                        self._trial_ids_by_progress_url[progress_url] = trial_id
                 logger.info(f"Submitted simulation: {progress_url} for region {region}")
                 return progress_url
             elif response.status_code == 401:
                 logger.error(f"Authentication expired - session cookies may have been lost")
                 logger.error(f"Response: {response.text}")
+                if trial_id and self.research_pipeline:
+                    self.research_pipeline.record_submission_failure(
+                        trial_id, f"HTTP 401: {response.text}"
+                    )
                 return None
             else:
                 logger.error(f"Failed to submit simulation: {response.status_code} - {response.text}")
+                if trial_id and self.research_pipeline:
+                    self.research_pipeline.record_submission_failure(
+                        trial_id, f"HTTP {response.status_code}: {response.text}"
+                    )
                 return None
                 
+        except AuthInteractionRequired:
+            raise
+        except GovernanceError as exc:
+            # A governance refusal is not a transient submission error. Logging it
+            # at error level and returning None -- which is what the broad handler
+            # below used to do -- silently dropped every candidate while looking
+            # like ordinary attrition. Governance failures are re-raised so the
+            # caller stops instead of mining into an unbudgeted void.
+            logger.critical(
+                "B5 governance refused this candidate: %s: %s", type(exc).__name__, exc
+            )
+            if 'trial_id' in locals() and trial_id and self.research_pipeline:
+                self.research_pipeline.record_submission_failure(
+                    trial_id, f"{type(exc).__name__}: {exc}"
+                )
+            raise
         except Exception as e:
             logger.error(f"Error submitting simulation: {e}")
+            if 'trial_id' in locals() and trial_id and self.research_pipeline:
+                self.research_pipeline.record_submission_failure(trial_id, str(e))
             return None
     
     def monitor_simulation(
+        self,
+        progress_url: str,
+        template: str,
+        region: str,
+        settings: SimulationSettings,
+        max_wait_time: int = 300,
+        progress_callback: Optional[Callable[[float, str, str], None]] = None,
+    ) -> SimulationResult:
+        result = self._monitor_simulation_unfinalized(
+            progress_url, template, region, settings, max_wait_time, progress_callback
+        )
+        reservation_key = self._reservation_keys_by_progress_url.get(progress_url)
+        if reservation_key and self.quartermaster is not None:
+            simulation_id = progress_url.rsplit("/", 1)[-1] if "/" in progress_url else progress_url
+            if result.remote_terminal:
+                alpha_ids = (result.alpha_id,) if result.alpha_id else ()
+                simulation_ids = (simulation_id,) if simulation_id else ()
+                self.quartermaster.record_simulation_result(
+                    reservation_key,
+                    alpha_ids=alpha_ids,
+                    simulation_ids=simulation_ids,
+                )
+            else:
+                detail = (result.error_message or "monitoring did not reach terminal state")[:200]
+                self.quartermaster.mark_monitoring_unknown(
+                    reservation_key,
+                    error_detail=detail,
+                )
+        if self.research_pipeline is not None:
+            with self._trial_id_lock:
+                trial_id = self._trial_ids_by_progress_url.get(progress_url)
+            if trial_id:
+                self.research_pipeline.finalize_simulation(trial_id, result)
+                result.trial_id = trial_id
+                # Remove the binding only after canonical persistence succeeds;
+                # a storage failure must remain retryable without losing identity.
+                with self._trial_id_lock:
+                    self._trial_ids_by_progress_url.pop(progress_url, None)
+                if self.research_orchestrator is not None:
+                    try:
+                        self.research_orchestrator.analyze_trial(trial_id)
+                    except Exception:
+                        # The simulation and canonical Trial Record are already
+                        # durable. Post-trial failures remain retryable through
+                        # the workbench and must not turn a real simulation into
+                        # a failed/lost result.
+                        logger.exception(
+                            "Post-trial orchestration failed for trial %s", trial_id
+                        )
+        return result
+
+    def _monitor_simulation_unfinalized(
         self, 
         progress_url: str, 
         template: str, 
@@ -230,6 +400,7 @@ class SimulatorTester:
                     )
                 else:
                     response = self.sess.get(progress_url)
+                self._capture_response(response)
                 
                 if response.status_code == 401:
                     logger.warning("Session expired, need to re-authenticate")
@@ -245,6 +416,7 @@ class SimulatorTester:
                             )
                         else:
                             response = self.sess.get(progress_url)
+                        self._capture_response(response)
                     
                     if response.status_code == 401:
                         return SimulationResult(
@@ -254,7 +426,8 @@ class SimulatorTester:
                             success=False,
                             error_message="Authentication expired",
                             alpha_id=alpha_id,
-                            timestamp=time.time()
+                            timestamp=time.time(),
+                            remote_terminal=False,
                         )
                 
                 if response.status_code != 200:
@@ -342,7 +515,8 @@ class SimulatorTester:
                             success=False,
                             error_message="No alpha ID in response",
                             alpha_id="",
-                            timestamp=time.time()
+                            timestamp=time.time(),
+                            remote_terminal=True,
                         )
                     
                     # Learn from simulation error if template_generator has validator
@@ -359,6 +533,7 @@ class SimulatorTester:
                         )
                     else:
                         alpha_response = self.sess.get(f'https://api.worldquantbrain.com/alphas/{alpha_id}')
+                    self._capture_response(alpha_response)
                     
                     if alpha_response.status_code == 200:
                         import json
@@ -378,6 +553,7 @@ class SimulatorTester:
                         
                         # Store raw data as JSON for future analysis
                         raw_data_json = json.dumps(alpha_data)
+                        pnl_series = self._extract_pnl_series(alpha_data)
                         correlations_json = json.dumps(correlations_data) if correlations_data else ""
                         power_pool_json = json.dumps(power_pool_corr) if power_pool_corr else ""
                         prod_corr_json = json.dumps(prod_corr) if prod_corr else ""
@@ -416,7 +592,9 @@ class SimulatorTester:
                             error_message=warning_message if has_warnings else "",
                             alpha_id=alpha_id,
                             timestamp=time.time(),
-                            raw_data=raw_data_json
+                            raw_data=raw_data_json,
+                            pnl_series=pnl_series,
+                            remote_terminal=True,
                         )
                     else:
                         error_msg = f"Failed to get alpha details: {alpha_response.status_code}"
@@ -434,7 +612,8 @@ class SimulatorTester:
                             success=False,
                             error_message=error_msg,
                             alpha_id=alpha_id,
-                            timestamp=time.time()
+                            timestamp=time.time(),
+                            remote_terminal=True,
                         )
                 elif status in ['FAILED', 'ERROR']:
                     error_msg = data.get('message', 'Unknown error')
@@ -452,12 +631,15 @@ class SimulatorTester:
                         success=False,
                         error_message=error_msg,
                         alpha_id=alpha_id,
-                        timestamp=time.time()
+                        timestamp=time.time(),
+                        remote_terminal=True,
                     )
                 
                 # Wait before checking again (shorter wait for better progress updates)
                 time.sleep(5)  # Check every 5 seconds for better progress tracking
                 
+            except AuthInteractionRequired:
+                raise
             except Exception as e:
                 logger.error(f"Error monitoring simulation {progress_url}: {e}")
                 time.sleep(10)
@@ -470,9 +652,52 @@ class SimulatorTester:
             success=False,
             error_message="Simulation timeout",
             alpha_id=alpha_id,
-            timestamp=time.time()
+            timestamp=time.time(),
+            remote_terminal=False,
         )
     
+    @staticmethod
+    def _extract_pnl_series(alpha_data: Mapping[str, Any]) -> Dict[str, float]:
+        """Extract only an explicitly supplied daily PnL structure.
+
+        Scalar summary PnL/returns is intentionally never expanded into a
+        synthetic series.
+        """
+        candidates = [alpha_data.get(key) for key in ("pnl_series", "pnlSeries", "daily_pnl", "dailyPnl")]
+        is_data = alpha_data.get("is")
+        if isinstance(is_data, Mapping):
+            candidates.extend(is_data.get(key) for key in ("pnl_series", "pnlSeries", "daily_pnl", "dailyPnl"))
+        raw = next((value for value in candidates if value is not None), None)
+        if isinstance(raw, Mapping):
+            output = {}
+            for date, value in raw.items():
+                try:
+                    output[str(date)] = float(value)
+                except (TypeError, ValueError):
+                    return {}
+            return output
+        if isinstance(raw, list):
+            output = {}
+            for item in raw:
+                if isinstance(item, Mapping):
+                    date = item.get("date", item.get("trade_date", item.get("tradeDate")))
+                    value = item.get("pnl", item.get("value", item.get("returns")))
+                    if date is None or value is None:
+                        return {}
+                    try:
+                        output[str(date)] = float(value)
+                    except (TypeError, ValueError):
+                        return {}
+                elif isinstance(item, (tuple, list)) and len(item) == 2:
+                    try:
+                        output[str(item[0])] = float(item[1])
+                    except (TypeError, ValueError):
+                        return {}
+                else:
+                    return {}
+            return output
+        return {}
+
     def _has_warnings_only(self, checks_data: List) -> bool:
         """
         Check if alpha has warnings but no red errors (v2 behavior: mark as red)
@@ -610,4 +835,3 @@ class SimulatorTester:
                 ))
         
         return results
-

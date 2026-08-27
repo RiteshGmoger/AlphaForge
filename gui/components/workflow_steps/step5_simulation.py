@@ -369,6 +369,9 @@ class Step5Simulation:
             
             # Initialize slot manager
             self.slot_manager = SlotManager(max_slots=8)
+            quartermaster = getattr(self.workflow.generator, "quartermaster", None)
+            if quartermaster is not None:
+                self.slot_manager = SlotManager(max_slots=8, quartermaster=quartermaster)
             
             # Setup simulator tester
             region_configs = {}
@@ -383,7 +386,10 @@ class Step5Simulation:
             simulator = SimulatorTester(
                 session=self.workflow.generator.template_generator.sess,
                 region_configs=region_configs,
-                template_generator=self.workflow.generator.template_generator
+                template_generator=self.workflow.generator.template_generator,
+                research_pipeline=getattr(self.workflow.generator, 'research_pipeline', None),
+                research_orchestrator=getattr(self.workflow.generator, 'research_orchestrator', None),
+                quartermaster=getattr(self.workflow.generator, "quartermaster", None),
             )
             
             # Queue for templates waiting for slots

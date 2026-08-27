@@ -8,13 +8,30 @@ import requests
 import json
 from typing import List, Dict, Optional
 import time
+import os
 
-from ..ollama import OllamaManager, RegionThemeManager
-from ..ollama.duplicate_detector import DuplicateDetector
-from ..data_fetcher import OperatorFetcher, DataFieldFetcher, SmartSearchEngine
-from .template_validator import TemplateValidator
+try:
+    from ..ollama import OllamaManager, RegionThemeManager
+    from ..ollama.duplicate_detector import DuplicateDetector
+    from ..data_fetcher import OperatorFetcher, DataFieldFetcher, SmartSearchEngine
+except ImportError:
+    from ollama import OllamaManager, RegionThemeManager
+    from ollama.duplicate_detector import DuplicateDetector
+    from data_fetcher import OperatorFetcher, DataFieldFetcher, SmartSearchEngine
+from .template_validator import TemplateValidator, extract_expression_from_response
+from .llm_client import DeepSeekChatClient
+from .provider_policy import build_default_cloud_client
 
 logger = logging.getLogger(__name__)
+
+try:
+    from .credential_manager import AuthInteractionRequired, raise_for_auth_interaction
+    from .worldquant.permissions import check_multi_simulation_at_startup
+    from .worldquant.rate_limit import GLOBAL_RATE_LIMIT_STORE
+except ImportError:  # top-level ``core`` launch mode
+    from core.credential_manager import AuthInteractionRequired, raise_for_auth_interaction
+    from core.worldquant.permissions import check_multi_simulation_at_startup
+    from core.worldquant.rate_limit import GLOBAL_RATE_LIMIT_STORE
 
 
 class TemplateGenerator:
@@ -47,7 +64,13 @@ class TemplateGenerator:
         """
         self.credentials_path = credentials_path
         self._stored_credentials = credentials  # Store credentials in memory for re-authentication
-        self.deepseek_api_key = deepseek_api_key
+        self.deepseek_api_key = deepseek_api_key or os.getenv("DEEPSEEK_API_KEY")
+        self.deepseek_base_url = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1").rstrip("/")
+        self.deepseek_model = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+        # Cloud generation uses the shared model chain (glm-5.2 first, then the
+        # remaining validated models), so this generator does not pick a model.
+        self.deepseek_client = build_default_cloud_client()
+        self._provider_stack = None
         self.db_path = db_path
         if session is not None:
             # Caller (CredentialManager, via get_session()) already authenticated this.
@@ -84,6 +107,22 @@ class TemplateGenerator:
             self.setup_auth()
             self._setup_data_fetchers()
     
+    def _build_provider_stack(self):
+        """Shared DeepSeek-primary provider stack for this generator's helpers.
+
+        One stack, one DeepSeek client, one Ollama manager -- so the validator
+        and any other helper inherit the same credentials and usage writer.
+        """
+        from .provider_policy import ProviderStack
+
+        if getattr(self, "_provider_stack", None) is None:
+            self._provider_stack = ProviderStack(
+                deepseek=self.deepseek_client,
+                ollama=self.ollama_manager,
+                usage_writer=getattr(self.deepseek_client, "usage_writer", None),
+            )
+        return self._provider_stack
+
     def setup_auth(self):
         """Setup authentication for WorldQuant Brain API with session persistence"""
         try:
@@ -123,13 +162,13 @@ class TemplateGenerator:
                 raise Exception("Authentication failed")
             
             logger.info("✅ Authentication successful")
-            
+
             # Set session headers for all future requests
             self.sess.headers.update({
                 'Content-Type': 'application/json',
                 'Accept': 'application/json'
             })
-            
+
             # Verify cookies are set
             if self.sess.cookies:
                 logger.info(f"Session cookies set: {len(self.sess.cookies)} cookie(s)")
@@ -137,14 +176,19 @@ class TemplateGenerator:
                     logger.info(f"  Cookie: {cookie.name} (domain: {cookie.domain})")
             else:
                 logger.warning("⚠️ No cookies set after authentication")
-            
+
             # Verify session works
             test_response = self.sess.get('https://api.worldquantbrain.com/operators', params={'limit': 1})
             if test_response.status_code == 200:
                 logger.info("✅ Session verified - authenticated requests work")
             else:
                 logger.warning(f"⚠️ Session verification failed: {test_response.status_code}")
-            
+
+            # B1 §6: assert MULTI_SIMULATION at startup rather than assuming it. A tier
+            # change can revoke it (2.md:4339), and B7 must then degrade to the
+            # single-simulation path — loudly, never silently.
+            check_multi_simulation_at_startup(self.sess)
+
         except Exception as e:
             logger.error(f"❌ Failed to setup authentication: {e}")
             raise
@@ -173,13 +217,17 @@ class TemplateGenerator:
                 logger.warning("Could not initialize search engine - missing operators")
             
             # Initialize template validator (AST disabled by default, using prompt engineering only)
-            # Will be updated with operators and fields when loaded
+            # Will be updated with operators and fields when loaded.
+            # The validator shares this generator's DeepSeek client and Ollama
+            # manager so error-learning repair follows the same provider policy
+            # (DeepSeek -> Ollama -> deterministic) and the same usage writer.
             self.template_validator = TemplateValidator(
                 operators=operators if operators else [],
                 data_fields=[],  # Will be updated per region
                 ollama_manager=self.ollama_manager,
                 db_path=self.db_path,
-                use_ast=False  # Disable AST by default, use prompt engineering and database knowledge only
+                use_ast=False,  # Disable AST by default, use prompt engineering and database knowledge only
+                provider_stack=self._build_provider_stack(),
             )
             logger.info("✅ Template validator initialized (AST disabled, using prompt engineering and database knowledge)")
                 
@@ -224,6 +272,10 @@ class TemplateGenerator:
                     raise ValueError(f"Unsupported HTTP method: {method}")
                 
                 logger.debug(f"Response status: {response.status_code}")
+                GLOBAL_RATE_LIMIT_STORE.capture(getattr(response, 'headers', {}) or {})
+                # A biometric 401 carries a browser Location and is a distinct,
+                # non-retryable human-interaction state.
+                raise_for_auth_interaction(response)
                 
                 # Check for 401 error - session expired
                 if response.status_code == 401:
@@ -246,6 +298,8 @@ class TemplateGenerator:
                 
                 return response
                 
+            except AuthInteractionRequired:
+                raise
             except Exception as e:
                 if attempt < max_retries - 1:
                     logger.warning(f"🔐 API request failed, retrying: {e}")
@@ -257,51 +311,49 @@ class TemplateGenerator:
         return None
     
     def generate_template_from_prompt(
-        self, 
+        self,
         prompt: str,
         region: str = "USA",
         use_ollama: bool = True
     ) -> Optional[str]:
         """
-        Generate alpha template from a text prompt
-        
-        Args:
-            prompt: Text prompt describing the alpha idea
-            region: Region code for theme requirements
-            use_ollama: Whether to try Ollama first
-            
-        Returns:
-            Alpha expression string or None
+        Generate alpha template from a text prompt.
+        Priority: DeepSeek (primary) -> Ollama (fallback) -> Algorithmic fallback
         """
-        # Get theme requirements
-        theme_requirements = self.theme_manager.get_theme_requirements(region)
         dataset_categories = self.theme_manager.get_required_categories(region)
-        
-        # Try Ollama first (smart fallback)
-        if use_ollama and self.ollama_manager.is_available:
-            # Get avoidance context to prevent duplicates
+
+        # 1. DeepSeek -- primary LLM
+        if self.deepseek_api_key:
+            logger.info("Using DeepSeek API...")
+            result = self._generate_with_deepseek(prompt, region, dataset_categories)
+            if result:
+                logger.info("DeepSeek generation succeeded.")
+                if not self.duplicate_detector.is_duplicate(result):
+                    self.duplicate_detector.register_expression(result, region)
+                return result
+            logger.warning("DeepSeek failed. Switching to Ollama...")
+
+        # 2. Ollama -- fallback
+        if self.ollama_manager.is_available:
+            logger.info("Using Ollama...")
             avoidance_context = self.duplicate_detector.get_avoidance_context(limit=10)
-            
-            # Get available operators and fields for enhanced prompt
             available_operators = None
             available_fields = None
             successful_patterns = None
-            
+
             if self.operator_fetcher:
-                available_operators = self.operator_fetcher.operators if hasattr(self.operator_fetcher, 'operators') else None
-            
+                available_operators = self.operator_fetcher.operators if hasattr(self.operator_fetcher, "operators") else None
+
             if self.template_validator and self.template_validator.use_ast and self.template_validator.corrector:
-                # Get AST-extracted patterns for better guidance
                 successful_patterns = self.template_validator.corrector.get_successful_patterns(limit=5)
-            
-            # Get fields for the region if available
+
             try:
                 region_fields = self.get_data_fields_for_region(region)
                 if region_fields:
                     available_fields = region_fields
-            except:
-                pass  # Non-critical, continue without fields
-            
+            except Exception:
+                pass
+
             template = self.ollama_manager.generate_template(
                 prompt,
                 region=region,
@@ -311,99 +363,33 @@ class TemplateGenerator:
                 available_fields=available_fields,
                 successful_patterns=successful_patterns
             )
-            
-            if template:
-                # Check for duplicates
-                if self.duplicate_detector.is_duplicate(template):
-                    logger.warning(f"Generated duplicate template, retrying: {template[:50]}...")
-                    # Retry once with stronger avoidance context
-                    stronger_context = self.duplicate_detector.get_avoidance_context(limit=20)
-                    # Get available operators and fields for retry
-                    available_operators = None
-                    available_fields = None
-                    successful_patterns = None
-                    
-                    if self.operator_fetcher:
-                        available_operators = self.operator_fetcher.operators if hasattr(self.operator_fetcher, 'operators') else None
-                    
-                    if self.template_validator and self.template_validator.use_ast and self.template_validator.corrector:
-                        successful_patterns = self.template_validator.corrector.get_successful_patterns(limit=5)
-                    
-                    try:
-                        region_fields = self.get_data_fields_for_region(region)
-                        if region_fields:
-                            available_fields = region_fields
-                    except:
-                        pass
-                    
-                    template = self.ollama_manager.generate_template(
-                        prompt + "\n\nIMPORTANT: Avoid generating expressions similar to recent ones.",
-                        region=region,
-                        dataset_categories=dataset_categories if dataset_categories else None,
-                        avoid_duplicates_context=stronger_context,
-                        available_operators=available_operators,
-                        available_fields=available_fields,
-                        successful_patterns=successful_patterns
-                    )
-                
-                if template and not self.duplicate_detector.is_duplicate(template):
-                    # Register the new expression
-                    self.duplicate_detector.register_expression(template, region)
-                    logger.debug("Generated template using Ollama")
-                    return template
-                elif template:
-                    logger.warning("Generated template is still a duplicate, skipping")
-                    return None
-        
-        # Fallback to DeepSeek API
-        if self.deepseek_api_key:
-            return self._generate_with_deepseek(prompt, region, dataset_categories)
-        
-        # Final fallback
-        logger.warning("No LLM available, using fallback generation")
-        return self._generate_fallback_template(prompt, region)
-        
-        try:
-            # Call DeepSeek API
-            response = requests.post(
-                'https://api.deepseek.com/v1/chat/completions',
-                headers={
-                    'Authorization': f'Bearer {self.deepseek_api_key}',
-                    'Content-Type': 'application/json'
-                },
-                json={
-                    'model': 'deepseek-chat',
-                    'messages': [
-                        {
-                            'role': 'system',
-                            'content': 'You are an expert in quantitative finance. Generate WorldQuant Brain alpha expressions in FASTEXPR format.'
-                        },
-                        {
-                            'role': 'user',
-                            'content': prompt
-                        }
-                    ],
-                    'temperature': 0.7,
-                    'max_tokens': 500
-                }
-            )
-            
-            if response.status_code == 200:
-                result = response.json()
-                template = result['choices'][0]['message']['content'].strip()
-                # Extract code if wrapped in markdown
-                if '```' in template:
-                    lines = template.split('\n')
-                    template = '\n'.join([l for l in lines if not l.strip().startswith('```')])
+
+            if template and self.duplicate_detector.is_duplicate(template):
+                logger.warning("Ollama generated duplicate, retrying...")
+                stronger_context = self.duplicate_detector.get_avoidance_context(limit=20)
+                template = self.ollama_manager.generate_template(
+                    prompt + "\n\nIMPORTANT: Avoid generating expressions similar to recent ones.",
+                    region=region,
+                    dataset_categories=dataset_categories if dataset_categories else None,
+                    avoid_duplicates_context=stronger_context,
+                    available_operators=available_operators,
+                    available_fields=available_fields,
+                    successful_patterns=successful_patterns
+                )
+
+            if template and not self.duplicate_detector.is_duplicate(template):
+                self.duplicate_detector.register_expression(template, region)
+                logger.info("Ollama generation succeeded.")
                 return template
-            else:
-                logger.error(f"DeepSeek API error: {response.status_code}")
-                return self._generate_fallback_template(prompt)
-                
-        except Exception as e:
-            logger.error(f"Error calling DeepSeek API: {e}")
-            return self._generate_fallback_template(prompt)
-    
+            elif template:
+                logger.warning("Ollama generated duplicate after retry, skipping.")
+
+            logger.warning("Ollama failed. Using algorithmic fallback.")
+
+        # 3. Algorithmic fallback
+        logger.warning("Using algorithmic fallback.")
+        return self._generate_fallback_template(prompt, region)
+
     def _generate_with_deepseek(
         self, 
         prompt: str, 
@@ -412,38 +398,34 @@ class TemplateGenerator:
     ) -> Optional[str]:
         """Generate using DeepSeek API"""
         try:
-            system_prompt = 'You are an expert in quantitative finance. Generate WorldQuant Brain alpha expressions in FASTEXPR format.'
+            system_prompt = (
+                'You are an expert in quantitative finance. Generate WorldQuant Brain '
+                'alpha expressions in FASTEXPR format. Return only the bare expression '
+                'on a single line: no prose, no markdown, no variable assignment, '
+                'no trailing commentary.'
+            )
             user_prompt = f"Region: {region}\n{prompt}"
             
             if dataset_categories:
                 user_prompt += f"\nRequired categories: {', '.join(dataset_categories)}"
             
-            response = requests.post(
-                'https://api.deepseek.com/v1/chat/completions',
-                headers={
-                    'Authorization': f'Bearer {self.deepseek_api_key}',
-                    'Content-Type': 'application/json'
-                },
-                json={
-                    'model': 'deepseek-chat',
-                    'messages': [
-                        {'role': 'system', 'content': system_prompt},
-                        {'role': 'user', 'content': user_prompt}
-                    ],
-                    'temperature': 0.7,
-                    'max_tokens': 500
-                },
-                timeout=30
+            template = self.deepseek_client.complete(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=0.7,
+                max_tokens=500,
+                json_response=False,
+                role="template_generator",
+                tier="reasoning",
             )
-            
-            if response.status_code == 200:
-                result = response.json()
-                template = result['choices'][0]['message']['content'].strip()
-                if '```' in template:
-                    lines = template.split('\n')
-                    template = '\n'.join([l for l in lines if not l.strip().startswith('```')])
-                logger.debug("Generated template using DeepSeek")
-                return template
+            # Reasoning models answer with commentary around the expression, so
+            # reuse the validator's extraction instead of only stripping fences.
+            template = extract_expression_from_response(template)
+            if not template:
+                logger.warning("DeepSeek returned no usable expression")
+                return None
+            logger.debug("Generated template using DeepSeek")
+            return template
         except Exception as e:
             logger.error(f"DeepSeek API error: {e}")
         
@@ -751,7 +733,7 @@ Generate a valid FASTEXPR expression that uses operator(data_field, parameters) 
                         selected_operators = available_operators
                     
                     # Step 3: Generate template with placeholders
-                    template = self.generate_template_from_prompt(prompt, region=region, use_ollama=True)
+                    template = self.generate_template_from_prompt(prompt, region=region)
                     
                     # If generation failed, try direct Ollama call with placeholder approach
                     if not template and self.ollama_manager.is_available:
@@ -879,6 +861,9 @@ Generate a valid FASTEXPR expression that uses operator(data_field, parameters) 
     def _select_fields_v2(self, data_fields: List[Dict], num_fields: int = 3) -> List[int]:
         """V2 Approach: Randomly/weighted select field indices (not names)"""
         import random
+
+        # DETERMINISM REQUIREMENT (9.md:1500): Bias and Checkpoint are mandatory
+        # OS tests. B6 owns seed threading and durable candidate-seed persistence.
         
         if not data_fields or num_fields <= 0:
             return []
@@ -893,6 +878,9 @@ Generate a valid FASTEXPR expression that uses operator(data_field, parameters) 
     def _select_operators_v2(self, operators: List[Dict], num_operators: int = 3) -> List[int]:
         """V2 Approach: Randomly/weighted select operator indices (not names)"""
         import random
+
+        # DETERMINISM REQUIREMENT (9.md:1500): Bias and Checkpoint are mandatory
+        # OS tests. B6 owns seed threading and durable candidate-seed persistence.
         
         if not operators or num_operators <= 0:
             return []
@@ -971,4 +959,3 @@ Generate a valid FASTEXPR expression that uses operator(data_field, parameters) 
             logger.info(f"✅ Operator placeholder replacement ({len(replacements_made)} replacements): {template[:50]}... -> {result[:50]}...")
         
         return result
-

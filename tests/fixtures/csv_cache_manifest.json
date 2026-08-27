@@ -1,0 +1,18 @@
+{
+  "files": {
+    "_index.csv": {
+      "sha256": "ea29118a71ea952f35e76f30502129d37549cbf8663673cfd8a332b9bcd486b1"
+    },
+    "fundamental6_Company_Fundamental_Data.csv": {
+      "sha256": "a7e73b558963ff025f5185285cf2c7fef65368445857b74ba68a0ca632291f32"
+    },
+    "missing_Dataset.csv": {
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "prices_Price_Volume.csv": {
+      "sha256": "260e815e1be5a011414b688f2963d89f7ee1c8ddf0f37de31fa32ba6cb7205f4"
+    }
+  },
+  "note": "Human-vouched hashes for the B6 CSV cache fixtures. Updating this file is a human action (B6_EXPANDED 5.3 rule 3).",
+  "root": "tests/fixtures/csv_cache"
+}

@@ -315,14 +315,17 @@ class MiningEngine:
             if self.stop_flag:
                 break
             
-            # Check simulation limit
-            status = self.sim_counter.increment_count()
-            if not status['can_simulate']:
-                self._log("⚠️ Daily simulation limit reached")
+            # Submission authorization happens atomically inside
+            # SimulatorTester -> Quartermaster after placeholders are resolved.
+            # This display queue must never increment quota before a request is
+            # accepted by WorldQuant.
+            if not self.sim_counter.can_simulate():
+                self._log("⚠️ No safely observed simulation quota available")
                 break
             
-            # Assign slot (GLB uses 2 slots)
-            slot_count = 2 if region == 'GLB' else 1
+            # Quartermaster owns platform parent capacity. The old GLB=2 rule
+            # was a local heuristic and is not used by B3-backed callers.
+            slot_count = self.slot_manager.get_slots_required(region)
             slot_ids = self.slot_manager.find_available_slots(slot_count)
             
             if not slot_ids:
@@ -554,9 +557,8 @@ class MiningEngine:
                 self._log(f"❌ {region}: Simulation failed (no result)")
                 return
             
-            # Save result
-            if self.backtest_storage:
-                self.backtest_storage.store_result(result)
+            # SimulatorTester already persisted this attempt through
+            # ResearchPipeline and legacy BacktestStorage.
             
             # Update correlation tracker
             if result.success and result.alpha_id:

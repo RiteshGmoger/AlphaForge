@@ -53,9 +53,12 @@ if __name__ == "__main__":
     logger.info("Starting GUI initialization...")
     
     # Get credential path (optional - will prompt if not found)
+    fixture_mode = "--fixture" in sys.argv[1:] or "--demo" in sys.argv[1:]
     credential_path = None
     logger.info("Searching for credential file...")
-    if len(sys.argv) > 1:
+    if fixture_mode:
+        logger.info("Fixture/demo mode requested; credential discovery is disabled")
+    elif len(sys.argv) > 1:
         credential_path = sys.argv[1]
         logger.info(f"  Credential path from argument: {credential_path}")
     else:
@@ -85,7 +88,7 @@ if __name__ == "__main__":
     logger.info("=" * 60)
     logger.info("Initializing CyberpunkGUI...")
     try:
-        app = CyberpunkGUI(credentials_path=credential_path)
+        app = CyberpunkGUI(credentials_path=credential_path, fixture_mode=fixture_mode)
         logger.info("  ✅ CyberpunkGUI initialized")
     except Exception as e:
         logger.error(f"  ❌ Failed to initialize CyberpunkGUI: {e}", exc_info=True)

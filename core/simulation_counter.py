@@ -1,13 +1,17 @@
-"""
-Simulation Counter Module
-Tracks daily simulation count and enforces 5000/day limit
-"""
+"""Legacy-compatible local count backed by header-authoritative quota truth."""
 
 import logging
 import sqlite3
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict
 from pathlib import Path
+
+try:
+    from .worldquant.quota_model import SimulationQuotaModel
+    from .worldquant.rate_limit import GLOBAL_RATE_LIMIT_STORE
+except ImportError:  # top-level ``core`` launch mode
+    from core.worldquant.quota_model import SimulationQuotaModel
+    from core.worldquant.rate_limit import GLOBAL_RATE_LIMIT_STORE
 
 logger = logging.getLogger(__name__)
 
@@ -17,20 +21,27 @@ EST = timezone(timedelta(hours=-5))
 
 class SimulationCounter:
     """
-    Tracks simulation count per day and enforces limits
-    
-    WorldQuant Brain limit: 5,000 simulations per 24-hour period (EST timezone)
-    Warning at 4,000 simulations
+    Tracks the legacy local attempt count without inventing a platform limit.
+
+    B1 REPLACES THIS: the source of truth is now the injected quota model, which
+    only learns limit/remaining values from X-Ratelimit-* response headers.
     """
     
-    def __init__(self, db_path: str = "generation_two_backtests.db"):
+    def __init__(self, db_path: str = "generation_two_backtests.db", quota_model=None, quartermaster=None):
         """
         Initialize simulation counter
-        
+
         Args:
             db_path: Path to SQLite database
+            quota_model: Optional quota model. The default binds to the process-wide
+                rate-limit store, which is where ``SimulatorTester`` and
+                ``TemplateGenerator.make_api_request()`` capture every observed
+                ``X-Ratelimit-*`` triple. Without that binding the counter can never
+                see a real observation and quota stays UNKNOWN forever.
         """
         self.db_path = db_path
+        self.quota_model = quota_model or SimulationQuotaModel(store=GLOBAL_RATE_LIMIT_STORE)
+        self.quartermaster = quartermaster
         self.create_tables()
     
     def create_tables(self):
@@ -82,9 +93,9 @@ class SimulationCounter:
         Returns:
             Dict with:
                 - count: Current count
-                - limit_reached: True if >= 5000
-                - warning_needed: True if >= 4000 and not warned yet
-                - can_simulate: True if < 5000
+                - limit_reached: True only when observed remaining is exhausted
+                - warning_needed: True when an observed limit is at least 80% used
+                - can_simulate: False while quota is unknown
         """
         today = self.get_est_date()
         conn = sqlite3.connect(self.db_path)
@@ -113,9 +124,21 @@ class SimulationCounter:
         count = row[0] if row else 0
         last_warning = row[1] if row and len(row) > 1 else 0
         
-        limit_reached = count >= 5000
-        warning_needed = count >= 4000 and last_warning < 4000
-        can_simulate = count < 5000
+        if self.quartermaster is not None:
+            capacity = self.quartermaster.capacity()
+            limit = capacity.quota_limit
+            remaining = capacity.quota_remaining
+        else:
+            limit = self.quota_model.limit()
+            remaining = self.quota_model.remaining()
+        warning_threshold = int(limit * 0.8) if limit is not None else None
+        used = (limit - remaining) if limit is not None and remaining is not None else None
+        limit_reached = remaining == 0
+        warning_needed = bool(
+            warning_threshold is not None and used is not None
+            and used >= warning_threshold and last_warning < warning_threshold
+        )
+        can_simulate = remaining is not None and remaining > 0
         
         # Mark warning as sent if needed
         if warning_needed:
@@ -138,18 +161,37 @@ class SimulationCounter:
     
     def can_simulate(self) -> bool:
         """Check if we can submit more simulations today"""
-        count = self.get_today_count()
-        return count < 5000
+        if self.quartermaster is not None:
+            remaining = self.quartermaster.capacity().quota_remaining
+            return remaining is not None and remaining > self.quartermaster.capacity().safety_floor
+        remaining = self.quota_model.remaining()
+        return remaining is not None and remaining > 0
+
+    def observe_headers(self, headers):
+        """Pass a real response-header observation to the quota model."""
+        if self.quartermaster is not None:
+            return self.quartermaster.observe_headers(headers)
+        return self.quota_model.observe_headers(headers)
     
     def get_status(self) -> Dict[str, any]:
         """Get current simulation status"""
         count = self.get_today_count()
+        if self.quartermaster is not None:
+            capacity = self.quartermaster.capacity()
+            limit = capacity.quota_limit
+            remaining = capacity.quota_remaining
+        else:
+            limit = self.quota_model.limit()
+            remaining = self.quota_model.remaining()
+        warning_threshold = int(limit * 0.8) if limit is not None else None
+        used = (limit - remaining) if limit is not None and remaining is not None else None
         return {
             'count': count,
-            'limit': 5000,
-            'remaining': max(0, 5000 - count),
-            'warning_threshold': 4000,
-            'can_simulate': count < 5000,
-            'limit_reached': count >= 5000,
-            'warning_needed': count >= 4000
+            'limit': limit,
+            'remaining': remaining,
+            'warning_threshold': warning_threshold,
+            'can_simulate': remaining is not None and remaining > 0,
+            'limit_reached': remaining == 0,
+            'warning_needed': bool(warning_threshold is not None and used is not None and used >= warning_threshold),
+            'quota_source': 'x-ratelimit-* response header' if limit is not None or remaining is not None else 'UNKNOWN',
         }

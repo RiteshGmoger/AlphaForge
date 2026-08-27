@@ -37,9 +37,22 @@ credential.txt.backup
 *.sqlite
 *.sqlite3
 *.tables_created
+*.db-wal
+*.db-shm
 
 # Generated / local files
 project_tree.txt
+
+# Multi-agent coordination runtime state (machine-owned, never committed:
+# committing it makes every agent action dirty the tree and conflict on merge).
+# The prose files docs/agent_sync.md, agent_decisions.md and agent_log_archive.md
+# ARE tracked on purpose.
+docs/agent_state.json
+docs/agent_state.json.bak
+docs/agent_state.json.corrupt.*
+docs/.agent_state.lock
+docs/agent_events.ndjson
+docs/agent_events.archive.ndjson
 
 # Python test caches
 .pytest_cache/

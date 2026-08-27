@@ -15,8 +15,13 @@ import math
 import random
 import numpy as np
 from typing import Dict, List, Tuple, Optional, Any
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from collections import defaultdict
+
+try:
+    from memory_bank.intelligence_ledger import DatasetOperatorLedger, ItemScore
+except ImportError:
+    from ..memory_bank.intelligence_ledger import DatasetOperatorLedger, ItemScore
 import logging
 from datetime import datetime, timedelta
 import json
@@ -72,6 +77,101 @@ class ThompsonSamplingArm:
             return 0.0
         variance = (self.alpha * self.beta) / ((self.alpha + self.beta) ** 2 * (self.alpha + self.beta + 1))
         return 1.0 / (1.0 + variance)
+
+
+@dataclass(frozen=True)
+class HypothesisIdea:
+    """Minimal pre-simulation idea shape consumed by Module 3.6."""
+    hypothesis_id: str
+    hypothesis_text: str
+    datasets: tuple[str, ...] = ()
+    operators: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class HypothesisPriority:
+    """Deterministic evidence score for downstream planning and slot ordering."""
+    hypothesis_id: str
+    hypothesis_text: str
+    priority_score: Optional[float]
+    evidence_items: int
+    evidence_observations: int
+    requested_items: int
+    missing_datasets: tuple[str, ...]
+    missing_operators: tuple[str, ...]
+    reasoning: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+class IdeaPriorityScorer:
+    """Additive 3.6 interface over 1.7 evidence and Thompson/Beta EV primitives."""
+
+    def __init__(self, ledger: DatasetOperatorLedger):
+        self.ledger = ledger
+
+    @staticmethod
+    def _item_expected_value(item: ItemScore) -> float:
+        arm = ThompsonSamplingArm(
+            arm_id=item.name,
+            alpha=1.0 + item.survived,
+            beta=1.0 + item.died,
+            pulls=item.total,
+        )
+        return arm.alpha / (arm.alpha + arm.beta)
+
+    def score_hypothesis(self, hypothesis: HypothesisIdea) -> HypothesisPriority:
+        return self._score_with_card(hypothesis, self.ledger.build_scorecard())
+
+    def _score_with_card(self, hypothesis: HypothesisIdea, card) -> HypothesisPriority:
+        if not isinstance(hypothesis.hypothesis_id, str) or not hypothesis.hypothesis_id.strip():
+            raise ValueError("hypothesis_id must be a non-empty string")
+        if not isinstance(hypothesis.hypothesis_text, str) or not hypothesis.hypothesis_text.strip():
+            raise ValueError("hypothesis_text must be a non-empty string")
+        datasets = tuple(sorted(set(hypothesis.datasets)))
+        operators = tuple(sorted(set(hypothesis.operators)))
+        if any(not isinstance(name, str) or not name.strip() for name in datasets + operators):
+            raise ValueError("datasets and operators must contain non-empty strings")
+        known: List[ItemScore] = []
+        missing_datasets = tuple(name for name in datasets if name not in card.datasets)
+        missing_operators = tuple(name for name in operators if name not in card.operators)
+        known.extend(card.datasets[name] for name in datasets if name in card.datasets)
+        known.extend(card.operators[name] for name in operators if name in card.operators)
+        observations = sum(item.total for item in known)
+        if not known or observations == 0:
+            score = None
+            reasoning = "No decided 1.7 dataset/operator evidence is available; priority is unscored."
+        else:
+            score = sum(self._item_expected_value(item) * item.total for item in known) / observations
+            reasoning = (
+                f"Priority {score:.6f} is the observation-weighted mean of {len(known)} "
+                "Laplace-smoothed Thompson/Beta posterior survival means from the 1.7 ledger. "
+                "It is a historical evidence heuristic, not calibrated financial expected value."
+            )
+        return HypothesisPriority(
+            hypothesis_id=hypothesis.hypothesis_id,
+            hypothesis_text=hypothesis.hypothesis_text,
+            priority_score=score,
+            evidence_items=len(known),
+            evidence_observations=observations,
+            requested_items=len(datasets) + len(operators),
+            missing_datasets=missing_datasets,
+            missing_operators=missing_operators,
+            reasoning=reasoning,
+        )
+
+    def rank_hypotheses(self, hypotheses: List[HypothesisIdea]) -> List[HypothesisPriority]:
+        ids = [hypothesis.hypothesis_id for hypothesis in hypotheses]
+        if len(ids) != len(set(ids)):
+            raise ValueError("hypothesis_id values must be unique within a ranking request")
+        card = self.ledger.build_scorecard()
+        scored = [self._score_with_card(hypothesis, card) for hypothesis in hypotheses]
+        return sorted(scored, key=lambda result: (
+            result.priority_score is None,
+            -(result.priority_score if result.priority_score is not None else 0.0),
+            result.hypothesis_id,
+        ))
 
 
 class ThompsonSamplingBandit:

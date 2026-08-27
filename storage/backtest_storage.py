@@ -45,6 +45,8 @@ class BacktestRecord:
     error_message: str = ""
     # Raw data
     raw_data: str = ""
+    # Canonical Memory Bank identity when this row came through ResearchPipeline.
+    trial_id: str = ""
 
 
 class BacktestStorage:
@@ -101,10 +103,17 @@ class BacktestStorage:
                 error_message TEXT,
                 timestamp REAL,
                 raw_data TEXT,
+                trial_id TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
         
+        # Backward-compatible migration for databases created before the
+        # Memory Bank integration bridge introduced a canonical trial_id.
+        columns = {row[1] for row in cursor.execute("PRAGMA table_info(backtest_results)")}
+        if "trial_id" not in columns:
+            cursor.execute("ALTER TABLE backtest_results ADD COLUMN trial_id TEXT")
+
         # Index for faster queries
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_template ON backtest_results(template)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_region ON backtest_results(region)')
@@ -114,6 +123,7 @@ class BacktestStorage:
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_success ON backtest_results(success)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_timestamp ON backtest_results(timestamp)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_alpha_id ON backtest_results(alpha_id)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_backtest_trial_id ON backtest_results(trial_id)')
         
         # Create field types table for storing field type information (including event inputs)
         cursor.execute('''
@@ -258,6 +268,7 @@ class BacktestStorage:
                 error_message = getattr(result, 'error_message', '')
                 timestamp = getattr(result, 'timestamp', 0.0)
                 raw_data = getattr(result, 'raw_data', '')
+                trial_id = getattr(result, 'trial_id', '')
             else:
                 # Dictionary
                 template = result.get('template', '')
@@ -284,19 +295,21 @@ class BacktestStorage:
                 error_message = result.get('error_message', '')
                 timestamp = result.get('timestamp', 0.0)
                 raw_data = result.get('raw_data', '')
+                trial_id = result.get('trial_id', '')
             
             cursor.execute('''
                 INSERT INTO backtest_results 
                 (template, region, sharpe, fitness, turnover, returns, drawdown, 
                  margin, longCount, shortCount, pnl, volatility, max_drawdown, 
                  win_rate, avg_return, correlations, power_pool_corr, prod_corr, 
-                 checks, success, alpha_id, error_message, timestamp, raw_data)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 checks, success, alpha_id, error_message, timestamp, raw_data, trial_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 template, region, sharpe, fitness, turnover, returns, drawdown,
                 margin, longCount, shortCount, pnl, volatility, max_drawdown,
                 win_rate, avg_return, correlations, power_pool_corr, prod_corr,
-                checks, 1 if success else 0, alpha_id, error_message, timestamp, raw_data
+                checks, 1 if success else 0, alpha_id, error_message, timestamp, raw_data,
+                trial_id
             ))
             
             conn.commit()
@@ -624,7 +637,8 @@ class BacktestStorage:
         query = """SELECT id, template, region, sharpe, fitness, turnover, returns, drawdown,
                   margin, longCount, shortCount, pnl, volatility, max_drawdown, win_rate,
                   avg_return, correlations, power_pool_corr, prod_corr, checks, success,
-                  alpha_id, error_message, timestamp, raw_data FROM backtest_results WHERE 1=1"""
+                  alpha_id, error_message, timestamp, raw_data, trial_id
+                  FROM backtest_results WHERE 1=1"""
         params = []
         
         if region:
@@ -674,7 +688,8 @@ class BacktestStorage:
                 alpha_id=row[21] or '' if len(row) > 21 else (row[12] or '' if len(row) > 12 else ''),
                 error_message=row[22] or '' if len(row) > 22 else (row[13] or '' if len(row) > 13 else ''),
                 timestamp=row[23] or 0.0 if len(row) > 23 else (row[14] or 0.0 if len(row) > 14 else 0.0),
-                raw_data=row[24] or '' if len(row) > 24 else ''
+                raw_data=row[24] or '' if len(row) > 24 else '',
+                trial_id=row[25] or '' if len(row) > 25 else '',
             ))
         
         return results

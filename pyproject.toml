@@ -1,4 +1,3 @@
-```toml
 [build-system]
 requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
@@ -24,6 +23,8 @@ classifiers = [
 
 dependencies = [
     "requests>=2.28.0",
+    "pdfplumber>=0.10.0",
+    "yfinance>=0.2.50",
 ]
 
 [project.optional-dependencies]
@@ -31,6 +32,7 @@ dev = [
     "pytest>=7.0.0",
     "black>=22.0.0",
     "flake8>=5.0.0",
+    "reportlab>=4.0.0",
 ]
 
 [project.scripts]
@@ -38,7 +40,29 @@ alphaforge = "generation_two.gui.run_gui:main"
 generation-two = "generation_two.gui.run_gui:main"
 
 [tool.setuptools]
-packages = ["generation_two"]
+package-dir = { "generation_two" = "." }
+packages = [
+    "generation_two",
+    "generation_two.core",
+    "generation_two.core.config",
+    "generation_two.core.critic",
+    "generation_two.core.defender",
+    "generation_two.core.mining",
+    "generation_two.core.recorder",
+    "generation_two.core.utils",
+    "generation_two.data_fetcher",
+    "generation_two.evolution",
+    "generation_two.gui",
+    "generation_two.gui.components",
+    "generation_two.gui.components.workflow_steps",
+    "generation_two.gui.components.workflow_steps.step6_mining_modules",
+    "generation_two.gui.alphaforge_ui",
+    "generation_two.memory_bank",
+    "generation_two.ollama",
+    "generation_two.rule_book",
+    "generation_two.self_evolution",
+    "generation_two.storage",
+]
 
 [tool.setuptools.package-data]
 generation_two = [

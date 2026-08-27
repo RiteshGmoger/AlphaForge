@@ -109,11 +109,62 @@ class ConfigManager:
         # Template generation configuration
         self.add_section('template_generation', {
             'use_ollama': True,
-            'ollama_priority': True,
+            # DeepSeek is the primary provider; Ollama is the secondary
+            # fallback. See core/model_routing.py for the enforced order.
+            'ollama_priority': False,
             'temperature': 0.7,
             'max_tokens': 500,
             'fallback_enabled': True
         }, "Template generation configuration")
+
+        # Per-role model tier. The cloud model chain ("reasoning") is primary
+        # for every role; Ollama ("local") is the secondary fallback. Keep this
+        # in step with core.model_routing.DEFAULT_ROLE_TIERS.
+        self.add_section('model_routing', {
+            'default_tier': 'reasoning',
+            'roles': {
+                'critic_ai': 'reasoning',
+                'defender_ai': 'reasoning',
+                'explainer_ai': 'reasoning',
+                'leakage_bias_detector': 'reasoning',
+                'template_generator': 'reasoning',
+                'template_validator': 'reasoning',
+                'consultant_chat': 'reasoning',
+                'judge_ai': 'reasoning',
+                'self_evolution_code_generator': 'reasoning',
+                'second_opinion_ensemble': 'reasoning'
+            }
+        }, "Per-role preferred model tier; provider credentials are not stored here")
+
+        # Ordered cloud-model chain used by the "reasoning" tier. One model is
+        # tried per healthy request; the next is used only after a genuine
+        # provider/model failure. Credentials are referenced by environment
+        # variable name and never stored here. Keep in step with
+        # core.model_chain.DEFAULT_CHAIN.
+        self.add_section('model_chain', {
+            'chain': [
+                {'name': 'primary', 'provider': 'deepseek',
+                 'base_url_env': 'DEEPSEEK_BASE_URL', 'api_key_env': 'DEEPSEEK_API_KEY',
+                 'model': 'glm-5.2',
+                 'note': 'fastest validated: 4/4 JSON, 3/3 FASTEXPR repair'},
+                {'name': 'secondary', 'provider': 'deepseek',
+                 'base_url_env': 'DEEPSEEK_BASE_URL', 'api_key_env': 'DEEPSEEK_API_KEY',
+                 'model': 'DeepSeek-V4-Pro',
+                 'note': 'previously configured primary; reasoning-style, slower'},
+                {'name': 'tertiary', 'provider': 'deepseek',
+                 'base_url_env': 'DEEPSEEK_BASE_URL', 'api_key_env': 'DEEPSEEK_API_KEY',
+                 'model': 'MiniMax-M3',
+                 'note': 'third validated opinion on the same gateway'},
+                {'name': 'claude_reserve', 'provider': 'anthropic_gateway',
+                 'base_url_env': 'CLAUDE_GATEWAY_BASE_URL',
+                 'api_key_env': 'CLAUDE_GATEWAY_API_KEY',
+                 'model': 'claude-opus-4-8', 'optional': True,
+                 'note': 'cross-gateway reserve; survives a whole-gateway outage'},
+            ],
+            'cooldown_seconds': 300.0,
+            'request_budget_seconds': 150.0,
+            'pinned_single_model_roles': ['second_opinion_ensemble'],
+        }, "Ordered cloud-model chain; credentials are referenced by env var name only")
         
         # Advanced Bandit System configuration
         self.add_section('advanced_bandits', {

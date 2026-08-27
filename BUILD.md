@@ -166,4 +166,3 @@ Before publishing:
 ## Final word
 
 This project is no longer just a generic WorldQuant miner. It is AlphaForge: a DeepSeek-first alpha research framework with consultant authentication, shared sessions, fallback LLM routing, and a GUI workflow.
-

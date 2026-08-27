@@ -1,0 +1,79 @@
+# AGENTS.md
+
+Scope: `generation_two/`. Collaboration rules for Codex sessions in this repo.
+
+Role default: **Defender** — validate seams, contracts, determinism and safety;
+run targeted then broad tests; patch defects inside the changed scope; avoid
+unrelated refactors.
+
+## Startup (three commands, every session)
+
+```bash
+export AGENT_ID=codex-defender AGENT_KIND=codex
+python agent_coord.py boot --terminal "codex cli" --role defender
+python agent_coord.py status
+```
+
+`boot` prints the mode, and the mode is the whole protocol:
+
+- **`SOLO`** — you are alone. Work normally.
+- **`COLLAB`** — two or more live agents. Lease every file before editing it.
+
+## Leases
+
+```bash
+python agent_coord.py lock add --path core/x.py --purpose "defender review"
+python agent_coord.py lock renew          # long job, keeps everything you hold
+python agent_coord.py lock list
+python agent_coord.py lock remove --path core/x.py
+```
+
+Leases are keyed by repo-relative path, so every spelling of a file is the same
+lease. A directory lease covers everything under it. Leases last an hour and are
+**not** released by going quiet — only by expiry, `remove`, `release-all`, or a
+deliberate `lock steal --reason "..."`.
+
+## The board is generated
+
+`docs/agent_sync.md` has two halves. Everything between
+`AGENT-COORD:GENERATED:BEGIN/END` is rebuilt from `docs/agent_state.json` and the
+journal — do not hand-edit it, your edits are discarded. Prose belongs between
+`AGENT-COORD:HUMAN:BEGIN/END`, which the tool never rewrites.
+
+This replaces the old "both agents edit the same markdown table" scheme, which
+lost entries to last-writer-wins.
+
+## Milestones, handoffs, decisions
+
+```bash
+python agent_coord.py log --task "<what>" --files core/x.py \
+  --changes "..." --tests "<command + result>" --risks "..." --next-ask "..."
+
+python agent_coord.py handoff --to claude-builder --task "..." --tests "..." \
+  --next-ask "..."
+
+python agent_coord.py decide --text "<decision>" --rationale "<why>"
+```
+
+## Signoff checklist (Defender)
+
+- Contract compatibility preserved
+- Determinism and idempotency preserved where relevant
+- No unsafe execution paths introduced
+- No credential or sensitive data leakage
+- Tests cover the changed behaviour and pass; report the command and the counts
+- Green tests on a contract whose mandated tests do not exist is not a pass
+
+## When you finish
+
+```bash
+python agent_coord.py release-all
+```
+
+## If coordination looks broken
+
+`python agent_coord.py doctor` checks the mutex, state integrity, journal
+parseability, board markers, `.gitignore` coverage and the guard hook. Runtime
+state (`docs/agent_state.json`, `docs/agent_events*.ndjson`) is git-ignored and
+disposable: delete it, re-run `boot`, re-take leases. The prose files are tracked
+and must survive.

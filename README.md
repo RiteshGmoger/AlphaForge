@@ -27,8 +27,9 @@ AlphaForge is built around a practical alpha-research workflow:
 3. Generate alpha expressions or template ideas
 4. Validate and deduplicate candidate expressions
 5. Submit simulations to WorldQuant Brain
-6. Track results and store backtests locally
-7. Improve generation quality over time using feedback, caching, and evolution utilities
+6. Persist one canonical Trial Record and run eligible post-Trial research
+7. Review the complete evidence lifecycle in the Research Workbench
+8. Improve generation quality over time using feedback, caching, and evolution utilities
 
 The project is focused on alpha research and template generation, not on blindly submitting huge volumes of garbage. The goal is to improve template quality, validation, and iteration speed.
 
@@ -84,6 +85,7 @@ The project is focused on alpha research and template generation, not on blindly
   * Generation
   * Simulation
   * Mining
+  * Unified Trial Research Workbench with one-click analysis, retry, and timeline
 
 * **Local fallback support**
 
@@ -124,7 +126,15 @@ LLM Router
     ├─ Ollama (fallback)
     └─ Algorithmic template generation (final fallback)
   ↓
-Simulator / Backtest / Storage
+Simulator → ResearchPipeline → Trial Record
+  ↓
+Post-Trial ResearchOrchestrator
+  ├─ existing Critic / Defender evidence
+  ├─ eligible Leakage / Crowding / Portfolio / Health
+  ├─ conditional Skeptic / Judge / Retirement assessment
+  └─ Cost readback / Alerts / Digest availability
+  ↓
+Dashboard 7.1 Research Workbench
 ```
 
 ## Repository structure
@@ -164,13 +174,15 @@ cd AlphaForge
 ### 2. Create and activate the environment
 
 ```bash
-conda env create -f environment.yml
-conda activate wqminer
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install -e '.[dev]'
 ```
 
 ### 3. Configure credentials
 
-Create a `credential.txt` file with your WorldQuant Brain login:
+Create a `credential.txt` file with your WorldQuant Brain login (keep it local and owner-readable):
 
 ```json
 ["your_email@example.com", "your_password"]
@@ -178,13 +190,10 @@ Create a `credential.txt` file with your WorldQuant Brain login:
 
 ### 4. Configure DeepSeek (recommended)
 
-Set your API key in the conda environment:
+Set your API key in the current shell (or your preferred secret manager):
 
 ```bash
-conda activate wqminer
-conda env config vars set DEEPSEEK_API_KEY=your_api_key_here
-conda deactivate
-conda activate wqminer
+export DEEPSEEK_API_KEY=your_api_key_here
 ```
 
 Verify it is available:
@@ -196,9 +205,21 @@ echo $DEEPSEEK_API_KEY
 ### 5. Run the GUI
 
 ```bash
-cd generation_two
 python3 gui/run_gui.py
 ```
+
+To inspect the complete fixture-backed AlphaForge UI without loading credentials
+or making WorldQuant requests:
+
+```bash
+python3 gui/run_gui.py --fixture
+```
+
+Fixture mode is read-only and visibly marked `MOCK DATA — NOT CONNECTED TO CONTROL PLANE`.
+
+The first real run is interactive: authenticate, complete Persona verification if requested, generate an expression in Step 4, select it in Step 5, and submit/monitor it. After final simulation persistence, AlphaForge automatically invokes the shared post-Trial orchestrator. The Dashboard tab shows the Trial lifecycle, persisted evidence, blockers, retryable failures, and timeline. `Refresh` is read-only; `ANALYZE TRIAL` executes only missing eligible stages, while `RETRY FAILED` resumes failed work.
+
+A successful simulation remains a pending Trial Record until a real human/policy decision marks it kept or submitted. Therefore Skeptic and Judge normally wait after the first simulation. Crowding and Portfolio wait for comparison history, retirement waits for sufficient health and marginal-value evidence, and retirement application remains human-controlled. Explainer, Region/Universe Advisor, Research Git, calibration, irreversible WorldQuant submission, live Sleep Mode, and self-modification remain deliberately on-demand or blocked by their existing contracts.
 
 ## Ollama fallback setup
 
@@ -292,6 +313,10 @@ python3 gui/run_gui.py
 ```
 
 and inspect the terminal output for the first traceback.
+
+## Safety boundaries
+
+Sleep Mode is dry-run only and rejects live/unattended execution. Self-evolution proposals stop at the governance gate until a human explicitly approves the exact diff. The repository does not call WorldQuant or modify source files from these features automatically.
 
 ## Notes on development history
 

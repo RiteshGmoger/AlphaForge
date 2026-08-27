@@ -1,0 +1,1042 @@
+# AlphaForge Development State
+
+## READ FIRST
+
+Future coding agents must read this file before changing the project.
+
+1. Read `docs/development_state.md` first.
+2. Then read `docs/ARCHITECTURE.md`.
+3. Then read `docs/FOUNDATION.md`.
+4. Then read `docs/UI_DESIGN_SPECIFICATION.md` and the relevant section of `docs/UI_IMPLEMENTATION_PARTS.md`.
+5. Inspect the actual repository, current tests, and current git worktree before editing anything.
+
+This file is a restart checkpoint, not a replacement for the authoritative
+documents above. When this file and an authoritative document disagree, the
+authoritative document wins and this file must be corrected.
+
+## Current State
+
+- Current implementation track: AlphaForge backend/control plane.
+- Current stage: backend/control-plane implementation, B5 complete and verified.
+- Completed UI parts: Part 1, Part 2, Part 3, Part 4, Part 5, Part 6, and Part 7.
+- Current checkpoint: UI Parts 1–7 and backend B0 through B5 are complete and verified.
+- Current UI state: Tkinter shell integrated into the existing miner; all AlphaForge
+  feature data is still explicitly fixture-only. B3 ships
+  `Quartermaster.quartermaster_dto()`, which returns real SQLite-backed state with
+  `mock_marker=""`, but no UI provider consumes it yet — provider wiring is B8.
+- Backend/control-plane state: B1's deterministic capability, quota, permission, and
+  compliance layer remains wired into legacy auth/simulation paths. B2 provides typed
+  backend DTOs, command validation, append-only event replay, state-machine transition
+  tables, read-model protocols, and an inert bounded AI tool surface. B3 adds the
+  Quartermaster: durable slot and quota ownership in `qm_*` tables, `BEGIN IMMEDIATE`
+  reservations, header-authoritative quota, idempotency caching, and a reconciler that
+  never resubmits. B4 adds durable entities, the WAL queue, and the Agent Lessons
+  Ledger. B5 adds durable preregistration freeze/fork policy, binding family/program
+  trial budgets, complete attempt counting, confirmation-window protection, deterministic
+  interpretability and family adjustments, and a read-only 57-record calibration seed;
+  live UI read-model wiring remains B8. Consequential UI commands other than simulation submission remain inert and
+  visibly marked `BACKEND REQUIRED`.
+- Legacy Workflow: preserved and reachable from the AlphaForge navigation route.
+- Repository root has unrelated pre-existing changes. Do not revert them.
+
+## B4 Checkpoint — 2026-08-25
+
+B4 is implemented and verified. The durable entity tree now persists through `core/entities/store.py` with explicit provenance, human-authored hypotheses, immutable hypothesis versions, frozen preregistrations, append-only audit events, evidence/gate immutability triggers, lineage queries, legal hypothesis lifecycle transitions, pause/resume, and explicit killed-hypothesis revival as a new version.
+
+The SQLite WAL job queue supports registered job-kind contracts, atomic claims, leases, heartbeats, expiry reclaim, checkpoint/resume, dead letters, cooperative cancellation, queue pause/resume, hypothesis-scoped cancellation, round-robin scheduling, and credential-like payload rejection. Trial Records received additive migration 9 with nullable `hypothesis_version_id`; Memory Bank query filtering remains backward compatible. The PF-2 Agent Lessons Ledger is append-only, records only deterministic contradictions, exposes all seven categories, and recalls lessons as untrusted text. Real entity-backed `ControlTowerDTO` and `HypothesisWorkspaceDTO` projections are available for later B8 wiring.
+
+Hardening completed on 2026-08-25. Entity parent ownership is enforced through a durable relationship table and delete/parent immutability triggers; aggregate writes use `BEGIN IMMEDIATE`; queue migrations add `program_id`/`family_id`; checkpoint, completion, and failure updates require the current lease owner; Lessons Ledger writes use WAL, busy timeout, and explicit transactions; and `SUBMIT_BATCH` is refused unless a Quartermaster is supplied. Hypothesis cancellation releases queued unsubmitted reservation keys through the Quartermaster seam, while monitoring/fetch jobs remain untouched. Restart/concurrent entity creation, old-schema migration, stale-worker rejection, concurrent lessons writes, and reservation-release behavior are pinned in `tests/test_b4_hardening.py`.
+
+Verification at the B4 checkpoint: focused B4 hardening and compatibility tests passed (`39 passed`); full suite passed (`802 passed, 5 pre-existing warnings`). B4 remains complete. See the B5 checkpoint below for the current repository state.
+
+## B5 Checkpoint — 2026-08-25
+
+B5 Statistical Governance is implemented and verified. `core/governance/` now owns a
+WAL-backed preregistration freeze/fork boundary, atomic family and program budget
+reservations, idempotent consumption, expiry/release recovery, human-audited
+reauthorisation, a unified attempt ledger that includes losers and local BrainLabs
+screens, confirmation-window enforcement, deterministic evidence interpretability,
+family-scope best-of-N adjustment, and read-only calibration parsing. All B5 tables use
+the `gov_*` ownership prefix and SQLite connections enable foreign keys, WAL, and a
+30-second busy timeout. Production `ResearchPipeline.build_default()` fails closed unless
+statistical governance is injected; explicitly constructed legacy pipelines retain their
+pre-B5 compatibility path.
+
+The calibration source contains 57 records, identified by its 57 `Simulation Settings`
+sections, and all 57 expressions parse. Its exported text contains OS/IS column headers
+but no numeric OS/IS values, so the calibration prior records that evidence as unavailable
+instead of inventing ratios. The source file remains read-only.
+
+Verification: focused B5 tests passed (`13 passed`); B5 compatibility tests passed
+(`34 passed`); full suite passed (`815 passed, 5 pre-existing warnings`); compileall and
+`git diff --check` passed. No file under `core/defender/` was modified. B6, B7, and B8
+remain untouched by this part. The exact next backend task is B6 Field Funnel only.
+
+### B5 Independent Verification Pass — 2026-08-26
+
+B5 was audited against `docs/backend/B5.md` and against the running code, and every
+defect found was fixed. Two were blockers: `ResearchPipeline.build_default()` asserted
+`governance_required` without ever satisfying it, so every production `screen_candidate`
+call raised and B5 silently killed every simulation; and the B3→B5 attempt seam did not
+exist at runtime, because the family id was hard-coded `"LEGACY"` and no
+`quartermaster_db_path` was ever threaded through, so remote attempts were never counted
+against the family that spent them.
+
+Eight further defects were fixed: the `core.governance` package exported only a fraction
+of its API; budget refusal events rolled back with the transaction that raised
+`BudgetExhausted`, making refusals invisible; `gov_attempt_ledger` had no append-only
+triggers, so I3 was trusted to callers; `reauthorize` accepted a non-human approver;
+`screen_candidate` keyed reservation idempotency on the expression and crashed on a
+re-screen; the GUI could split B3 and B5 state across two database files depending on
+launch directory; `ConfidenceCalibrationTracker` accepted a calibration seed it never
+surfaced; and governance refusals in the simulator path were swallowed and returned
+`None`.
+
+All seven test files named in `B5.md` §3 now exist —
+`tests/test_preregistration.py`, `tests/test_confirmation_firewall.py`,
+`tests/test_budget_gate.py`, `tests/test_attempt_ledger.py`,
+`tests/test_experiment_statistician.py`, `tests/test_family_historian.py`, and
+`tests/test_calibration_seed.py`, sharing `tests/b5_fixtures.py` — and cover all 43
+numbered §13 tests. Verification after the pass: eight B5 files `98 passed`; full suite
+`900 passed, 5 pre-existing warnings`; compileall and `git diff --check` passed;
+`core/defender/**` and `docs/internal_details_of_worldquant/5.md` unchanged, asserted by
+hash. See `docs/backend/B5_RESULTS.md` for the defect-by-defect table. The exact next
+backend task is still B6 Field Funnel only.
+
+
+## Completed Parts
+
+### Part 1 — Shell, contracts, components, fixtures
+
+Implemented the AlphaForge shell and its typed UI boundary inside the existing
+miner:
+
+- Full navigation registry with grouped routes and placeholder screens.
+- Global header, primary navigation, main surface, context rail, and status bar.
+- Global fixture event states and stale/unknown-state messaging.
+- DTOs for the seven documented read models.
+- Event envelope, command envelope, and all documented event names.
+- Fixture read-model provider and fixture event emitter.
+- Shared component library: status badges, metric/evidence surfaces, timeline,
+  queue/hypothesis/simulation rows, model/gate panels, evidence drawer,
+  confirmation modal, and unknown-state banner.
+- Legacy Workflow compatibility route wired back to the existing wizard.
+
+Relevant files:
+
+- `gui/alphaforge_ui/__init__.py`
+- `gui/alphaforge_ui/contracts.py`
+- `gui/alphaforge_ui/components.py`
+- `gui/alphaforge_ui/fixtures.py`
+- `gui/alphaforge_ui/shell.py`
+- `gui/main_window.py`
+- `tests/test_alphaforge_ui_part1.py`
+
+### Part 2 — Control Tower, Programs, Workspace Overview
+
+Implemented the first complete fixture-backed vertical path:
+
+`Control Tower -> Program -> Program detail -> Hypothesis Workspace -> Timeline`
+
+Implemented surfaces and behavior:
+
+- Control Tower active hypotheses, capacity labels, attention, pyramid progress,
+  and unavailable-learning state.
+- Programs list and program detail.
+- Hypothesis Workspace header, lifecycle rail, overview tab, timeline tab, and
+  attention drawer.
+- Filtering and sorting controls for hypotheses.
+- Timeline filters for event type, actor, date, severity, entity, and evidence
+  packet.
+- Full documented hypothesis lifecycle matrix for all 14 states.
+- Distinct text/color semantics for `KILLED`, `FAILED`, `PAUSED`, and
+  `UNKNOWN_EXTERNAL_STATE`.
+- Six notification severities with stable metadata, navigation targets, and
+  evidence links.
+- Full fixture lifecycle timeline including dataset/template/simulation/gate
+  events and revival as immutable version `v2`.
+- All Part 2 consequential commands are inert with explicit backend reasons.
+
+Files added or changed for the AlphaForge UI track:
+
+- `gui/alphaforge_ui/part2.py`
+- `gui/alphaforge_ui/fixtures.py`
+- `gui/alphaforge_ui/components.py`
+- `gui/alphaforge_ui/shell.py`
+- `tests/test_alphaforge_ui_part2.py`
+
+### Part 3 — Preregistration, Dataset Intelligence, Template Lab, Knowledge
+
+Implemented the fixture-backed research-input surfaces without adding backend
+mutation or future-part behavior:
+
+- Preregistration workspace tab with editable draft fields, session-only draft
+  storage, and client-side validation.
+- Frozen preregistration fields are disabled and `testPeriod` is visibly marked
+  `FROZEN`; the freeze and new-version commands remain inert.
+- Dataset Intelligence route and workspace tab backed by the existing
+  240-record `constants/data_fields_cache_USA_1_TOP3000.json` file.
+- Dataset search, deterministic filtering, sorting, minimum-coverage selection,
+  keyboard-navigable table rows, and explicit eligible/rejected/missing-metadata
+  panels.
+- Every dataset decision exposes its reason, source, rule ID, operator conflict,
+  provenance state, reconsideration condition, and evidence packet reference.
+- Template Lab route and workspace tab with a strict distinction between a
+  parameterised Template Family and concrete Template Candidates.
+- Candidate selection/comparison and horizontally scrollable FASTEXPR text.
+- Knowledge / WorldQuant Rules route with read-only local-source metadata and
+  all six authoritative open questions displayed as `UNRESOLVED`.
+- Part 3 command surfaces remain disabled with `BACKEND REQUIRED`.
+
+Exact files added or changed for Part 3:
+
+- `gui/alphaforge_ui/part3.py` — Part 3 screens, filtering/validation helpers,
+  candidate comparison, and inert Part 3 commands.
+- `gui/alphaforge_ui/fixtures.py` — preregistration, 240-row catalogue,
+  template-family/candidate, and knowledge fixtures.
+- `gui/alphaforge_ui/part2.py` — corrected the preregistration lifecycle seam so
+  draft states remain editable and later states are frozen.
+- `gui/alphaforge_ui/shell.py` — registers and dispatches Part 3 routes and
+  workspace tabs through the existing shell.
+- `data_fetcher/smart_search.py` — corrected negative single-document IDF
+  weighting discovered by the first real UI consumer.
+- `tests/test_alphaforge_ui_part2.py` — verifies the corrected draft/frozen
+  lifecycle boundary.
+- `tests/test_alphaforge_ui_part3.py` — Part 3 fixture, validation, catalogue,
+  search, templates, knowledge, and inert-command coverage.
+- `docs/development_state.md` — created before Part 3 and updated after
+  verification as the living restart checkpoint.
+
+### Part 4 — Simulation Campaigns, Cockpit, Queue, Quartermaster
+
+Implemented the complete fixture-backed Part 4 simulation/capacity surface:
+
+- Campaigns list and campaign detail with campaign state, parent/child counts,
+  quota reserved/accepted, last event, batch list, reservation state, and
+  monitoring timeline.
+- Simulation Cockpit rendering one parent with independent children, including
+  a partial batch (`COMPLETE`, `COMPLETE`, `ERROR`, `TIMEOUT`). Child expression,
+  alpha ID, settings, progress, metrics readiness, evidence state, gate state,
+  and syntax error location are shown independently.
+- Explicit parent-terminal/child-fetch-pending fixture state. Parent `COMPLETE`
+  does not imply child evidence is complete; the UI states that child IDs still
+  require individual reads.
+- Queue view with keyboard-navigable Treeview rows for `QUEUED`, `RESERVED`,
+  `FAILED`, and `UNKNOWN_EXTERNAL_STATE`, including lease, worker, retry count,
+  capacity cost, and error classification.
+- Quartermaster Control Room with separate platform parent maximum (`8`),
+  project ceiling (`6`), active/reserved/available parents, child counts,
+  sequential execution semantics, rate-limit header fields, header timestamp,
+  source, staleness, project safety floor, reservation ledger, reconciliation
+  queue, and universe restrictions.
+- State-aware controls for all 11 documented simulation states. Consequential
+  controls remain inert and visibly marked `BACKEND REQUIRED`.
+- `UNKNOWN_EXTERNAL_STATE` is persistent, quarantined, and offers no blind retry
+  or manual slot release. Reconciliation is inspection-only in the fixture.
+
+Exact files added or changed for Part 4:
+
+- `gui/alphaforge_ui/part4.py` — campaign, cockpit, queue, Quartermaster,
+  state-aware controls, and display helpers.
+- `gui/alphaforge_ui/fixtures.py` — single-provider campaign, parent/child,
+  queue, Quartermaster, reservation, reconciliation, and rate-limit fixtures.
+- `gui/alphaforge_ui/components.py` — expanded simulation/queue state labels and
+  parent/child detail rendering used by Part 4.
+- `gui/alphaforge_ui/contracts.py` — permits an explicitly labelled unknown or
+  policy-description safety floor in fixture `QuartermasterDTO` snapshots.
+- `gui/alphaforge_ui/shell.py` — Part 4 route registration and dispatch.
+- `gui/alphaforge_ui/part2.py` — required seam fixes: Control Tower capacity
+  now consumes the shared Quartermaster fixture, and the workspace Campaigns
+  tab dispatches to Part 4.
+- `tests/test_alphaforge_ui_part4.py` — Part 4 acceptance coverage.
+- `docs/development_state.md` — updated with the actual Part 4 result.
+
+### Part 5 — Results, Evidence, Model Council, Judges, Governance
+
+Implemented the complete fixture-backed evidence and verdict surfaces:
+
+- Results table includes candidate/hypothesis context, configuration, status,
+  consequential metrics, gate, evidence, and submission state.
+- Every metric carries immutable packet ID/hash, source, timestamp, and
+  availability. Child errors remain `INCOMPLETE EVIDENCE` and cannot render as
+  passed or approved.
+- The read-only Evidence Drawer shows packet parents, source artifacts,
+  simulation IDs, raw-response reference, facts, derived metrics, exact PnL
+  window/sample count, `smoothing: NONE`, configuration/rule hashes, model
+  identities, review timestamps, missing evidence, provenance, and diagnostics.
+- Model Council renders eight independent seats: Defender, Skeptic, Prosecutor,
+  Explainer, Second Opinion, Experiment Statistician, Family Historian, and
+  Trial Judge. Completed/running/failed/unavailable states, disagreement, and
+  human-review requirements remain separate.
+- Contextual Defender, Skeptic, Prosecutor, and Explainer views consume only the
+  evidence/council fixtures. Defender is labelled `non-calibrated diagnostic`;
+  no `probability_of_real` or combined confidence score is displayed.
+- Trial Judge exposes deterministic precedence, counterevidence, missing
+  evidence, disagreements, severity, human-review state, and distinct `KEEP`,
+  `REJECT`, and `UNRESOLVED` verdicts without mutating a Trial Record.
+- Hypothesis Judge exposes attempts, failed attempts, family size, budget,
+  G2/G3/G4 insufficiency, evidence references, reason, consequences, and the
+  fixture recommendation `PAUSE_FOR_HUMAN`.
+- Statistical Governance shows budget accounting, all attempt categories,
+  confirmation protection, frozen `testPeriod`, DSR/PBO insufficiency, family
+  selection adjustment, and explicit failed/rejected loser records.
+- `RETRY_MODEL_REVIEW`, `RUN_DEEP_REVIEW`, `MARK_HUMAN_REVIEW`, and
+  `AUTHORIZE_SWEEP` remain disabled with `BACKEND REQUIRED`. `Open Evidence` is
+  the only functional action and is a read-only fixture query.
+- Existing workspace Results and Council tabs now render Part 5. Legacy
+  Workflow remains unchanged.
+
+Exact files added or changed for Part 5:
+
+- `gui/alphaforge_ui/part5.py`
+- `gui/alphaforge_ui/contracts.py`
+- `gui/alphaforge_ui/fixtures.py`
+- `gui/alphaforge_ui/shell.py`
+- `gui/alphaforge_ui/part2.py`
+- `tests/test_alphaforge_ui_part5.py`
+- `docs/development_state.md`
+
+### Part 6 — Frontier, Pyramid, Submission Board, Chat, Health, UI Security
+
+Implemented every remaining navigation and workspace decision surface inside the
+existing miner, using the same fixture provider and preserving Legacy Workflow:
+
+- Experiment Graph renders the documented ResearchProgram → Hypothesis →
+  HypothesisVersion → ExperimentRound/TemplateFamily → Candidate → Simulation
+  → EvidencePacket → GateDecision hierarchy as a read-only graph with filters.
+- Research Frontier shows tested/untested dimensions, STRONG/PROMISING/
+  UNEXPLORED/WEAK/DEAD/UNKNOWN branches, failure/crowding context, evidence
+  quality, and a human-selected next experiment rather than a Sharpe leaderboard.
+- Pyramid Strategy shows region/delay/category rows, multiplier, submitted vs
+  required counts, completion, alpha-type fit, coverage, evidence source, state,
+  and the explicit `>2 dataset categories receive zero credit` rule.
+- Submission Board exposes the exact eight-check order from both authoritative
+  Part 6 sources: Weight → Correlation → Fitness → D0-suited-for-D1 (delay
+  suitability) → Sub-universe → Region-specific → Alpha-type-specific →
+  Pyramid impact. Each check carries result, metric, threshold, source, rule
+  version, evidence, and explanation.
+- Approval preview binds all seven security fields: user identity, candidate ID,
+  expression hash, configuration hash, rule version, evidence packet hash, and
+  timestamp. Changed candidate/config/evidence hashes invalidate the old binding.
+  Approval is preview-only and never submits to WorldQuant.
+- Research Chat is available as a persistent right-side drawer and full route.
+  Read answers require citations within the retrieved evidence packet. Proposed
+  state-changing requests become typed command previews and require confirmation;
+  they cannot execute arbitrary commands, URLs, shell code, model-generated code,
+  or approval/submission.
+- Provider/Credential Health exposes provider state, cooldown/rate/fallback/
+  circuit information, spend status, and credential fingerprints only.
+- Failure Intelligence keeps syntax, provider, statistical, platform, timeout,
+  provenance, and other failure categories visible and distinct; infrastructure
+  failure is not research rejection.
+- System Health renders non-empty component states, heartbeats, errors, affected
+  entities, recovery action, and dependency chain. Empty health is UNKNOWN, never
+  silently healthy.
+- Audit Log renders fixture and session-preview audit events. Destructive command
+  previews use a typed `CommandEnvelope`, explicit precondition checks, stable
+  command/audit IDs, and `accepted=False` with `BACKEND_REQUIRED`.
+- Settings, Policies, Model Routing, Permissions, Dataset Catalogue, and Operator
+  Semantics are explicit read-only/security surfaces; no Rule Book files or
+  credential material are editable.
+- Existing workspace Experiment Graph, Frontier, Failures, and Audit tabs now
+  connect to Part 6. All navigation routes are covered; no route remains an
+  accidental placeholder. Legacy Workflow remains reachable.
+
+Exact files added or changed for Part 6:
+
+- `gui/alphaforge_ui/part6.py`
+- `gui/alphaforge_ui/contracts.py`
+- `gui/alphaforge_ui/fixtures.py`
+- `gui/alphaforge_ui/components.py`
+- `gui/alphaforge_ui/__init__.py`
+- `gui/alphaforge_ui/shell.py`
+- `gui/alphaforge_ui/part2.py`
+- `tests/test_alphaforge_ui_part6.py`
+- `docs/development_state.md`
+
+## Important Integrations
+
+- `AlphaForgeShell` is mounted by `gui/main_window.py` beside the existing
+  workflow panel. The `legacy_workflow` route calls the existing wizard callback.
+- `Part2Screens` consumes the existing Part 1 `FixtureReadModelProvider`.
+  `Part2FixtureData` is only a compatibility adapter; it is not a second source
+  of mock truth.
+- Part 2 uses the existing DTO layer and shared components rather than reading
+  SQLite or internal backend classes.
+- Fixture data carries the marker
+  `MOCK DATA — NOT CONNECTED TO CONTROL PLANE`.
+- The global Attention header opens the Part 2 attention drawer.
+- `Part3Screens` is dispatched by the existing `AlphaForgeShell` and is also
+  embedded into the existing Part 2 Hypothesis Workspace tab structure.
+- Dataset Intelligence reuses `SmartSearchEngine`; it does not introduce a
+  second search subsystem.
+- The dataset fixture derives from the local USA/D1/TOP3000 cache and adds only
+  clearly mock decision/provenance annotations required for the UI.
+- Part 3 supports both `generation_two.gui` package imports and the miner's
+  legacy top-level `gui` import style.
+- `Part4Screens` is dispatched by the existing shell for `campaigns`, `queue`,
+  and `quartermaster`, and is embedded into the Part 2 workspace Campaigns tab.
+- Part 4 reuses the same `FixtureReadModelProvider` as Parts 1–3. There is no
+  second campaign or capacity truth source.
+- Control Tower and Quartermaster now read the same fixture capacity/quota
+  snapshot, preventing inconsistent capacity displays between routes.
+- `Part5Screens` is dispatched by the existing shell for Results, Model Council,
+  and Statistical Governance, and is embedded in the existing workspace
+  Results/Council tabs.
+- Part 5 evidence, council, and governance all query the single
+  `FixtureReadModelProvider`; no second mock source or UI backend adapter exists.
+- Part 6 read models (graph, frontier, pyramid, submission board, provider
+  health, failure intelligence, system health, audit, and chat) are typed DTOs
+  from the same provider. No raw SQLite or internal backend object is exposed.
+- The Chat header button opens the persistent fixture drawer; the full Chat
+  route uses the same read model and citation validator.
+- All destructive Part 6 controls follow precondition → confirmation preview →
+  typed inert command envelope → audit preview. No state transition is accepted.
+- Non-live fixture states render an `UnknownStateBanner`; stale data is not
+  presented as live.
+- No AlphaForge UI code calls WorldQuant, model providers, SQLite, or backend
+  command handlers.
+
+## Architecture Decisions Actually Implemented
+
+- Existing miner preserved; AlphaForge lives inside it, not as a separate app.
+- UI consumes DTO/read models only.
+- Fixture-first UI is allowed by the specification, but every fixture surface is
+  explicitly labelled and never claims real quota, approval, simulation, model,
+  or statistical validity.
+- Consequential commands remain inert until their backend contracts exist.
+- `FAILED` means infrastructure failure, not research rejection.
+- `KILLED` can only offer revival through a new immutable version.
+- `UNKNOWN_EXTERNAL_STATE` is shown for simulation/attention context and is not
+  invented as a fifteenth hypothesis lifecycle state; the authoritative
+  hypothesis list has 14 states.
+- Provider/shell state is kept separate from research lifecycle state.
+- Legacy Workflow remains accessible during migration.
+- Preregistration lifecycle is implemented as `DRAFT` for hypothesis states
+  `DRAFT` and `SCOUTING`, and `FROZEN` from `PLAN_READY` onward. This is the
+  smallest state connection that satisfies Part 3 without inventing a backend.
+- Dataset selection decisions are fixture annotations only; they are not claims
+  of real platform eligibility or statistical validity.
+- Local Knowledge and Rule Book files are displayed as
+  `AVAILABLE LOCALLY — INGESTION REQUIRED`; Part 3 does not ingest or edit them.
+- SmartSearch uses positive smoothed weighting for present terms. The prior
+  negative IDF formula could rank non-matches above matches, which made the
+  documented Dataset Intelligence search behavior incorrect.
+- Part 4 treats platform parent capacity (`8`), project parent ceiling (`6`),
+  child count, daily rate-limit headers, and the safety floor as distinct
+  concepts. No local counter is presented as platform quota truth.
+- Parent completion and child evidence completion are separate read-model
+  states. Child results are always rendered independently, including partial
+  failure and child-fetch-pending states.
+- Deterministic evidence is binding over model opinion. Positive advisory
+  reviews cannot convert an error, failed gate, or incomplete packet into an
+  approval.
+- Provider/model failure renders as incomplete evidence; agreement is advisory;
+  disagreement requires human review; no combined alpha-confidence number is
+  implemented.
+- Part 1 `all_models()` remains a DTO-only round-trip registry. Part 5 result and
+  governance read models remain methods on the same provider instead of adding
+  undocumented DTO contracts.
+- Part 6 added typed DTOs for the remaining read models rather than returning
+  untyped dictionaries through `all_models()`. This preserves the Part 1
+  round-trip invariant while completing the documented UI contract.
+- The Submission Board check is named `D0-suited-for-D1` in the implementation
+  parts document and carries `Delay suitability` as its display explanation in
+  the detailed UI specification; both authoritative labels are preserved.
+- Fixture event IDs now include a monotonically increasing sequence suffix, so
+  repeated events are distinguishable while payloads remain replay-stable.
+
+## Verification Evidence
+
+At the end of Part 6 on 2026-08-22:
+
+- Focused Part 1 + Part 2 + Part 3 + Part 4 + Part 5 + Part 6 tests: `50 passed`.
+- Focused Part 6 tests alone: `16 passed`.
+- Full `generation_two` regression suite: `582 passed, 5 warnings`.
+- Python compilation of AlphaForge UI and `gui/main_window.py`: passed.
+- Headless Tk render smoke for every route, all Part 6 workspace surfaces,
+  Dataset Catalogue, Operator Semantics, approval modal, Chat drawer, and
+  Legacy Workflow navigation: passed.
+- Route-conformance audit: all registered routes are handled by Parts 1–6 or
+  the explicit Legacy Workflow compatibility route; no uncovered route remains.
+- Part 6 all-25 acceptance sweep: passed in `test_full_25_acceptance_criteria_have_direct_evidence`.
+- Legacy top-level `gui` import compatibility was exercised by the full suite
+  after fixing the Part 3 SmartSearch import boundary.
+- Scoped `git diff --check` for the AlphaForge Part 1–5 files: passed.
+- The five full-suite warnings are pre-existing `PytestReturnNotNoneWarning`
+  warnings in Ollama/simulation tests.
+- Repository-wide whitespace checks still report unrelated pre-existing issues
+  in `BUILD.md`, `core/credential_manager.py`, and `core/template_generator.py`.
+
+## Deviations And Boundary Notes
+
+- The authoritative docs are stored at `generation_two/docs/` in this checkout;
+  there is no repository-root `docs/` directory.
+- Part 1’s fixture provider was extended for Part 2 because the split requires a
+  single mock read-model source. This was a necessary connection fix, not a
+  redesign.
+- Part 2 added explicit timeline/notification fixture metadata because the
+  original split needed those fields for functional filtering and source links.
+- Part 3 required a small Part 2 correction: Part 2 had initially frozen
+  preregistration in every lifecycle state. The authoritative Part 3 draft form
+  requires `DRAFT`/`SCOUTING` to stay editable, so only `PLAN_READY` and later
+  are frozen.
+- Part 3 exposed a real `SmartSearchEngine` defect: its former IDF calculation
+  returned a negative weight for matching terms. The calculation was corrected
+  because Dataset Intelligence is the first UI surface depending on ranked
+  search results.
+- The Part 3 SmartSearch import includes a legacy fallback because existing
+  regression tests import `gui` as a top-level package, while installed-package
+  tests import `generation_two.gui`.
+- Part 4 required two small Part 2 connection fixes: capacity text was changed
+  from hardcoded values to the shared Quartermaster read model, and the existing
+  workspace Campaigns tab now renders the Part 4 campaign surface. These fixes
+  were necessary to keep the vertical path connected and do not enable backend
+  behavior.
+- Part 5 required one Part 1 compatibility correction found by the focused
+  regression: raw result/governance list/dict read models were removed from
+  `all_models()` because that mapping is a round-trippable DTO registry. The
+  methods remain on the same fixture provider.
+- Part 5 required the expected Part 2 seam connection: the pre-existing Results
+  and Council workspace tabs now dispatch to Part 5 instead of placeholders.
+- Part 6 required the remaining earlier-part workspace seam: Experiment Graph,
+  Frontier, Failures, and Audit tabs now dispatch to Part 6 instead of later-part
+  placeholders. This does not enable backend behavior.
+- Part 6 exposed two correctness details during final review: approval-modal
+  title handling was corrected for actual Tk interaction, and the duplicate
+  fixture event ID pattern was replaced with sequence-suffixed IDs for replay and
+  idempotency clarity.
+- No backend functionality was inferred from the UI requirements.
+
+## Known Limitations And Open Issues
+
+- AlphaForge remains fixture-backed and is not production-ready.
+- All AlphaForge Parts 1–6 remain fixture/read-only UI. No consequential backend
+  route is connected.
+- Part 3 draft edits are intentionally session-only and disappear when the UI
+  process exits; there is no preregistration write backend.
+- Dataset decisions, provenance, rule conflicts, template approval state, and
+  knowledge availability remain fixtures and must not be treated as platform
+  truth.
+- Campaign states, child results, queue leases, reservation state, rate-limit
+  values, and reconciliation items are fixtures. `X-Ratelimit-*` values remain
+  `UNKNOWN` until the real header triple open item is resolved.
+- No UI reservation, submission, retry, cancellation, reconciliation, or queue
+  pause is functional. Part 4 is not a Quartermaster implementation.
+- No real evidence store, council/model call, judge mutation, statistical
+  calculation, budget reservation, deep review, human-review write, or sweep
+  authorization exists. All consequential Part 5 commands remain inert.
+- No durable Submission Board engine, final approval record, WorldQuant submit
+  path, Quartermaster command, chat model execution, provider credential pool,
+  policy mutation, audit store, health worker, or event replay service exists.
+  Part 6 previews are intentionally `BACKEND REQUIRED`.
+- The Knowledge screen does not perform ingestion. Rule Book content remains
+  read-only and the six open questions remain unresolved.
+- The six authoritative open questions remain unresolved:
+  `ace_lib.py`, a completed multisim response, the ATOM threshold conflict,
+  Power Pool region/delay eligibility, real `X-Ratelimit-*` headers, and the
+  first campaign bucket.
+- No durable Hypothesis/ResearchProgram/TemplateFamily backend entities exist.
+- B0 pre-flight is complete. Shared thresholds live in
+  `core/worldquant/thresholds.py`; `core/worldquant/sdk_probe.py` safely detects
+  the BRAIN Labs-only SDK without importing it at module load.
+- The `simulation_path` contract field is already present from Part 7; backend
+  enforcement and promotion semantics remain owned by B2.
+- Crowding is still a structural per-field scalar; platform `user_count` and
+  `alpha_count` scoped by `(region, delay, universe)` remain owned by B6.
+- Local BrainLabs trials consume statistical budget exactly like remote ones.
+  Free compute is free quota, not free statistics. Statistical accounting remains
+  owned by B5/B7.
+- Candidate-generation randomness remains load-bearing and is not yet seedable
+  with durable candidate persistence; B6 owns the complete determinism contract.
+- Existing repository work outside the AlphaForge UI track is intentionally not
+  summarized here; inspect the worktree before modifying it.
+
+## B0 Checkpoint — 2026-08-23
+
+B0 verified all G1–G13 before making changes. Fixed G1 (shared 10% IS and 8% OS
+threshold constants plus UI exposure), G2 (explicit B1 markers), G6 (both
+sub-universe forms and conflict), G10 (safe BrainLabs detector), and G11 (the
+statistical-budget warning). G4 and G5 remain explicitly marked for B3; G8 and G9
+for B6; G12 for B1; G3 was already correct from Part 7; G7 was already correct;
+G13 is deferred because unrelated pre-existing whitespace remains in the dirty
+worktree. Exact evidence is in `docs/backend/B0_RESULTS.md`.
+
+Files changed for B0:
+
+- `core/worldquant/__init__.py`
+- `core/worldquant/thresholds.py`
+- `core/worldquant/sdk_probe.py`
+- `core/simulation_counter.py`
+- `core/slot_manager.py`
+- `core/credential_manager.py`
+- `core/template_generator.py`
+- `gui/components/workflow_steps/step6_mining_modules/mining_engine.py`
+- `gui/alphaforge_ui/contracts.py`
+- `gui/alphaforge_ui/fixtures.py`
+- `gui/alphaforge_ui/part6.py`
+- `tests/test_b0_gap_closure.py`
+- `docs/backend/B0_RESULTS.md`
+- `docs/development_state.md`
+
+Verification: focused B0/Part 6/7 tests `23 passed`; full regression `589 passed,
+5 warnings`; compilation passed; scoped B0 diff check passed. No WorldQuant API
+call, credential, or `.env` change was made. A top-level `gui` import used by
+Legacy Workflow exposed an import-mode seam for the new threshold module; the
+fixture now has a package/top-level fallback, preserving both launch modes.
+
+## Exact Next Task at B0 acceptance — SUPERSEDED
+
+**Historical.** This was the next task recorded when B0 was accepted. B1 has since
+been implemented and audited. The current next task is B2 — see the B0/B1 Audit
+Checkpoint at the end of this file. Retained for the dependency ordering only.
+
+The UI implementation plan Parts 1–6 is complete. The next work must not add
+another UI part. Read the authoritative Foundation/Architecture roadmap and
+implement the first backend stage only, in dependency order:
+
+1. ~~B1 only: capability profile, response-header quota facts, and the documented
+   authentication interaction state.~~ **Done and audited.**
+2. After B1 acceptance: Quartermaster with atomic reservation/reconciliation semantics.
+   **B3 — not next; B2 comes first.**
+3. Durable entities and queue/leases.
+4. Statistical preregistration/budget wiring.
+
+Before changing the UI, replace fixture read models incrementally with typed
+control-plane adapters and preserve every Part 1–6 acceptance invariant. Keep
+all real submission, approval, policy, provider, and audit actions behind their
+documented backend contracts.
+
+## Part 7 Final UI Revision — 2026-08-22
+
+Current stage: final UI revision complete; backend/Foundation work has not started.
+
+Completed Part 7 in place over Parts 1–6:
+
+- Added `NOT_EVALUATED`, simulation `WARNING`, `AUTH INTERACTION REQUIRED`, split simulation/submission quota contracts, four submission buckets, campaign path/quota-cost fields, tier availability, 19 evidence record sets, and additive Part 7 DTOs.
+- Replaced the Dataset Intelligence route with a truthful `_index.csv` funnel. Missing catalogue paths show `CATALOGUE NOT AVAILABLE — path not configured`; the legacy 240-row cache is never used by this route. Added lazy survivor constraints, vector reduction notes, low-coverage state, and 30%/15% usage hysteresis fixture policy.
+- Added the nine-step ordered Submission Board ladder with graded 0.75x/0.85x/1.0x display, conditional-gate notes, remedies, RankSharpe/SuperUniverse backend-required rows, conflicting sub-universe formulas, and PowerPoolSelected checklist/rationale metadata. Legacy eight-check DTO compatibility remains for existing Part 6 tests; the UI renders `ladder_checks`.
+- Added Alpha Portfolio and Compliance routes under the documented navigation groups. Compliance renders the local automation rule summary and the critical human-authorship restriction.
+- Extended Chat read-model metadata for provider/model, latency, packet hash, fixture fallback, and inert state-changing proposals. Corrected ConsultantChat to preserve the actual `RoutingResult.model` from ProviderStack.
+- Added pure Part 7 helpers and focused contract tests in `gui/alphaforge_ui/part7.py` and `tests/test_alphaforge_ui_part7.py`.
+
+Files changed for Part 7: `gui/alphaforge_ui/contracts.py`, `components.py`, `fixtures.py`, `part2.py`, `part3.py`, `part4.py`, `part5.py`, `part6.py`, `part7.py`, `shell.py`, `__init__.py`, `core/consultant/consultant_chat.py`, `tests/test_alphaforge_ui_part7.py`, and this state file. No `.env`, credential, WorldQuant API, SQLite, or control-plane implementation was changed.
+
+Verification for this stage: focused Parts 1–7 tests `53 passed`; full regression `585 passed, 5 warnings`; Python compilation passed; headless Tk route smoke rendered all 30 registered routes and preserved the Legacy Workflow callback; route-conformance passed. The five warnings are pre-existing PytestReturnNotNoneWarning cases.
+
+Part 7 dependencies discovered: the existing ProviderStack/ConsultantChat seam was sufficient; only the actual routed model field needed preserving. The existing Part 6 eight-check DTO was retained as a compatibility alias while the new UI contract uses the nine-step ladder.
+
+Known limitations: all non-chat screens remain fixture/read-model backed; the chat fixture fallback is used when no gateway is reachable; no real quota headers, dataset catalogue, RankSharpe, SuperUniverse, submission, approval, portfolio tracking, or compliance enforcement exists yet. These wait for backend/Foundation implementation.
+
+Exact next task: run the complete Part 1–7 test set, full regression, compilation, headless Tk/UI smoke, and route-conformance. Then begin backend Stage 0/Foundation only, following `docs/FOUNDATION_REVISION_PROPOSAL.md` and `docs/ARCHITECTURE.md`; do not add more UI behavior during that stage.
+
+## PF-1 Pre-Foundation Capability Probe — 2026-08-22
+
+PF-1 Q1–Q3 was attempted with the required disposable
+`tests/_probe_worldquant_capability.py`; the script was deleted after execution.
+The active quant environment has no importable BrainLabs SDK (`ModuleNotFoundError:
+No module named 'brain'`), so no HTTP request, simulation, field query, or quota
+measurement occurred. Q4 was not run and no quota was spent. Evidence and
+conclusions are recorded in `docs/PROBE_RESULTS.md`:
+
+- Q1 local-pipeline quota: `UNRESOLVED`; retain `quota_cost=UNKNOWN`.
+- Q2 FASTEXPR string support: `PARTIAL`; documentation shows Python function and
+  raw Python source paths, but runtime signatures and `language='FASTEXPR'` were
+  not testable.
+- Q3 field metadata population: `PARTIAL`; the documented schema includes
+  turnover, user_count, alpha_count, pyramid_multiplier, themes, and server-side
+  search, but account-returned values were not testable.
+
+No Foundation or permanent code was modified for PF-1. Required next action is
+to expose the actual BrainLabs SDK and authenticated session, then rerun only
+Q1–Q3 with the same guardrails before changing B1, B6, or B7 capability design.
+
+Part 7 authoritative references: `docs/UI_REVISION_PART7.md` (all sections), `docs/FOUNDATION_REVISION_PROPOSAL.md`, `docs/ARCHITECTURE.md`, `docs/FOUNDATION.md`, `docs/UI_DESIGN_SPECIFICATION.md`, `docs/UI_IMPLEMENTATION_PARTS.md`, and `docs/worldquant_knowledge/compliance/automation_rules.md`.
+
+## Authoritative References
+
+- System and research invariants: `docs/FOUNDATION.md`, especially Parts 5,
+  9–12, 15, 16, 17, and 18.
+- Build ordering and stage dependencies: `docs/ARCHITECTURE.md`, especially
+  Sections 2–5 and Stage 4.
+- Completed Part 5 and next Part 6 scope:
+  `docs/UI_IMPLEMENTATION_PARTS.md`, Parts 5 and 6.
+- Preregistration: `docs/UI_DESIGN_SPECIFICATION.md`, §9.
+- Dataset Intelligence: `docs/UI_DESIGN_SPECIFICATION.md`, §10.
+- Template Lab: `docs/UI_DESIGN_SPECIFICATION.md`, §11.
+- Knowledge / WorldQuant Rules: `docs/UI_DESIGN_SPECIFICATION.md`, §28 and §44.
+- Global mock/stale/accessibility/security rules:
+  `docs/UI_DESIGN_SPECIFICATION.md`, §§36–42.
+- Results, immutable evidence, council, contextual roles, judges, and
+  governance: `docs/UI_DESIGN_SPECIFICATION.md`, §§16–21.
+- Global mock/stale/accessibility/security and Part 6 approval rules:
+  `docs/UI_DESIGN_SPECIFICATION.md`, §§32–43.
+
+## B2 Checkpoint — 2026-08-23
+
+Current stage: backend/control-plane implementation, B2 complete.
+
+B2 implemented `docs/backend/B2.md` as types and validation only. Backend DTOs
+mirror all 18 current UI read-model DTOs and add mandatory provenance, three-way
+availability, simulation path/quota/promotion fields, scoped crowding, nineteen
+evidence record sets, daily-PnL correlation basis, and explicit submission weight
+verdicts. The existing fixture provider satisfies the backend `ReadModelProvider`
+protocol by structural runtime check.
+
+The command matrix contains the 24 commands actually listed by B2 and UI §32. Each
+has a target entity, preconditions, legal states, reversibility and compliance
+metadata. Validation rejects unknown commands, wrong entity types, illegal states,
+missing preconditions, and prohibited AI authorship/submission actions. No command
+handler or persistence was added; proposal results remain `accepted=False` previews.
+
+The event contract contains the 34 baseline UI event names plus seven B2 additions
+for 41 total. Replay is a pure fold, idempotent by event ID, and ordered per
+aggregate. Eight state machines expose legal transitions, including
+killed-as-new-version, frozen preregistration, reconciliation quarantine, and
+terminal `NOT_EVALUATED` gates.
+
+The AI interface exposes READ, PROPOSE, and immutable DENY classes. READ queries use
+`QuerySpec` and reject SQL/code fields; proposals produce inert human-confirmation
+previews; every call is audited; `describe_repository` only accepts a safe
+`RepositoryDescription` and rejects arbitrary content mappings. No model, network,
+WorldQuant, credential, or `.env` wiring was added.
+
+Exact B2 files created:
+
+- `core/contracts/__init__.py`
+- `core/contracts/identifiers.py`
+- `core/contracts/dtos.py`
+- `core/contracts/commands.py`
+- `core/contracts/events.py`
+- `core/contracts/states.py`
+- `core/contracts/read_models.py`
+- `core/ai_interface/__init__.py`
+- `core/ai_interface/tool_result.py`
+- `core/ai_interface/permissions.py`
+- `core/ai_interface/tools.py`
+- `tests/test_contracts_dtos.py`
+- `tests/test_contracts_commands.py`
+- `tests/test_contracts_events.py`
+- `tests/test_contracts_states.py`
+- `tests/test_ai_tool_surface.py`
+- `docs/backend/B2_RESULTS.md`
+
+Exact B2 files modified:
+
+- `gui/alphaforge_ui/contracts.py` — additive UI seam fields required by B2.
+- `docs/development_state.md` — this checkpoint.
+
+Verification:
+
+- B2 focused tests: **36 passed**.
+- B0/B1/UI compatibility tests: **59 passed**.
+- Compilation: **passed** (`python -m compileall -q generation_two`).
+- Full regression: **671 passed, 5 pre-existing warnings**.
+- Repository-wide `git diff --check`: run after documentation update.
+
+Spec/repository reconciliations recorded in `docs/backend/B2_RESULTS.md`: B2's
+"28 commands" prose conflicts with its normative 24-command list; baseline events
+are 34 rather than the prose's 35; seven named additions produce 41 total; fixture
+provider method names are `research_frontier`, `pyramid_strategy`, and `audit_log`.
+The fourth reconciliation as originally written was wrong: `simulation_path` was
+*not* present from UI Part 7 — `git show HEAD:gui/alphaforge_ui/contracts.py` has no
+occurrence of it, and B2's own diff adds `SimulationPath` plus two `simulation_path`
+fields. The change is still additive-only (99 insertions, 0 deletions), so §2's
+authority direction holds; only the attribution was incorrect.
+
+Known limitations/open issues: B2 deliberately has no handlers, persistence,
+durable entities, queue, Quartermaster, field funnel, simulation engine, council,
+or real read-model adapter. BrainLabs local evidence remains non-promotable and
+quota cost remains UNKNOWN until a later platform-backed part measures it.
+
+## B2 Audit Checkpoint — 2026-08-23
+
+An independent audit re-verified every B2 claim against the code. The headline
+numbers held (671 passed; 19 record-set names match
+`docs/worldquant_knowledge/platform/api_surface.md:47-56`; weight limits 0.10/0.08
+match `core/worldquant/thresholds.py`; 53 READ / 23 PROPOSE / 15 DENY with no class
+overlap; UI contract diff additive-only). The audit's substantive finding was that
+the original tests were self-confirming — DTO round-trips ran backend→backend only,
+so **nothing crossed the real UI↔backend seam**, which is B2's entire purpose.
+Crossing it broke two authoritative DTOs and exposed a third collision.
+
+Eleven defects were found and fixed; full table in `docs/backend/B2_RESULTS.md`
+under "Post-Implementation Audit". Summary:
+
+1. `correlation_basis` demanded exact equality, rejecting the UI's own label.
+2. Optional `CrowdingRef` was constructed from the UI's empty `{}` default.
+3. `record_sets` conflated two different 19-item concepts; the evidence-completeness
+   sections now live in `evidence_sections` with `EVIDENCE_SECTION_NAMES`.
+   **Recorded seam divergence — resolve in B8.**
+4. Seven commands claimed after-states the transition tables forbade.
+5. `replay()` treated `entity_version` as a sequence number and rejected legal
+   histories.
+6. The human-only final-submission path was unreachable by *any* actor.
+7. The I7 credential denylist matched literal basenames, so `.env.staging` and
+   `credential.txt.backup` — shapes that exist in this repo — passed.
+8. `QuerySpec.model` was free text.
+9. `propose()` discarded its audit records.
+10. `stable_hash` used `default=str`, allowing silent collisions.
+11. `from core.contracts import *` exported neither DTOs nor states.
+
+Files added by the audit:
+
+- `tests/test_contracts_seam.py` — the crossing itself: UI defaults and all 18
+  fixture read models rebuilt as backend DTOs, scope preservation, record-set
+  partitioning, JSON projectability, protocol arity, command↔state agreement,
+  killed/frozen lineage reachability.
+- `tests/test_ai_tool_surface_hardening.py` — permission-class partitioning,
+  shape-based credential refusal, audited `propose`, narrow-only READ config.
+
+Post-audit verification: B2 focused **97 passed**; UI regression **50 passed**;
+`python -m compileall -q core gui tests` **passed**; full regression **732 passed,
+5 pre-existing warnings** (no drop from 671); `git diff --check` **clean**. No
+WorldQuant API call, credential read, or `.env` access.
+
+Exact next task: implement **B3 only** (`docs/backend/B3.md`), after rereading the
+INDEX order. Do not begin B4–B8.
+
+## B1 Checkpoint — 2026-08-23
+
+Current stage: backend/control-plane implementation, B1 complete.
+
+B1 implemented the deterministic Capability Profile & Compliance Gate described by
+`docs/backend/B1.md` and preserved all B0/UI/Legacy behavior. Platform facts now
+live in `core/worldquant/capability_profile.py` and `thresholds.py` with citations;
+simulation quota is header-authoritative and unknown until an actual
+`X-Ratelimit-*` observation; submission buckets, permissions, hashed knowledge
+bundles, untrusted-text handling, structural output validation, policy decisions,
+coordinated backoff, and the non-retryable biometric authentication state are
+implemented.
+
+Important connections created:
+
+- `SimulationCounter` keeps `increment_count`, `can_simulate`, and `get_status`, but
+  delegates limit/remaining truth to `SimulationQuotaModel`.
+- `SimulatorTester` and `TemplateGenerator.make_api_request()` capture returned
+  rate-limit headers and propagate `AuthInteractionRequired` without retrying a
+  `401 + Location` response.
+- The legacy scheduler handles an unknown quota explicitly; it does not convert
+  `None` into a fabricated platform limit. Live reservation/submission remains B3.
+
+Exact B1 files changed are listed in `docs/backend/B1_RESULTS.md`. New focused
+tests cover the 48 B1 acceptance areas in grouped form. Verification completed:
+35 B1 tests passed, 57 relevant B0/UI/Legacy/simulator tests passed, compilation
+passed, scoped B1 diff check passed, and the full suite passed with `624 passed,
+5 pre-existing warnings`. No credentials, `.env`, or WorldQuant API call was used.
+
+Known limitations remain intentionally deferred: Quartermaster atomic
+reservation/reconciliation and the single WorldQuant submission path (B3),
+durable entities/queue/lessons (B4), statistical governance (B5), field funnel
+(B6), simulation/multisim engine (B7), and council/gates/integration (B8).
+
+Exact next task: implement `docs/backend/B2.md` only, after rereading the INDEX
+order and inspecting the repository. Preserve B0 and B1; do not begin B3–B8.
+
+## B0/B1 Audit Checkpoint — 2026-08-23
+
+Current stage: backend/control-plane implementation. B0 and B1 are complete **and
+audited**. B2 has not started.
+
+An independent audit re-verified every B0 and B1 claim against the code before B2.
+All B0 gap statuses hold; B1's platform facts, threshold values, verbatim ladder
+remedies, and biometric handling hold. Seven defects were fixed. Full detail and
+citations are in `docs/backend/B1_RESULTS.md` under "B0/B1 Audit and Corrections";
+the corrections summarised:
+
+- **C1** Header capture never reached the quota the counter reported.
+  `SimulationCounter` built a private quota model while every capture site wrote to
+  `GLOBAL_RATE_LIMIT_STORE`, so `can_simulate()` was permanently `False` in
+  production. `SimulationQuotaModel(store=...)` now adopts process-wide
+  observations. Fail-closed-until-observed is preserved.
+- **C2** A partial header observation (reset-only) erased a known limit/remaining.
+  Absent fields now inherit the previous snapshot.
+- **C3** `Reservation` lacked `.allowed`, which `Refusal` had. B3 would have crashed
+  on the success branch.
+- **C4** `no_limit_probing` had an operator-precedence bug: it refused legitimate B6
+  work and allowed real probing. Refusal now needs a limit subject **and** an
+  empirical method.
+- **C5** `documented_endpoints_only` refused `/data-fields`, `/data-sets`,
+  `/operators`, and `/authentication/persona` — i.e. B6's own mandated paths. Three
+  named tiers now: `DOCUMENTED`, `OBSERVED_WORKING` (`api_surface.md:96`), refused.
+- **C6** `MULTI_SIMULATION` was never asserted at startup despite B1 §6.
+  `check_multi_simulation_at_startup()` now runs from `setup_auth()` and degrades
+  loudly instead of silently.
+- **C7** B1 §4.1's `counts_every_child` / `counts_duplicates` /
+  `counts_only_successful` / reset semantics were missing. B3 needs
+  `COUNTS_ONLY_SUCCESSFUL` for release-on-pre-acceptance-failure.
+
+Two latent crash sites were fixed while wiring C1: `mining_coordinator.py` compared
+an unknown (`None`) quota to an int, and `step6_mining.py` rendered `None` into the
+quota label instead of `UNKNOWN`.
+
+B0 G13 is now `FIXED` rather than `DEFERRED`. The remaining `git diff --check`
+whitespace was in `generation_two/BUILD.md`, which this project rewrote itself — it
+was not "unrelated pre-existing" as originally reported. `git diff --check` is now
+clean repository-wide.
+
+Verification: B1 focused **46 passed** (35 before, +11 new); B0/UI/Legacy/scheduler
+compatibility **33 passed**; full regression **635 passed, 5 pre-existing warnings**;
+compilation passed. No credential, `.env`, or WorldQuant API call was involved.
+
+Still deferred by design, unchanged: Quartermaster atomic
+reservation/reconciliation and the single submission path (B3), durable
+entities/queue/lessons (B4), statistical governance (B5), field funnel (B6),
+simulation/multisim engine (B7), council/gates/Sentinel/AI interface (B8).
+`CoordinatedBackoff`, the knowledge bundle, untrusted-text wrapping, and the output
+validators remain caller-free on purpose — they are library surfaces B2/B6/B8 consume.
+
+Exact next task: implement `docs/backend/B2.md` only — typed contracts, read models,
+command validation, event replay, and the typed AI tool surface. Preserve B0 and B1;
+do not begin B3–B8.
+
+## Post-B2 Launch/Auth Correction — 2026-08-23
+
+The B2-complete repository had one usability seam: `gui/run_gui.py` always entered
+the legacy authenticated `CyberpunkGUI` path, so users could not inspect the
+fixture-backed AlphaForge shell without WorldQuant credentials. The live auth path
+also swallowed `AuthInteractionRequired` as a generic validation failure.
+
+Implemented fixes:
+
+- `gui/run_gui.py` — added explicit `--fixture`/`--demo` mode. It disables credential
+  discovery, generator setup, and all WorldQuant calls while exposing the complete
+  AlphaForge UI over its existing fixture provider.
+- `gui/main_window.py` — added fixture-mode construction and Persona browser handoff.
+  The exact challenge URL is opened in a new browser tab and shown to the user.
+- `core/credential_manager.py` — preserves the original Persona inquiry/session and
+  confirms it once through `/authentication/persona`; it no longer starts a new
+  `/authentication` challenge after browser verification. The B1 marker
+  `AUTH_INTERACTION_REQUIRED` remains intact.
+- `tests/test_gui_auth_boundary.py` — verifies fixture launch intent, Persona state
+  propagation, and same-session inquiry confirmation.
+
+Verification after this correction:
+
+- Auth/fixture focused tests: **14 passed**.
+- Full regression: **735 passed, 5 pre-existing warnings**.
+- `python -m compileall -q generation_two`: passed.
+- `xvfb-run` fixture UI smoke: passed; AlphaForge shell initializes with the
+  `MOCK DATA — NOT CONNECTED TO CONTROL PLANE` marker and no credentials.
+- `git diff --check`: clean.
+
+How to inspect the UI without credentials:
+
+```bash
+cd /home/ratan/Documents/Projects/worldquant-miner/generation_two
+python gui/run_gui.py --fixture
+```
+
+Live authenticated mode remains:
+
+```bash
+cd /home/ratan/Documents/Projects/worldquant-miner/generation_two
+python gui/run_gui.py credential.txt
+```
+
+No credential file, `.env`, or WorldQuant API response was read by the fixture
+smoke. B3 remains the exact next backend task; this correction did not begin B3.
+
+## B3 Checkpoint — 2026-08-23
+
+B3 (the Quartermaster) is complete and verified. Full results, including the
+acceptance-evidence table and the file inventory, are in
+`docs/backend/B3_RESULTS.md`. This checkpoint records only what a restarting agent
+needs.
+
+### What now exists
+
+`core/quartermaster/` is the sole owner of everything irreversible that touches
+WorldQuant — slots, quota, submission identity, idempotency:
+
+- `schema.py` — `qm_slots`, `qm_reservations`, `qm_simulation_hash_cache`,
+  `qm_attempt_ledger`, created by an idempotent `migrate()`.
+- `reservation_store.py` — the only writer of slot state. Every claim and every
+  release runs inside one `BEGIN IMMEDIATE` transaction.
+- `quartermaster.py` — `reserve()` / `submit()` / `complete()` / `release()` /
+  `capacity()` / `reconcile()` / `quartermaster_dto()`.
+- `reconciler.py` — startup and periodic recovery. It has no submit path at all;
+  `Reconciler.submit()` raises `ResubmissionAttempted` and `_poll()` can only `GET`.
+- `capacity_ledger.py` — header-authoritative quota. It holds no local counter, so a
+  crash cannot desynchronize it from the platform.
+- `idempotency.py`, `universe_limits.py`, `submission_buckets.py`, `errors.py`.
+- `core/compliance/backoff.py` — `CoordinatedBackoff`, process-global and jittered.
+
+The live quota-burn bug is gone: `mining_engine.py` no longer increments a counter
+before checking capacity. `increment_count()` has **zero callers repo-wide** and
+`tests/test_b0_gap_closure.py` fails if one reappears.
+
+### Rules a future agent must not break
+
+1. **Nothing reaches WorldQuant except through the Quartermaster** (invariant I2).
+   Do not add a direct `requests` call to `/simulations` anywhere.
+2. **A refusal costs nothing.** Quota is spent only against a request the platform
+   accepted. 4xx releases slots *and* quota; 201 releases neither; 5xx and timeouts
+   release *nothing* and set `UNKNOWN_EXTERNAL_STATE`.
+3. **`remaining() is None` refuses.** Never assume 5000, and never reintroduce a local
+   simulation counter as an authorization input.
+4. **The reconciler never resubmits, on any branch.** Quarantine is a real outcome: a
+   `QUARANTINED` row keeps its slot until a human resolves it, and every pass must keep
+   surfacing it.
+5. **UNKNOWN is not a number.** `UNIVERSE_CONCURRENCY` leaves MINVOL1M and
+   ILLIQUID_MINVOL1M as `None`, rendered `"UNKNOWN"`. B3 §15 forbids limit probing, so
+   these values may only narrow by observation.
+6. **`SlotManager` and `SimulationCounter` keep their public method names.** That
+   compatibility is what let B3 land without rewriting the GUI. Route new work through
+   the Quartermaster; do not extend the legacy in-memory `SlotManager` path, which
+   still has the FOUNDATION.md Part 4.2 race and survives only for callers that have no
+   Quartermaster.
+
+### Divergences resolved during B3
+
+Six near-misses were found on a second pass and fixed: `idle_slots()` ignored its
+`universe` argument; `request_digest` was byte-identical to `batch_hash`, so B3 §4's
+comparison field carried no information; `CapacityLedger` carried dead in-memory
+accounting that a crash would lose; `reserved_parents` was hardcoded to `0`; the
+reconciler only set a report flag instead of raising `HumanReviewRequired`; and
+`human_review_required` was set by any young `RESERVED` row while `QUARANTINED` rows
+were excluded from `rows_nonterminal()` despite holding slots. Details in
+`docs/backend/B3_RESULTS.md`.
+
+### Verification at B3 acceptance
+
+- Full regression: **782 passed, 0 failed** (5 pre-existing warnings).
+- B3 focused (`-k quartermaster`): **50 passed**.
+- B0/B1/B2 + UI compatibility, 15 files: **133 passed**.
+- Scheduling and pipeline: **22 passed**.
+- `python -m compileall -q core gui tests`: passed. `git diff --check`: clean.
+- No credential file, `.env`, or live WorldQuant call was used. Every test drives a
+  stubbed session (B3 §14), including the crash, `Retry-After`, and credential-leak
+  tests.
+
+### B3 hardening addendum — 2026-08-24
+
+An additional adversarial pass fixed all known review findings (`C1`, `C2`, `H1`,
+`H2`, `M1`, `M2`, `M3`, and valid `L1`–`L5`) and found three more B3 defects:
+
+1. accepted-submission timestamp mismatch could double-subtract quota,
+2. `record_simulation_result()` had non-atomic writes,
+3. UNKNOWN→200 reconcile could leak slot/pending cache state.
+
+All three are fixed and pinned with regression tests:
+
+- `tests/test_quartermaster_completion.py::test_record_simulation_result_is_atomic_on_failure`
+- `tests/test_quartermaster_reconciler.py::test_unknown_progress_200_releases_slot_and_pending_cache`
+
+Production fallback hardening also now fails closed if internal Quartermaster creation
+fails in `EnhancedTemplateGeneratorV3`, so Step 5 cannot silently drop to legacy submit
+behavior through that path.
+
+### Known nits, recorded not fixed
+
+The `qm_*` tables live inside `generation_two_backtests.db` alongside legacy tables,
+and `step5_simulation.py` constructs `SlotManager(max_slots=8)` while the
+Quartermaster's project parent ceiling is 6. Neither is a correctness bug — the
+Quartermaster refuses past its own ceiling regardless — but the two numbers should
+agree at one source.
+
+### Exact next task at B3 acceptance
+
+Implement `docs/backend/B4.md` only. Read `docs/backend/INDEX.md` first. Preserve
+B0–B3 behaviour; do not begin B5–B8. B0.5 remains untouched and independently
+parallelizable.

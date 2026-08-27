@@ -7,7 +7,7 @@ import time
 import numpy as np
 import logging
 from typing import Dict, List, Optional
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
@@ -22,6 +22,23 @@ class AlphaPerformanceRecord:
     returns: float
     turnover: Optional[float] = None
     max_drawdown: Optional[float] = None
+
+
+@dataclass(frozen=True)
+class AlphaHealthStatus:
+    """Observational 3.4 status for downstream retirement/dashboard consumers."""
+    alpha_id: str
+    status: str
+    is_degrading: Optional[bool]
+    health_score: Optional[float]
+    num_records: int
+    sufficient_history: bool
+    reasoning: str
+    first_seen: Optional[datetime] = None
+    last_seen: Optional[datetime] = None
+
+    def to_dict(self) -> Dict:
+        return asdict(self)
 
 
 class AlphaQualityMonitor:
@@ -184,6 +201,68 @@ class AlphaQualityMonitor:
             'first_seen': datetime.fromtimestamp(history[0].timestamp),
             'last_seen': datetime.fromtimestamp(history[-1].timestamp)
         }
+
+    def get_alpha_health_status(self, alpha_id: str) -> AlphaHealthStatus:
+        """Return an explicit health/decay status without changing tracked state."""
+        history = self.alpha_history.get(alpha_id, [])
+        if not history:
+            return AlphaHealthStatus(
+                alpha_id=alpha_id,
+                status='untracked',
+                is_degrading=None,
+                health_score=None,
+                num_records=0,
+                sufficient_history=False,
+                reasoning='No live performance records are available for this alpha.'
+            )
+
+        num_records = len(history)
+        health_score = self.get_alpha_health_score(alpha_id)
+        first_seen = datetime.fromtimestamp(history[0].timestamp)
+        last_seen = datetime.fromtimestamp(history[-1].timestamp)
+        if num_records < 11:
+            return AlphaHealthStatus(
+                alpha_id=alpha_id,
+                status='insufficient_data',
+                is_degrading=None,
+                health_score=health_score,
+                num_records=num_records,
+                sufficient_history=False,
+                reasoning=(
+                    f'{num_records} performance records are available; the existing '
+                    'degradation comparison requires at least 11: 10 recent '
+                    'records and at least 1 older record.'
+                ),
+                first_seen=first_seen,
+                last_seen=last_seen
+            )
+
+        is_degrading = self.detect_degradation(alpha_id)
+        status = 'degrading' if is_degrading else 'healthy'
+        reasoning = (
+            'The existing detector found the recent 10-record average Sharpe '
+            'below 80% of the older average.'
+            if is_degrading else
+            'The existing detector found no qualifying Sharpe degradation.'
+        )
+        return AlphaHealthStatus(
+            alpha_id=alpha_id,
+            status=status,
+            is_degrading=is_degrading,
+            health_score=health_score,
+            num_records=num_records,
+            sufficient_history=True,
+            reasoning=reasoning,
+            first_seen=first_seen,
+            last_seen=last_seen
+        )
+
+    def get_all_alpha_health_statuses(self) -> Dict[str, AlphaHealthStatus]:
+        """Return deterministic status snapshots for every currently tracked alpha."""
+        return {
+            alpha_id: self.get_alpha_health_status(alpha_id)
+            for alpha_id in sorted(self.alpha_history)
+        }
     
     def get_all_alpha_ids(self) -> List[str]:
         """Get list of all tracked alpha IDs"""
@@ -194,4 +273,3 @@ class AlphaQualityMonitor:
         if alpha_id in self.alpha_history:
             del self.alpha_history[alpha_id]
             logger.info(f"Removed alpha {alpha_id} from tracking")
-
