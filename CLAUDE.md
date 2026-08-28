@@ -68,6 +68,17 @@ python scripts/b6_review_gate.py
 Do not claim B6 complete if either gate fails; fix forward in-scope or log the
 exact blocker in `agent_coord.py log` output.
 
+Two documents are the B6 evidence index, and both are parsed by tests, so a
+citation in either resolves to a real test function or the focused pack fails:
+
+- `docs/backend/B6_EXPANDED_COVERAGE_MAP.md` — the I/N/SEC matrix.
+- `docs/backend/B6_SPEC_CASE_MAP.md` — §32's numbered cases 52–129, plus the
+  five places the implementation reads differently from the case text. Four are
+  design choices; divergence 5 (§5.4's `snapshot_hash` material vs case 53) is
+  an open contract question, not a defect to fix in passing.
+
+If you add a B6 test, add its row to the relevant map in the same change.
+
 ## When you finish
 
 ```bash

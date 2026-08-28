@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-08-28T16:48:02.404998+00:00",
+  "generated_at": "2026-08-28T17:01:45.870034+00:00",
   "quick": true,
   "interpreter": "/tmp/b6venv/bin/python",
   "all_ok": true,
@@ -17,7 +17,7 @@
       "passed": 62,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 5.369593,
+      "duration_seconds": 5.249691,
       "ok": true,
       "reason": "ok"
     },
@@ -47,7 +47,7 @@
       "passed": 344,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 14.630328,
+      "duration_seconds": 14.161433,
       "ok": true,
       "reason": "ok"
     }
