@@ -266,7 +266,10 @@ def refresh_catalogue_snapshot_handler(
     return {
         "snapshot_id": str(snapshot.snapshot_id), "status": str(snapshot.status),
         "field_count": int(snapshot.field_count), "requests_used": int(snapshot.request_count),
-        "snapshot_hash_fp6": str(snapshot.snapshot_hash or "")[:6],
+        # ``content_hash`` is the fallback because a pin that lost a content collision to a pin
+        # of a different status carries no ``snapshot_hash``, and an empty fingerprint in the
+        # response is the one thing an operator cannot correlate anything against.
+        "snapshot_hash_fp6": str(snapshot.snapshot_hash or snapshot.content_hash or "")[:6],
     }
 
 

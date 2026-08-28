@@ -45,6 +45,12 @@ MAX_FIELD_ID_CHARS = 128
 MAX_TEXT_CHARS = 8192
 MAX_ROWS_PER_RESPONSE = PLATFORM_MAX_LIMIT
 
+#: §28's "single record size" cap. One catalogue row is metadata plus one description;
+#: anything an order of magnitude past that is not a field record, and sizing the refusal
+#: at the row level means an oversized row is refused even when every individual string
+#: inside it is under its own cap.
+MAX_RECORD_BYTES = 65536
+
 _FIELD_ID = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9_.\-]*\Z")
 _ROW_KEYS: tuple[str, ...] = ("results", "data", "items", "fields")
 _TOTAL_KEYS: tuple[str, ...] = ("count", "total", "total_count", "totalCount")
@@ -284,11 +290,57 @@ def _request_page(
                 raise
 
 
-def validate_text(value: Any, *, cap: int = MAX_TEXT_CHARS) -> str:
-    """Length cap for untrusted prose. Truncation is recorded by the wrap envelope's
-    own hash, so a clipped description can never masquerade as the original."""
+def validate_text(
+    value: Any, *, cap: int = MAX_TEXT_CHARS, refuse: bool = False, what: str = "text",
+) -> str:
+    """Length cap for untrusted prose, with the breach behaviour named by the caller.
+
+    ``refuse=True`` implements S-9 and §28's "single description length" row: a description
+    over its cap is a ``MALFORMED_RESPONSE``, **never** a truncation. The reason is not
+    tidiness. A clipped description still hashes into the snapshot, so a silently shortened
+    row produces a snapshot hash nobody can reconstruct from the platform's own answer, and
+    a replay that disagrees cannot tell "the catalogue changed" from "we clipped it".
+
+    The default stays truncating, and deliberately so: §28 caps the *description* and the
+    *record*, not the short metadata labels (``type``, ``category``, dataset names) that the
+    other call sites pass. Refusing an entire snapshot because one category label ran long
+    would invent a refusal the contract does not ask for, and those fields are identifiers
+    whose meaning does not live in their tail.
+
+    ``what`` names the field in the raised reason. It is a constant supplied by our own call
+    site, never platform text, so it cannot smuggle untrusted content into a message §19
+    rule 3 keeps clean.
+    """
     text = "" if value is None else str(value)
-    return text[:cap]
+    if len(text) > int(cap):
+        if refuse:
+            raise MalformedResponse(
+                f"{what} exceeds the configured character cap",
+                reason_code=ReasonCode.MALFORMED_RESPONSE.value,
+                cap=str(int(cap)),
+                length=str(len(text)),
+            )
+        return text[:cap]
+    return text
+
+
+def validate_record_size(row: Mapping[str, Any], *, cap: int = MAX_RECORD_BYTES) -> None:
+    """§28's "single record size" refusal, applied before any field of the row is read.
+
+    Checked first because the per-field caps cannot see the whole: a row carrying two
+    hundred short keys is under every individual cap and still not a field record. The
+    length is measured on a deterministic serialisation of the row rather than on
+    ``len(str(row))``, so the number does not depend on dict ordering.
+    """
+    encoded = repr(sorted((str(key), str(value)) for key, value in dict(row).items()))
+    size = len(encoded.encode("utf-8"))
+    if size > int(cap):
+        raise MalformedResponse(
+            "catalogue row exceeds the configured byte cap",
+            reason_code=ReasonCode.MALFORMED_RESPONSE.value,
+            cap=str(int(cap)),
+            size=str(size),
+        )
 
 
 def fetch_pages(
@@ -442,9 +494,10 @@ def fetch_pages(
 
 
 __all__ = [
-    "DEFAULT_LIMIT", "MAX_FIELD_ID_CHARS", "MAX_TEXT_CHARS", "PLATFORM_MAX_LIMIT",
-    "PageReceipt", "PagingOutcome", "RequestBudget", "TransportFailure",
-    "fetch_pages", "validate_field_id", "validate_text",
+    "DEFAULT_LIMIT", "MAX_FIELD_ID_CHARS", "MAX_RECORD_BYTES", "MAX_TEXT_CHARS",
+    "PLATFORM_MAX_LIMIT", "PageReceipt", "PagingOutcome", "RequestBudget",
+    "TransportFailure", "fetch_pages", "validate_field_id", "validate_record_size",
+    "validate_text",
 ]
 
 

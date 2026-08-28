@@ -17,9 +17,9 @@ authoritative document wins and this file must be corrected.
 ## Current State
 
 - Current implementation track: AlphaForge backend/control plane.
-- Current stage: backend/control-plane implementation, B5 complete and verified.
+- Current stage: backend/control-plane implementation, B6 complete and verified.
 - Completed UI parts: Part 1, Part 2, Part 3, Part 4, Part 5, Part 6, and Part 7.
-- Current checkpoint: UI Parts 1–7 and backend B0 through B5 are complete and verified.
+- Current checkpoint: UI Parts 1–7 and backend B0 through B6 are complete and verified.
 - Current UI state: Tkinter shell integrated into the existing miner; all AlphaForge
   feature data is still explicitly fixture-only. B3 ships
   `Quartermaster.quartermaster_dto()`, which returns real SQLite-backed state with
@@ -100,8 +100,120 @@ All seven test files named in `B5.md` §3 now exist —
 numbered §13 tests. Verification after the pass: eight B5 files `98 passed`; full suite
 `900 passed, 5 pre-existing warnings`; compileall and `git diff --check` passed;
 `core/defender/**` and `docs/internal_details_of_worldquant/5.md` unchanged, asserted by
-hash. See `docs/backend/B5_RESULTS.md` for the defect-by-defect table. The exact next
-backend task is still B6 Field Funnel only.
+hash. See `docs/backend/B5_RESULTS.md` for the defect-by-defect table.
+
+### B6 Field Funnel & Scouts — 2026-08-27
+
+B6 is implemented in `core/fields/` (19 modules) and `core/scouts/` (4 modules), and all
+ten test files `B6.md` §2.3 names now exist. Five were absent when B6 was first reported
+complete: `tests/test_field_catalogue.py`, `tests/test_field_funnel.py`,
+`tests/test_semantic_screener.py`, `tests/test_rule_lawyer.py`, and
+`tests/test_provenance_auditor.py`. They were written against `B6.md` §16 tests 1–12 and
+34–49, and writing them surfaced four defects in code that had no test:
+
+1. `Funnel.stages()` read every stage back with `rejections=()` hard-coded, so a stage
+   recording `rejection_count=1` handed the UI an empty tuple — §3.1's reason-free
+   rejection, produced on the way *out* of the store rather than on the way in.
+2. `FieldCatalogue._snapshot_live` never reached the CSV cache when a page fetch failed
+   *retryably*. `fetch_pages` reports a page that never arrived as `PARTIAL` rather than
+   raising, so a persistent 5xx pinned a `PARTIAL` snapshot of **zero** rows whose
+   `source()` still claimed `LIVE_API` — §4 rule 2's fallback was skipped in the one case
+   it exists for. A sweep that pinned no row now falls through to the cache and then to
+   `UNAVAILABLE`; a sweep that pinned some rows stays `PARTIAL` on its own source.
+3. `SemanticScreener._parse` let `json.JSONDecodeError` escape on a non-JSON model reply,
+   which `funnel.py`'s broad handler recorded as `RUN_ERROR`, losing the
+   `MALFORMED_RESPONSE` reason code §11 exists to produce.
+4. `SemanticScreener._persist` swallowed every `sqlite3.IntegrityError`, so a result
+   written against a run that does not exist vanished silently — the model call spent, the
+   shortlist shaped by it, and nothing stored to replay it from. Only the duplicate-row
+   conflict is swallowed now.
+
+`provenance_auditor.corpus_body` and `rule_lawyer.extract` also treated a bare
+`END_UNTRUSTED_DATA` line as platform prose rather than as the envelope, so a dataset whose
+name is a substring of the label could test as documented by a corpus containing nothing
+but our own label. Both now strip it.
+
+Verification after expanded closure, the §35.1 adversarial pass, and the §32 spec-case audit:
+`tests/test_b6_expanded_contracts.py` `62 passed`; `tests/test_b6_adversarial_pass.py`
+`49 passed`; `tests/test_b6_spec_cases.py` `20 passed`; B6-focused pack `344 passed`; full suite
+`1326 passed, 5 pre-existing warnings`.
+`python scripts/b6_review_gate.py` passes on baselines `62 / 344 / 1326`.
+No live WorldQuant endpoint was contacted: fixtures are in-memory rows or a `tmp_path`
+CSV cache with a manifest; no credential file was read.
+
+`B6_EXPANDED.md` §35.1's ten-attempt adversarial pass is complete and written up in
+`docs/backend/B6_ADVERSARIAL_PASS.md`, with each attempt executed as a test in
+`tests/test_b6_adversarial_pass.py` rather than asserted in prose. All ten attempts fail;
+six succeeded on at least one vector as found, and the nine resulting findings are fixed:
+
+- **A-1** `fld_snapshot_field` had no INSERT guard, so a row appended after the pin closed
+  reached a shortlist through `all_fields`. Added `trg_snapshot_field_immutable_insert` and
+  a `field_count` cross-check raising the new `SnapshotTampered`.
+- **A-2** SQLite's one-argument `trim` strips only spaces, so a tab passed as a rejection
+  reason and as a rule-bundle approver. Blankness now names the whitespace set, and
+  `_stale_triggers` reinstalls trigger bodies that drifted from the DDL — otherwise the
+  tightened guard would never have reached an existing database.
+- **A-3** `Funnel.run` used a supplied `FunnelConfig` verbatim, so a `FROZEN` prereg could
+  be kept while running at any threshold. Thresholds are now derived from the stored record;
+  new `ThresholdsNotPreregistered`.
+- **A-4** `UNIQUE(snapshot_hash)` reuse ignored completeness, so a budget-exhausted
+  `PARTIAL` sweep inherited a `COMPLETE` pin's id. Reuse now requires matching status; the
+  new `content_hash` column keeps replay able to detect row changes.
+- **A-5** A cache-integrity refusal mid-ingest left the pin `RUNNING` for ever — the one
+  status under which A-1's trigger permits an insert. The pin is now closed first.
+- **A-6/A-7** A transport's and a model client's own exception escaped
+  `FieldCatalogue.snapshot` and `Funnel.run` verbatim with a URL, cookie and session token
+  in it (§19 rule 3, SEC-05/07/18), while events and rows were clean. Both now raise a typed
+  refusal carrying only the original's type, built in the handler and raised outside it so
+  `__context__` is empty rather than suppressed. New `FunnelRunFailed`, new
+  `FUNNEL_RUN_FAILED` event.
+- **A-8** `scrub` was defeated by `Authorization: Bearer <token>` and by dotted JWTs; the
+  keyword rule now takes the rest of the line and JWT shapes are matched explicitly.
+- **A-9** Found by re-reading A-6/A-7's fix for other instances of its shape.
+  `SemanticScreener._parse` and `RuleLawyer._read` raised `from failure` on a non-JSON model
+  reply; `json.JSONDecodeError` renders only a position but carries `.doc`, the model's whole
+  answer, which quotes the untrusted corpus — a response body leaving B6 by attribute. Both
+  now build the refusal in the handler and raise it outside with no `from` clause, keeping
+  `MALFORMED_RESPONSE` and the original refusal types.
+
+Residuals are stated rather than closed: a row edited directly in the database file is
+detected at startup and not repaired; a tampered pin is caught by a row count, not by
+rehashing content; an injected fetcher that writes will write (B2's boundary); and redaction
+cannot remove text it has no name for. §35.1's independence requirement is only partly met —
+attempts 1, 3, 4 and 5 probe code the reviewer had previously edited, as does A-9's screener
+surface, and A-6…A-9 were fixed by their finder.
+
+B6 is now claimed contract-complete for the expanded I/N/SEC matrix
+(I-01…I-16, N-01…N-40, SEC-01…SEC-18). The one documented open platform ambiguity remains
+`B6_EXPANDED.md` §1.4 row 1 (whether read-only `/data-fields` GETs are required to flow
+through Quartermaster); implementation keeps the conservative route.
+
+§36 acceptance item 1 ("tests 1–51 pass unchanged, 52–129 pass") is now checkable rather than
+asserted. All 78 of §32's numbered cases were audited against the suite: 52 were already
+enforced by the per-module tests, 15 were enforced by nothing and are now written in
+`tests/test_b6_spec_cases.py` (53, 63, 67, 68, 96, 97, 101, 118, 120, 123, 125, 126, 127, 128,
+129), and the case → node-id mapping lives in `docs/backend/B6_SPEC_CASE_MAP.md`, which
+`test_every_spec_case_has_a_named_home` parses so an unmapped case or a citation that resolves
+to no real test is a red test. The gaps were not cosmetic: cancellation (E-27/E-28), a lost
+compare-and-swap (`_guard`/`rowcount`), and a `PRAGMA foreign_keys` that silently did not take
+were each implemented deliberately and measured nowhere.
+
+Five §32 cases diverge from the implementation and are stated in that map. Four are design
+choices (62 pages are per-sweep receipts, not table rows; 97 has no manifest-update path to
+gate; 105 batches and ends `PARTIAL` rather than refusing; 127 uses `ABANDONED` +
+`partial_reason='CANCELLED'` rather than a sixth run status). **The fifth is a contradiction
+inside `B6_EXPANDED.md` and is open for a human:** §5.4's `snapshot_hash` material excludes
+`description`, while case 53 asks a description edit to move the hash. The implementation
+follows §5.4. A rewording does move the stored `prompt_hash`, so §22's idempotency key cannot
+reuse a model answer across it, but the pin hash is unchanged. Adding `description` to
+`HASH_MATERIAL_KEYS` would move every stored `snapshot_hash`/`content_hash`, every determinism
+baseline, and the `UNIQUE(snapshot_hash)` reuse branch that finding A-4 was about — a frozen
+definition change, so it was recorded rather than made unilaterally.
+
+`register_b6_handlers` in `core/fields/service.py` remains exported but not wired by a
+runtime registrar in this checkout; this is integration plumbing, not a B6 contract gap.
+
+The exact next backend task remains B7.
 
 
 ## Completed Parts

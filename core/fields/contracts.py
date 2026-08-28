@@ -105,6 +105,7 @@ class FunnelStage:
     annotations: tuple[Annotation, ...] = ()
     schema_version: int = 1
 
+
 @dataclass(frozen=True, slots=True)
 class CatalogueSnapshot:
     snapshot_id: str
@@ -122,7 +123,12 @@ class CatalogueSnapshot:
     cache_manifest_hash: str | None
     status: Literal["COMPLETE", "PARTIAL", "DRIFTED", "UNAVAILABLE"]
     partial_reason: str | None = None
+    #: Fingerprint of the pinned rows, written on every close. ``snapshot_hash`` is the pin's
+    #: *identity* and is surrendered by a pin whose content collides with a pin of a different
+    #: status, so it is the wrong thing to fingerprint a partial pin with; this is not.
+    content_hash: str | None = None
     schema_version: int = 1
+
 
 @dataclass(frozen=True, slots=True)
 class FunnelRun:

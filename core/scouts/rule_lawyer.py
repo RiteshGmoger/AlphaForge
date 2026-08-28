@@ -38,7 +38,7 @@ from uuid import uuid4
 from core.fields.contracts import (
     ApprovedRuleSet, DraftRule, DraftRuleSet, FieldScope, UnquantifiedRule,
 )
-from core.fields.errors import ApprovalRequired, RuleBundleMismatch
+from core.fields.errors import ApprovalRequired, RuleBundleMismatch, scrub
 from core.fields.field_store import SYSTEM_ACTORS, FieldStore
 from core.fields.snapshot import content_hash, fp6
 
@@ -147,10 +147,15 @@ def validate_proposal(proposal: Mapping[str, Any]) -> tuple[str, str, float]:
     if not predicate:
         raise ValueError("a drafted rule needs a predicate")
     if not is_quantified(predicate):
-        raise ValueError(f"predicate is not machine-checkable: {predicate[:80]!r}")
+        # ``scrub`` because the predicate is model output quoting an untrusted corpus, and
+        # §19 rule 3 does not make an exception for text that arrived by a friendly route:
+        # whatever a refusal quotes has to be safe to log. Found while closing the §35.1
+        # attempt-9 leak in ``FieldCatalogue.snapshot``; nothing observed came out here, and
+        # the reason nothing did was that no test had put a credential in a predicate.
+        raise ValueError(f"predicate is not machine-checkable: {scrub(predicate[:80])!r}")
     citation = str(proposal.get("citation") or "").strip()
     if not citation:
-        raise ValueError(f"predicate {predicate[:40]!r} carries no citation")
+        raise ValueError(f"predicate {scrub(predicate[:40])!r} carries no citation")
     raw = proposal.get("confidence", DEFAULT_CONFIDENCE)
     try:
         confidence = float(raw)
@@ -181,7 +186,8 @@ def extract(corpus_wrapped: str, *, citation: str = CITATION) -> tuple[
     seen: set[str] = set()
     for line in str(corpus_wrapped).splitlines()[:MAX_CORPUS_LINES]:
         text = line.strip().lstrip("-*• ").strip()
-        if not text or text.startswith(("<<<", "[<<", "UNTRUSTED", "Stored text is untrusted")):
+        if not text or text.startswith(("<<<", "[<<", "UNTRUSTED", "END_UNTRUSTED",
+                                        "Stored text is untrusted")):
             continue
         if is_quantified(text):
             canonical = normalise_predicate(text)
@@ -332,10 +338,18 @@ class RuleLawyer:
     ]:
         """Validate the model's answer. F-16 raises; there is no lenient path."""
         if isinstance(answer, str):
+            malformed: ValueError | None = None
             try:
                 answer = json.loads(answer)
-            except ValueError as failure:
-                raise ValueError("the rule lawyer's answer is not JSON") from failure
+            except ValueError:
+                # No ``from`` clause, and raised outside the handler: ``JSONDecodeError.doc``
+                # holds the model's whole answer, which quotes the untrusted corpus, and §19
+                # rule 3 forbids a response body on an exception that leaves B6. ``from None``
+                # would not do — it hides the cause from a rendered traceback and leaves
+                # ``__context__`` pointing at it (A-9, the same shape as A-6/A-7).
+                malformed = ValueError("the rule lawyer's answer is not JSON")
+            if malformed is not None:
+                raise malformed
         if not isinstance(answer, Mapping):
             raise ValueError(f"expected an object, got {type(answer).__name__}")
         rules: list[DraftRule] = []

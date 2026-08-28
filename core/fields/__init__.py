@@ -28,9 +28,10 @@ from .dataset_usage_monitor import DatasetUsageMonitor, disabled_from_states, is
 from .errors import (
     ApprovalRequired, B6Error, B6_ERROR_TYPES, CacheIntegrityFailure, Cancelled,
     CatalogueUnavailable, CategoryDisabled, ClockSkew, DeterminismViolation,
-    FieldNotInSnapshot, ForeignKeysDisabled, MalformedResponse, ModelUnavailable,
-    PagingInconsistent, PreregistrationNotFrozen, RequestBudgetExhausted, RuleBundleMismatch,
-    SchemaIncomplete, ScopeRequired, SnapshotStale, UngroundedField,
+    FieldNotInSnapshot, ForeignKeysDisabled, FunnelRunFailed, MalformedResponse,
+    ModelUnavailable, PagingInconsistent, PreregistrationNotFrozen, RequestBudgetExhausted,
+    RuleBundleMismatch, SchemaIncomplete, ScopeRequired, SnapshotStale, SnapshotTampered,
+    ThresholdsNotPreregistered, UngroundedField,
 )
 from .field_store import FieldStore
 from .filters import (
@@ -73,10 +74,10 @@ __all__ = [
     # refusals (§19)
     "ApprovalRequired", "B6Error", "B6_ERROR_TYPES", "CacheIntegrityFailure", "Cancelled",
     "CatalogueUnavailable", "CategoryDisabled", "ClockSkew", "DeterminismViolation",
-    "FieldNotInSnapshot", "ForeignKeysDisabled", "MalformedResponse", "ModelUnavailable",
-    "PagingInconsistent", "PreregistrationNotFrozen", "RequestBudgetExhausted",
-    "RuleBundleMismatch", "SchemaIncomplete", "ScopeRequired", "SnapshotStale",
-    "UngroundedField",
+    "FieldNotInSnapshot", "ForeignKeysDisabled", "FunnelRunFailed", "MalformedResponse",
+    "ModelUnavailable", "PagingInconsistent", "PreregistrationNotFrozen",
+    "RequestBudgetExhausted", "RuleBundleMismatch", "SchemaIncomplete", "ScopeRequired",
+    "SnapshotStale", "SnapshotTampered", "ThresholdsNotPreregistered", "UngroundedField",
     # reasons (§40)
     "MODEL_REJECTION_REASONS", "ReasonCode",
     # storage and catalogue

@@ -6,9 +6,13 @@ Two rules shape this file.
 triggers; a missing one means "append-only" was a comment. SQLite cannot attach one
 trigger to both UPDATE and DELETE, so each guard the spec writes as
 ``BEFORE UPDATE/DELETE`` is installed as a pair -- ``trg_x`` on UPDATE and
-``trg_x_delete`` on DELETE. :data:`REQUIRED_TRIGGERS` names the eleven the spec
-requires and :meth:`FieldStore.verify_schema` refuses to start without them (§24
-step 2).
+``trg_x_delete`` on DELETE. :data:`REQUIRED_TRIGGERS` names the eleven guards the spec
+requires, plus the one leg §7.2 does not name — ``trg_snapshot_field_immutable_insert``.
+That leg exists because the §35.1 adversarial pass got a field into a shortlist through the
+gap: ``fld_snapshot_field`` was guarded against UPDATE and DELETE but *not* INSERT, so a row
+appended after the pin closed was read back by ``all_fields`` as part of the snapshot, and
+neither ``field_count`` nor ``snapshot_hash`` was ever re-checked against the rows.
+:meth:`FieldStore.verify_schema` refuses to start without any of them (§24 step 2).
 
 **Nothing here reads a clock.** Every timestamp is supplied by the caller, so a run
 can be replayed and a monotonicity violation can be rejected (F-26) instead of
@@ -21,6 +25,7 @@ module.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
@@ -55,7 +60,8 @@ REQUIRED_TABLES: tuple[str, ...] = (
 )
 
 REQUIRED_TRIGGERS: tuple[str, ...] = (
-    "trg_snapshot_immutable", "trg_snapshot_field_immutable", "trg_run_no_reopen",
+    "trg_snapshot_immutable", "trg_snapshot_field_immutable",
+    "trg_snapshot_field_immutable_insert", "trg_run_no_reopen",
     "trg_stage_append_only", "trg_rejection_append_only", "trg_rejection_reason_required",
     "trg_usage_transition_append_only", "trg_draft_rule_approval_human",
     "trg_draft_rule_no_unapprove", "trg_provenance_append_only",
@@ -65,6 +71,23 @@ REQUIRED_TRIGGERS: tuple[str, ...] = (
 
 def _in_list(values: Iterable[str]) -> str:
     return ", ".join("'" + str(value).replace("'", "''") + "'" for value in values)
+
+
+#: The whitespace SQLite's one-argument ``trim()`` does **not** remove. ``trim(X)`` strips
+#: spaces and nothing else, so ``trim(X) = ''`` is false for a tab, a newline or a
+#: non-breaking space — and the §35.1 adversarial pass used exactly that to store a rejection
+#: whose reason was ``"\t"`` and to approve a rule bundle with a tab for an approver. Both
+#: rows read as populated in every UI and are blank to ``str.strip()`` in Python. ``trim(X, Y)``
+#: strips every character appearing in ``Y``, so the set is spelled out: space, tab, LF, VT,
+#: FF, CR and U+00A0. That is not the whole of Unicode whitespace, which SQLite cannot express
+#: without an extension; it is the set a human can type or a template can substitute by
+#: accident, and :func:`_text` handles the remainder on the Python side.
+_WHITESPACE_CHARS = "char(32,9,10,11,12,13,160)"
+
+
+def _is_blank(column: str) -> str:
+    """SQL for "``column`` is NULL or holds nothing but whitespace"."""
+    return f"({column} IS NULL OR trim({column}, {_WHITESPACE_CHARS}) = '')"
 
 
 _TABLES = f"""
@@ -84,6 +107,7 @@ CREATE TABLE IF NOT EXISTS fld_snapshot(
     drift_detected INTEGER NOT NULL DEFAULT 0 CHECK(drift_detected IN (0, 1)),
     request_count INTEGER NOT NULL DEFAULT 0,
     snapshot_hash TEXT UNIQUE,
+    content_hash TEXT,
     profile_version TEXT NOT NULL,
     cache_manifest_hash TEXT,
     status TEXT NOT NULL CHECK(status IN ({_in_list(SNAPSHOT_STATES)})),
@@ -257,6 +281,17 @@ CREATE TRIGGER IF NOT EXISTS trg_snapshot_field_immutable BEFORE UPDATE ON fld_s
 BEGIN SELECT RAISE(ABORT, 'SNAPSHOT_FIELD_IMMUTABLE'); END;
 CREATE TRIGGER IF NOT EXISTS trg_snapshot_field_immutable_delete BEFORE DELETE ON fld_snapshot_field
 BEGIN SELECT RAISE(ABORT, 'SNAPSHOT_FIELD_IMMUTABLE'); END;
+-- The third leg, and the one §7.2 omits. Guarding UPDATE and DELETE while leaving INSERT
+-- open is not immutability: an INSERT after the pin closed adds a field to a snapshot that
+-- was supposed to be frozen, and `all_fields` reads it back as if it had been fetched. The
+-- §35.1 adversarial pass drove exactly that and got the smuggled id into a shortlist.
+-- `complete_snapshot` writes its rows while the parent is still 'RUNNING', inside the same
+-- transaction as the close, so every legitimate INSERT passes this and every later one
+-- aborts. `IS NOT` rather than `<>` because a row whose parent snapshot does not exist at
+-- all must be refused too, and `NULL <> 'RUNNING'` is NULL, which no trigger fires on.
+CREATE TRIGGER IF NOT EXISTS trg_snapshot_field_immutable_insert BEFORE INSERT ON fld_snapshot_field
+WHEN (SELECT status FROM fld_snapshot WHERE snapshot_id = NEW.snapshot_id) IS NOT 'RUNNING'
+BEGIN SELECT RAISE(ABORT, 'SNAPSHOT_FIELD_IMMUTABLE'); END;
 CREATE TRIGGER IF NOT EXISTS trg_run_no_reopen BEFORE UPDATE ON fld_funnel_run
 WHEN OLD.status IN ({_in_list(TERMINAL_RUN_STATES)})
   OR NEW.status = 'RUNNING'
@@ -275,7 +310,7 @@ BEGIN SELECT RAISE(ABORT, 'REJECTION_APPEND_ONLY'); END;
 CREATE TRIGGER IF NOT EXISTS trg_rejection_append_only_delete BEFORE DELETE ON fld_rejection
 BEGIN SELECT RAISE(ABORT, 'REJECTION_APPEND_ONLY'); END;
 CREATE TRIGGER IF NOT EXISTS trg_rejection_reason_required BEFORE INSERT ON fld_rejection
-WHEN NEW.reason_code IS NULL OR trim(NEW.reason_code) = ''
+WHEN {_is_blank("NEW.reason_code")}
 BEGIN SELECT RAISE(ABORT, 'REJECTION_REASON_REQUIRED'); END;
 CREATE TRIGGER IF NOT EXISTS trg_usage_transition_append_only BEFORE UPDATE ON fld_category_usage_transition
 BEGIN SELECT RAISE(ABORT, 'TRANSITION_APPEND_ONLY'); END;
@@ -284,10 +319,10 @@ BEGIN SELECT RAISE(ABORT, 'TRANSITION_APPEND_ONLY'); END;
 """
 
 _APPROVAL_DENIED = (
-    "NEW.approved_by IS NULL OR trim(NEW.approved_by) = ''"
-    f" OR lower(trim(NEW.approved_by)) IN ({_in_list(SYSTEM_ACTORS)})"
-    " OR NEW.approved_at IS NULL OR trim(NEW.approved_at) = ''"
-    " OR NEW.bundle_hash IS NULL OR trim(NEW.bundle_hash) = ''"
+    f"{_is_blank('NEW.approved_by')}"
+    f" OR lower(trim(NEW.approved_by, {_WHITESPACE_CHARS})) IN ({_in_list(SYSTEM_ACTORS)})"
+    f" OR {_is_blank('NEW.approved_at')}"
+    f" OR {_is_blank('NEW.bundle_hash')}"
 )
 
 #: §18: no agent, no scheduler and no config flag may approve a rule bundle. The
@@ -339,11 +374,66 @@ MIGRATIONS: tuple[str, ...] = (_TABLES, _TABLES_MORE, _TABLES_LAST, _TRIGGERS, _
 #: the identity §32 test 66 checks is readable for any pair of runs.
 ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("fld_funnel_run", "determinism_hash", "TEXT"),
+    ("fld_snapshot", "content_hash", "TEXT"),
 )
 
 _VERSION_TABLE = """
 CREATE TABLE IF NOT EXISTS fld_schema_version(version INTEGER NOT NULL, applied_at TEXT);
 """
+
+#: Matches one trigger definition in the DDL above, from ``CREATE`` to its terminating
+#: ``END;``. Non-greedy because the bodies are single-statement and never nest an ``END``.
+_TRIGGER_DDL = re.compile(
+    r"CREATE\s+TRIGGER\s+IF\s+NOT\s+EXISTS\s+(\w+)\b.*?\bEND\s*;", re.IGNORECASE | re.DOTALL,
+)
+
+
+def _normalise_sql(text: str) -> str:
+    """Collapse whitespace and drop a trailing ``;`` so two spellings of one trigger compare
+    equal. SQLite stores the statement text verbatim, so a reformatted DDL would otherwise
+    look like a changed guard."""
+    return " ".join(str(text).split()).rstrip(";").strip().lower()
+
+
+def _intended_triggers() -> dict[str, str]:
+    """Every trigger this module would create, keyed by name, normalised for comparison."""
+    intended: dict[str, str] = {}
+    for script in (_TRIGGERS, _TRIGGERS_MORE):
+        for match in _TRIGGER_DDL.finditer(script):
+            intended[match.group(1)] = _normalise_sql(match.group(0))
+    return intended
+
+
+def _stale_triggers(connection: sqlite3.Connection) -> tuple[str, ...]:
+    """Triggers whose installed body no longer matches this module's DDL.
+
+    ``CREATE TRIGGER IF NOT EXISTS`` is a no-op against a database that already has the
+    name, so *tightening a guard in code silently leaves every existing database on the old
+    guard* — the same defect shape as a column added to a ``CREATE TABLE IF NOT EXISTS``,
+    which is why :data:`ADDED_COLUMNS` exists. It was found the hard way: the §35.1
+    adversarial pass tightened ``trg_rejection_reason_required`` to catch a tab, and nothing
+    in the migration path would have delivered that to a database created a day earlier.
+
+    The names are returned rather than dropped here so the caller can put the ``DROP``s in
+    the *same* transaction as the ``CREATE``s. Dropping in a transaction of its own would
+    leave a window in which the table is unguarded, and a crash inside that window would
+    leave it unguarded permanently.
+    """
+    intended = _intended_triggers()
+    try:
+        rows = connection.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
+        ).fetchall()
+    except sqlite3.Error:  # pragma: no cover - a database too broken to read is the DDL's problem
+        return ()
+    stale = [
+        str(row["name"])
+        for row in rows
+        if str(row["name"]) in intended
+        and _normalise_sql(row["sql"] or "") != intended[str(row["name"])]
+    ]
+    return tuple(sorted(stale))
+
 
 _MEMORY_SEQ = [0]
 
@@ -416,7 +506,14 @@ def _insert_rejection_rows(
                     str(row.get("snapshot_id") or ""),
                 ),
             )
-        except sqlite3.IntegrityError:
+        except sqlite3.IntegrityError as failure:
+            # Only a duplicate primary key is worth reconciling. A guard that aborted for
+            # any other reason -- a blank reason code, a missing run -- must surface as
+            # itself: reporting REJECTION_REASON_CONFLICT for a reason that was never
+            # supplied sends a reader looking for a second, different reason that does not
+            # exist. The trigger names itself in the message, so match on that.
+            if "REJECTION_REASON_REQUIRED" in str(failure):
+                raise
             existing = connection.execute(
                 "SELECT reason_code FROM fld_rejection WHERE run_id=? AND stage=? AND field_id=?",
                 (str(run_id), stage, field_id),
@@ -560,6 +657,9 @@ class FieldStore:
                     reason_code="SCHEMA_VERSION_AHEAD",
                 )
             script = ["BEGIN IMMEDIATE;"]
+            script.extend(
+                f"DROP TRIGGER IF EXISTS {name};" for name in _stale_triggers(connection)
+            )
             script.extend(MIGRATIONS)
             script.append(
                 "INSERT INTO fld_schema_version(version, applied_at) SELECT "
@@ -667,7 +767,16 @@ class FieldStore:
 
         Returns the snapshot id in force. ``UNIQUE(snapshot_hash)`` means an
         identical catalogue is already pinned; rather than storing the same content
-        twice, the half-open row is discarded and the existing pin is returned.
+        twice, the half-open row is discarded and the existing pin is returned. That
+        reuse is conditional on the two pins agreeing about *completeness*, which it was
+        not until the §35.1 adversarial pass: the first 50 rows of an 80-field catalogue
+        hash exactly like a 50-field catalogue that ended honestly, so a budget-exhausted
+        ``PARTIAL`` sweep collided with the earlier ``COMPLETE`` pin and was handed back its
+        id — reporting ``status COMPLETE`` and ``partial_reason NULL`` for a sweep that saw
+        five eighths of the fields. A pin whose content collides with a pin of a *different*
+        status is therefore stored on its own, with a ``NULL`` ``snapshot_hash`` because the
+        content no longer identifies it, and ``content_hash`` carrying the fingerprint so
+        replay can still detect the rows changing underneath it.
 
         ``source`` is settable exactly here, on the one sanctioned ``RUNNING`` →
         terminal transition, because the source is not known for certain until the
@@ -676,7 +785,9 @@ class FieldStore:
         """
         if status not in TERMINAL_SNAPSHOT_STATES:
             raise ValueError(f"not a terminal snapshot status: {status}")
-        try:
+        digest = str(snapshot_hash) if snapshot_hash else None
+
+        def close(stored_hash: str | None) -> None:
             with self.writing() as connection:
                 for record in fields:
                     row = _as_dict(record)
@@ -686,25 +797,34 @@ class FieldStore:
                         (str(snapshot_id), str(row.get("field_id")), row.get("dataset"), _json(row)),
                     )
                 cursor = connection.execute(
-                    "UPDATE fld_snapshot SET status=?, snapshot_hash=?, field_count=?, dataset_count=?,"
-                    " reported_total_first_page=?, drift_detected=?, request_count=?, partial_reason=?,"
-                    " source=COALESCE(?, source)"
+                    "UPDATE fld_snapshot SET status=?, snapshot_hash=?, content_hash=?, field_count=?,"
+                    " dataset_count=?, reported_total_first_page=?, drift_detected=?, request_count=?,"
+                    " partial_reason=?, source=COALESCE(?, source)"
                     " WHERE snapshot_id=? AND status='RUNNING'",
                     (
-                        str(status), (str(snapshot_hash) if snapshot_hash else None), len(fields),
+                        str(status), stored_hash, digest, len(fields),
                         int(dataset_count), reported_total_first_page, int(bool(drift_detected)),
                         int(request_count), partial_reason,
                         (str(source) if source else None), str(snapshot_id),
                     ),
                 )
                 _guard(cursor, "snapshot completion")
+
+        try:
+            close(digest)
         except sqlite3.IntegrityError:
-            existing = self.snapshot_id_for_hash(snapshot_hash)
-            if not existing or existing == str(snapshot_id):
+            existing = self._pin_for_hash(digest)
+            if existing is None or existing[0] == str(snapshot_id):
                 raise
-            self.discard_running_snapshot(snapshot_id)
-            return existing
+            if existing[1] == str(status):
+                self.discard_running_snapshot(snapshot_id)
+                return existing[0]
+            # Same rows, different verdict about whether they are all of them. Both pins
+            # are true and neither may be dropped, so this one keeps its own row and
+            # gives up the identity: the content is the *other* pin's name for itself.
+            close(None)
         return str(snapshot_id)
+
 
     def close_snapshot_without_fields(
         self, *, snapshot_id: str, status: str, partial_reason: str, request_count: int = 0,
@@ -739,6 +859,21 @@ class FieldStore:
                 "SELECT snapshot_id FROM fld_snapshot WHERE snapshot_hash=?", (str(snapshot_hash),)
             ).fetchone()
         return None if row is None else str(row["snapshot_id"])
+
+    def _pin_for_hash(self, snapshot_hash: str | None) -> tuple[str, str] | None:
+        """``(snapshot_id, status)`` of the pin already holding this content, if any.
+
+        The status is what :meth:`complete_snapshot` needs and the id alone cannot give it:
+        reusing a pin is only sound when both sweeps agree the catalogue was exhausted.
+        """
+        if not snapshot_hash:
+            return None
+        with self.reading() as connection:
+            row = connection.execute(
+                "SELECT snapshot_id, status FROM fld_snapshot WHERE snapshot_hash=?",
+                (str(snapshot_hash),),
+            ).fetchone()
+        return None if row is None else (str(row["snapshot_id"]), str(row["status"]))
 
     def snapshot_row(self, snapshot_id: str) -> dict[str, Any] | None:
         with self.reading() as connection:

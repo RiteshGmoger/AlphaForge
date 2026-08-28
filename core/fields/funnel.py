@@ -26,7 +26,7 @@ answer that arrived after the human said stop.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, fields as dataclass_fields
 from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any, Callable, Iterable, Mapping, Sequence
@@ -39,7 +39,8 @@ from .contracts import (
 )
 from .errors import (
     B6Error, Cancelled, CatalogueUnavailable, CategoryDisabled, DeterminismViolation,
-    FieldNotInSnapshot, PreregistrationNotFrozen, RunInFlight,
+    FieldNotInSnapshot, FunnelRunFailed, PreregistrationNotFrozen, RunInFlight,
+    ThresholdsNotPreregistered,
 )
 from .field_store import FieldStore
 from .reason_codes import ReasonCode
@@ -233,6 +234,39 @@ def config_from_prereg(
 
 def _none_or_str(value: Any) -> str | None:
     return None if value in (None, "") else str(value)
+
+
+def _config_differences(expected: FunnelConfig, supplied: FunnelConfig) -> tuple[str, ...]:
+    """Which thresholds disagree, named rather than dumped.
+
+    The names alone localise the fault, and a caller that wants the numbers has both configs
+    in hand. ``hypothesis_text`` is reported as a name only for the same reason the hash
+    excludes it: it is free text from a researcher and does not belong in an error string.
+    """
+    differing: list[str] = []
+    for field in dataclass_fields(expected):
+        if getattr(expected, field.name) != getattr(supplied, field.name, None):
+            differing.append(field.name)
+    return tuple(differing)
+
+
+def _record_differences(stored: Any, supplied: Any) -> tuple[str, ...]:
+    """Which parts of a caller-supplied preregistration disagree with the stored row.
+
+    Only the three attributes a run's legitimacy rests on: which prereg it is, whether that
+    prereg is frozen, and the thresholds it froze. An absent stored row is the strongest
+    difference there is — a record for a preregistration that does not exist is a record
+    somebody made up.
+    """
+    if stored is None:
+        return ("preregistration_id",)
+    differing: list[str] = []
+    for name in ("preregistration_id", "state"):
+        if str(getattr(stored, name, "") or "") != str(getattr(supplied, name, "") or ""):
+            differing.append(name)
+    if dict(getattr(stored, "fields", {}) or {}) != dict(getattr(supplied, "fields", {}) or {}):
+        differing.append("fields")
+    return tuple(differing)
 
 
 def _passthrough(fields: Sequence[DataFieldRecord]) -> StageOutput:
@@ -451,6 +485,22 @@ class Funnel:
         if cancelled is not None and bool(cancelled()):
             raise Cancelled("the operator stopped this run", run_id=str(run_id))
 
+    def _stored_prereg(self, prereg_id: str) -> Any | None:
+        """The preregistration on file, or ``None`` — never a ``KeyError``.
+
+        B5's ``PreregistrationStore.get`` raises ``KeyError`` for an id it does not hold. A
+        bare ``KeyError`` escaping a B6 entry point violates §19 rule 1 (every refusal is a
+        typed B6 error with a reason code), and it reaches a UI as a traceback rather than as
+        ``PREREGISTRATION_NOT_FROZEN``. Absence is turned into ``None`` here so the caller can
+        say what it means.
+        """
+        if self.preregistrations is None:
+            return None
+        try:
+            return self.preregistrations.get(str(prereg_id))
+        except KeyError:
+            return None
+
     def _config_for(
         self, prereg_id: str, *, record: Any = None, config: FunnelConfig | None = None,
         hypothesis_text: str | None = None, require_frozen: bool = True,
@@ -460,9 +510,29 @@ class Funnel:
         A run without a record cannot happen even when the caller supplies a ready-made
         ``config``: the frozen check lives in :func:`config_from_prereg`, and skipping the
         record to skip the check is exactly the bypass §9.2 forbids.
+
+        A supplied ``config`` is checked *against* the record rather than used in place of the
+        derived one, and a supplied ``record`` is checked against the stored one. Those are the
+        §35.1 adversarial pass's third finding: the frozen check passing says nothing about
+        where the numbers came from, and a caller that kept a ``FROZEN`` prereg while passing
+        ``coverage_min=0.0`` got a ``COMPLETE`` run, zero rejections, and the untouched
+        preregistration's id on the run row. Both parameters are kept rather than removed
+        because supplying what you already read is legitimate and cheaper; supplying something
+        *different* is the thing that must refuse.
         """
-        if record is None and self.preregistrations is not None:
-            record = self.preregistrations.get(str(prereg_id))
+        if self.preregistrations is not None:
+            stored = self._stored_prereg(prereg_id)
+            if record is None:
+                record = stored
+            else:
+                differing = _record_differences(stored, record)
+                if differing:
+                    raise ThresholdsNotPreregistered(
+                        "the supplied preregistration is not the one on file",
+                        reason_code=ReasonCode.THRESHOLDS_NOT_PREREGISTERED.value,
+                        preregistration_id=str(prereg_id),
+                        differing=", ".join(differing),
+                    )
         if record is None:
             raise PreregistrationNotFrozen(
                 "no preregistration to run against", preregistration_id=str(prereg_id),
@@ -471,7 +541,14 @@ class Funnel:
             record, rule_book_version=self.rule_book_version,
             require_frozen=require_frozen, hypothesis_text=hypothesis_text,
         )
-        return record, (derived if config is None else config)
+        if config is None or config == derived:
+            return record, derived
+        raise ThresholdsNotPreregistered(
+            "the supplied thresholds are not the ones this preregistration froze",
+            reason_code=ReasonCode.THRESHOLDS_NOT_PREREGISTERED.value,
+            preregistration_id=str(getattr(record, "preregistration_id", "") or prereg_id),
+            differing=", ".join(_config_differences(derived, config)),
+        )
 
     def _snapshot(self, snapshot_id: str) -> Any:
         snapshot = self.catalogue.snapshot_record(str(snapshot_id))
@@ -583,6 +660,7 @@ class Funnel:
         """
         stages: list[FunnelStage] = []
         survivors: tuple[DataFieldRecord, ...] = tuple(fields)
+        refusal: B6Error | None = None
         try:
             survivors, incoming = self._deterministic(
                 fields, run_id=run_id, scope=scope, config=config, snapshot=snapshot,
@@ -620,10 +698,29 @@ class Funnel:
                 "stages_written": len(stages),
             })
             raise
-        except Exception:
+        except Exception as failure:
             self._close(run_id, status=STATUS_FAILED, reason="RUN_ERROR",
                         stage_count=len(stages))
-            raise
+            self._emit("FUNNEL_RUN_FAILED", {
+                "run_id": run_id, "reason_code": "RUN_ERROR",
+                "stages_written": len(stages), "failure_type": type(failure).__name__,
+            })
+            # §19 rule 3, SEC-05/07/18. A stage or a model client that raises its own
+            # exception has never been through ``scrub``: the §35.1 pass got a session token
+            # out of here by having the model client name it in a ``RuntimeError``, while the
+            # event above and the ``fld_funnel_run`` row stayed clean. Re-raising the original
+            # is what leaked it, so it does not leave this frame — and none of its text is
+            # carried either, for the reason ``FieldCatalogue.snapshot`` states: a scrubber
+            # removes what it can name, and a response body is not nameable.
+            refusal = FunnelRunFailed(
+                "the funnel run failed",
+                reason_code="RUN_ERROR", failure_type=type(failure).__name__,
+            )
+        if refusal is not None:
+            # Raised outside the handler, as in ``FieldCatalogue.snapshot``: ``from None``
+            # hides the original from a rendered traceback but leaves ``__context__`` holding
+            # it, and an unscrubbed message reachable by attribute is still reachable.
+            raise refusal
         self._emit("FUNNEL_RUN_COMPLETED", {
             "run_id": run_id, "status": status, "shortlist_size": len(shortlist),
             "survivor_count": len(shortlist), "partial_reason": reason,
@@ -825,10 +922,22 @@ class Funnel:
         return funnel_run_from_row(row)
 
     def stages(self, run_id: str) -> tuple[FunnelStage, ...]:
-        """The stage table for one run, in stage order, for the UI and for ``explain``."""
+        """The stage table for one run, in stage order, for the UI and for ``explain``.
+
+        Each stage carries the rejections that stage recorded. §3.1 makes
+        ``FunnelStage.rejections`` the funnel view's display contract, so a stage read back
+        with ``rejection_count=1`` and an empty tuple is exactly the reason-free rejection
+        §3.1 calls a bug — the reasons are in ``fld_rejection``, and dropping them on the way
+        out is indistinguishable to a caller from never having recorded them. One query for
+        the whole run, grouped in memory, rather than one query per stage.
+        """
+        key = str(run_id)
+        by_stage: dict[int, list[Rejection]] = {}
+        for row in self.store.rejection_rows(key):
+            by_stage.setdefault(int(row["stage"]), []).append(rejection_from_row(row))
         return tuple(
-            funnel_stage_from_row(row, rejections=())
-            for row in self.store.stage_rows(str(run_id))
+            funnel_stage_from_row(row, rejections=tuple(by_stage.get(int(row["stage"]), ())))
+            for row in self.store.stage_rows(key)
         )
 
     def rejections(self, run_id: str) -> tuple[Rejection, ...]:
@@ -912,7 +1021,14 @@ class Funnel:
         snapshot = self.catalogue.snapshot_record(snapshot_id)
         fields = self.catalogue.all_fields(snapshot_id)
         recomputed = snapshot_hash(fields)
-        stored_digest = str(snapshot.snapshot_hash or "")
+        # ``snapshot_hash`` is the pin's *identity* and a pin that lost a content collision to a
+        # pin of a different status gives that identity up (see ``complete_snapshot``), so it is
+        # NULL for exactly the pins whose rows most want checking. ``content_hash`` is written on
+        # every close and is the same digest, so falling back to it keeps drift detection alive
+        # for a partial pin instead of silently skipping the comparison.
+        snapshot_row = self.store.snapshot_row(snapshot_id) or {}
+        stored_digest = str(snapshot.snapshot_hash or snapshot_row.get("content_hash") or "")
+
         if stored_digest and stored_digest != recomputed:
             self._quarantine(run_id, stage=0, stored=stored_digest, found=recomputed)
         record = prereg_record

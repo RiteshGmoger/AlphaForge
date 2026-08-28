@@ -393,7 +393,27 @@ class SemanticScreener:
         self, raw: Any, *, candidates: Sequence[DataFieldRecord], prompt_key: str,
         model: str, snapshot_id: str, run_id: str,
     ) -> ScreenResult:
-        payload = json.loads(raw) if isinstance(raw, (str, bytes, bytearray)) else raw
+        payload: Any = raw
+        if isinstance(raw, (str, bytes, bytearray)):
+            malformed: MalformedResponse | None = None
+            try:
+                payload = json.loads(raw)
+            except ValueError:
+                # Prose where an object was asked for is a malformed *answer*, not an
+                # unexpected crash: letting ``JSONDecodeError`` out would close the run as
+                # ``RUN_ERROR`` and lose the one reason code §11 exists to produce. The text
+                # is untrusted and is not quoted into the message.
+                #
+                # Built here and raised below with no ``from`` clause and outside the handler,
+                # which is not fussiness. ``from failure`` looked safe because
+                # ``str(JSONDecodeError)`` is only a position — but the exception object holds
+                # ``.doc``, the model's entire answer, and that answer quotes untrusted
+                # platform prose. §19 rule 3 forbids a response body on an exception leaving
+                # B6, and an attribute is as reachable as a message: this is A-6/A-7's mistake
+                # one module over, found by the §35.1 pass's own follow-up audit (A-9).
+                malformed = MalformedResponse("the screener response was not JSON")
+            if malformed is not None:
+                raise malformed
         if not isinstance(payload, dict):
             raise MalformedResponse("the screener response was not an object")
         verdict = validate_schema(payload, response_schema())
@@ -527,6 +547,11 @@ class SemanticScreener:
         A second write for the same run is a no-op rather than an error: §22 makes the
         stored result the answer, and a retried funnel step must not fail because the
         first attempt already recorded what the model said.
+
+        Only *that* conflict is swallowed. ``fld_screen_result.run_id`` is also a foreign
+        key, so a blanket ``except IntegrityError`` would make a result written against a
+        run that does not exist vanish without a word — the model call would be spent, the
+        shortlist shaped by it, and nothing stored to replay it from.
         """
         if self.store is None or not run_id:
             return
@@ -542,7 +567,9 @@ class SemanticScreener:
                 ungrounded_count=int(result.ungrounded_count), created_at=self._now(),
             )
         except sqlite3.IntegrityError:
-            return
+            if self.store.screen_result_row(run_id) is not None:
+                return
+            raise
 
     def _cached(self, key: str, candidates: Sequence[DataFieldRecord]) -> ScreenResult | None:
         """§22: an identical prompt makes zero model calls."""

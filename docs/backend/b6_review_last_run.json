@@ -1,0 +1,55 @@
+{
+  "generated_at": "2026-08-28T16:48:02.404998+00:00",
+  "quick": true,
+  "interpreter": "/tmp/b6venv/bin/python",
+  "all_ok": true,
+  "steps": [
+    {
+      "name": "expanded",
+      "command": [
+        "/tmp/b6venv/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_b6_expanded_contracts.py"
+      ],
+      "returncode": 0,
+      "passed": 62,
+      "failed": 0,
+      "warnings": 0,
+      "duration_seconds": 5.369593,
+      "ok": true,
+      "reason": "ok"
+    },
+    {
+      "name": "focused",
+      "command": [
+        "/tmp/b6venv/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_b6_core.py",
+        "tests/test_field_catalogue.py",
+        "tests/test_field_funnel.py",
+        "tests/test_semantic_screener.py",
+        "tests/test_rule_lawyer.py",
+        "tests/test_provenance_auditor.py",
+        "tests/test_vector_validator.py",
+        "tests/test_coverage_auditor.py",
+        "tests/test_crowding_reader.py",
+        "tests/test_dataset_usage_monitor.py",
+        "tests/test_b6_expanded_contracts.py",
+        "tests/test_b6_review_gate.py",
+        "tests/test_b6_adversarial_pass.py",
+        "tests/test_b6_spec_cases.py"
+      ],
+      "returncode": 0,
+      "passed": 344,
+      "failed": 0,
+      "warnings": 0,
+      "duration_seconds": 14.630328,
+      "ok": true,
+      "reason": "ok"
+    }
+  ]
+}

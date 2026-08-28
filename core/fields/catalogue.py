@@ -38,12 +38,14 @@ from .contracts import (
     WrappedText,
 )
 from .errors import (
+    B6Error,
     CacheIntegrityFailure,
     Cancelled,
     CatalogueUnavailable,
     FieldNotInSnapshot,
     RequestBudgetExhausted,
     ScopeRequired,
+    SnapshotTampered,
 )
 from .field_store import FieldStore
 from .paging import (
@@ -53,6 +55,7 @@ from .paging import (
     TransportFailure,
     fetch_pages,
     validate_field_id,
+    validate_record_size,
     validate_text,
 )
 from .reason_codes import ReasonCode
@@ -172,11 +175,18 @@ def record_from_mapping(
 
     Wrapping happens **here**, at ingest, and not later at the prompt: a description that
     reaches a record raw can reach a model raw through some path nobody audited.
+
+    The two size refusals of §28 are also applied here, in that order — record first, then
+    description — because the row-level cap is the only one that can see a row whose bulk is
+    spread across many individually-legal fields.
     """
+    validate_record_size(row)
     field_id = validate_field_id(row.get("id") or row.get("field_id") or row.get("fieldId"))
     description = validate_text(
         row.get("description") if row.get("description") not in (None, "") else row.get("name"),
         cap=MAX_DESCRIPTION_CHARS,
+        refuse=True,
+        what="field description",
     )
     wrapped = WrappedText(wrap(description, source="worldquant-data-fields", kind="field-description"))
     dataset = _identifier(row.get("dataset")) or _identifier(row.get("dataSet")) or ""
@@ -346,6 +356,13 @@ class FieldCatalogue:
         scope = _require_scope(scope)
         if int(request_budget) < 1:
             raise ValueError("request_budget must be at least 1")
+        if not 1 <= int(limit) <= PLATFORM_MAX_LIMIT:
+            # Checked here as well as in ``fetch_pages`` so that a caller's mistake raises
+            # *before* the pin is opened: everything inside the try below is turned into a
+            # typed, scrubbed refusal, and a ``ValueError`` about an argument is not a
+            # catalogue failure and must not be dressed up as one.
+            raise ValueError(f"limit must be between 1 and {PLATFORM_MAX_LIMIT}")
+
         query = self._clean_filters(filters)
         snapshot_id = uuid4().hex
         budget = RequestBudget(max_requests=int(request_budget))
@@ -371,6 +388,7 @@ class FieldCatalogue:
             "correlation_id": correlation,
         })
 
+        refusal: B6Error | None = None
         try:
             if source == "LIVE_API":
                 return self._snapshot_live(
@@ -384,19 +402,78 @@ class FieldCatalogue:
             )
         except Cancelled:
             # §11: a cancelled snapshot is UNAVAILABLE, never silently COMPLETE.
-            self._fail(
+            self._fail_if_open(
                 snapshot_id, ReasonCode.CANCELLED.value, "cancelled between pages",
                 budget.used, correlation,
             )
             raise
-        except (CacheIntegrityFailure, CatalogueUnavailable):
+        except (CacheIntegrityFailure, CatalogueUnavailable) as failure:
+            # These two are normally raised by a path that has already closed the pin, which
+            # is why they were re-raised untouched. "Normally" was not "always": a per-dataset
+            # CSV file that failed verification part-way through the ingest raised straight
+            # through this clause and left the row ``RUNNING`` for ever — a fake crash for §24
+            # step 3 to find, and worse, ``RUNNING`` is the one status under which the triggers
+            # allow a ``fld_snapshot_field`` INSERT, so a stale one is a writable snapshot
+            # sitting in the database. Found by the §35.1 adversarial pass (attempt 6).
+            self._fail_if_open(
+                snapshot_id, failure.reason_code, str(failure) or "catalogue ingest refused",
+                budget.used, correlation,
+            )
             raise
-        except Exception:
-            self._fail(
+        except B6Error as failure:
+            # Every other B6 refusal keeps its own type and reason code — a caller that
+            # catches ``PagingInconsistent`` must still get one — but the pin is closed with
+            # the reason that actually stopped it rather than a generic one.
+            self._fail_if_open(
+                snapshot_id, failure.reason_code, str(failure) or "catalogue ingest refused",
+                budget.used, correlation,
+            )
+            raise
+        except Exception as failure:
+            self._fail_if_open(
                 snapshot_id, ReasonCode.CATALOGUE_UNAVAILABLE.value,
                 "catalogue ingest failed", budget.used, correlation,
             )
-            raise
+            # §19 rule 3, SEC-05/07/18: a transport's own exception is not a B6 refusal and
+            # has never been scrubbed. The §35.1 adversarial pass raised
+            # ``RuntimeError("GET https://…?token=… Cookie: …")`` from a fetcher and read the
+            # session token straight out of the exception that escaped ``snapshot()`` — the
+            # event channel and the ``fld_snapshot`` row were clean, and the exception was
+            # not. It is replaced by a typed refusal.
+            #
+            # None of the original text is carried, not even scrubbed. ``scrub`` removes what
+            # it can *name* — a URL, a cookie, a ``token=`` — and the same probe showed it
+            # leaving ``body: {'user':'ratan', …`` behind, because no regex can tell which
+            # fragments of an arbitrary string are response body. §19 rule 3 forbids the body,
+            # so the only honest message is B6's own. The failure's *type* is kept as a detail
+            # because that is the part a maintainer needs and the part that carries nothing.
+            refusal = CatalogueUnavailable(
+                "the catalogue transport failed",
+                reason_code=ReasonCode.CATALOGUE_UNAVAILABLE.value,
+                failure_type=type(failure).__name__,
+            )
+        # Raised *outside* the handler on purpose. ``raise … from None`` sets
+        # ``__suppress_context__``, which is enough for anything that renders a traceback, but
+        # it leaves ``__context__`` itself pointing at the original exception — so a caller
+        # that walks the chain by attribute could still read the unscrubbed message out of it.
+        # Here no exception is being handled, so the chain is empty rather than merely hidden.
+        raise refusal
+
+    def _fail_if_open(
+        self, snapshot_id: str, reason_code: str, detail: str, requests_used: int,
+        correlation: str,
+    ) -> None:
+        """:meth:`_fail`, but only for a pin nobody has closed yet.
+
+        The guard is what makes it safe to put a close on every exit from :meth:`snapshot`:
+        a path that already closed the pin honestly must not have a second, vaguer reason
+        written over it, nor a second ``CATALOGUE_SNAPSHOT_UNAVAILABLE`` emitted for one
+        snapshot.
+        """
+        row = self._store.snapshot_row(str(snapshot_id))
+        if row is None or str(row.get("status") or "") != "RUNNING":
+            return
+        self._fail(snapshot_id, reason_code, detail, requests_used, correlation)
 
     def _fail(
         self, snapshot_id: str, reason_code: str, detail: str, requests_used: int,
@@ -453,6 +530,23 @@ class FieldCatalogue:
                 snapshot_id=snapshot_id, scope=scope, query=query, budget=budget,
                 allow_partial=allow_partial, correlation=correlation, taken_at=taken_at,
                 reason_code=failure.reason_code, detail=str(failure),
+            )
+
+        if outcome.status == "PARTIAL" and not outcome.rows:
+            # §4 rule 2, on the path that does not raise. ``fetch_pages`` reports a page
+            # that never arrived as ``PARTIAL`` rather than raising, so a persistently
+            # failing 5xx used to end here as a ``PARTIAL`` pin of *zero* rows whose
+            # ``source()`` still claimed ``LIVE_API`` — the cache that could have answered
+            # was never opened, and the ordering §4 fixes was skipped in the one case it
+            # exists for. A sweep that pinned no row at all did not partially succeed: the
+            # live API did not answer, so the next source is the cache and then
+            # ``UNAVAILABLE``. A sweep that *did* pin rows stays ``PARTIAL`` — mixing two
+            # sources into one pin is not a fallback, and a snapshot has one ``source``.
+            return self._fallback_or_fail(
+                snapshot_id=snapshot_id, scope=scope, query=query, budget=budget,
+                allow_partial=allow_partial, correlation=correlation, taken_at=taken_at,
+                reason_code=outcome.reason_code or ReasonCode.CATALOGUE_UNAVAILABLE.value,
+                detail=outcome.partial_reason or "the live catalogue returned no page",
             )
 
         if outcome.status == "DRIFTED":
@@ -652,8 +746,35 @@ class FieldCatalogue:
         return tuple(record_from_row(row) for row in window)
 
     def all_fields(self, snapshot_id: str) -> tuple[DataFieldRecord, ...]:
-        """Every pinned row, in ``field_id`` order. Deterministic input for stage 1."""
-        return tuple(record_from_row(row) for row in self._store.snapshot_fields(str(snapshot_id)))
+        """Every pinned row, in ``field_id`` order. Deterministic input for stage 1.
+
+        The row count is checked against the ``field_count`` that closing the snapshot
+        recorded, because this is the read the §35.1 adversarial pass rode in on: a field
+        appended to ``fld_snapshot_field`` after the pin closed was returned here as though
+        it had been fetched, and it reached a shortlist. ``trg_snapshot_field_immutable_insert``
+        now refuses that write, so this check is the second layer — it catches a pin that was
+        edited by a route the triggers do not see at all (a copied database file, a schema
+        restored without its triggers, ``PRAGMA writable_schema``).
+
+        Costing one extra ``SELECT`` per call is deliberate: the alternative is rehashing
+        every record to compare against ``snapshot_hash``, which is the same detection at
+        87k-row expense. A count disagreement is sufficient, because the *content* of an
+        existing row cannot change (``trg_snapshot_field_immutable``) — only its presence.
+        """
+        key = str(snapshot_id)
+        rows = self._store.snapshot_fields(key)
+        row = self._store.snapshot_row(key)
+        if row is not None and row.get("field_count") is not None:
+            recorded = int(row["field_count"])
+            if recorded != len(rows):
+                raise SnapshotTampered(
+                    "the pinned snapshot holds a different number of rows than it recorded",
+                    reason_code=ReasonCode.SNAPSHOT_TAMPERED.value,
+                    snapshot_id=key,
+                    recorded=str(recorded),
+                    found=str(len(rows)),
+                )
+        return tuple(record_from_row(item) for item in rows)
 
     def field(self, field_id: str, *, snapshot_id: str) -> DataFieldRecord:
         """E-33's neighbour: a field nobody pinned is not a field B6 will reason about."""
@@ -823,6 +944,7 @@ def snapshot_from_row(row: Mapping[str, Any]) -> CatalogueSnapshot:
         drift_detected=bool(row.get("drift_detected")),
         request_count=int(row.get("request_count") or 0),
         snapshot_hash=(row.get("snapshot_hash") or None),
+        content_hash=(row.get("content_hash") or None),
         profile_version=str(row.get("profile_version") or ""),
         cache_manifest_hash=(row.get("cache_manifest_hash") or None),
         status=status,  # type: ignore[arg-type]

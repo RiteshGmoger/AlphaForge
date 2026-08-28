@@ -64,6 +64,24 @@ python agent_coord.py decide --text "<decision>" --rationale "<why>"
 - Tests cover the changed behaviour and pass; report the command and the counts
 - Green tests on a contract whose mandated tests do not exist is not a pass
 
+## B6 auto-gate (required for B6 scope)
+
+When the task touches B6 scope (contracts/tests/docs under B6), run the gate
+without waiting for manual instruction:
+
+```bash
+python scripts/b6_review_gate.py --quick
+```
+
+Before final B6 signoff/handoff, run the full gate:
+
+```bash
+python scripts/b6_review_gate.py
+```
+
+Do not claim B6 complete if either gate fails; fix forward in-scope or log the
+exact blocker in `agent_coord.py log` output.
+
 ## When you finish
 
 ```bash

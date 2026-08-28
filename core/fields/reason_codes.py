@@ -56,6 +56,15 @@ class ReasonCode(str, Enum):
     CRASH_DURING_SNAPSHOT = "CRASH_DURING_SNAPSHOT"
     CRASH_DURING_RUN = "CRASH_DURING_RUN"
     DETERMINISM_VIOLATION = "DETERMINISM_VIOLATION"
+    #: A pinned snapshot's rows no longer match what closing it recorded. Distinct from
+    #: ``DETERMINISM_VIOLATION``, which is a *replay* disagreeing with a recorded run: this
+    #: one says the pin itself was edited underneath, so no replay of it means anything.
+    #: Added after the §35.1 adversarial pass smuggled a field into a closed snapshot.
+    SNAPSHOT_TAMPERED = "SNAPSHOT_TAMPERED"
+    #: A run was started with thresholds that are not the frozen preregistration's. §9.2
+    #: allows no threshold to originate in B6, and ``PREREGISTRATION_NOT_FROZEN`` does not
+    #: cover this: the record was frozen, the numbers just came from the caller.
+    THRESHOLDS_NOT_PREREGISTERED = "THRESHOLDS_NOT_PREREGISTERED"
 
     @property
     def citation(self) -> str:

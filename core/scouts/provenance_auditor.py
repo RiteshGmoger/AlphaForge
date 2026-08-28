@@ -89,7 +89,14 @@ _SURVIVORSHIP = re.compile(r"(?i)\b(?:survivorship|delist\w*|deleted\s+securit\w
                            r"index\s+membership|reconstitut\w*|only\s+current\s+members)\b")
 _DECOMMISSION = re.compile(r"(?i)\b(?:decommission\w*|deprecat\w*|retir\w*|sunset\w*|"
                            r"end[-\s]?of[-\s]?life|withdraw\w*)\b")
-_FENCE = re.compile(r"(?m)^(?:<<<|\[<<|UNTRUSTED|Stored text is untrusted).*$")
+#: The envelope's own lines. ``core/compliance/untrusted_text.wrap`` closes with
+#: ``<<<END_UNTRUSTED_DATA>>>``, which the ``<<<`` alternative already covers; the bare
+#: ``END_UNTRUSTED...`` spelling is matched too, because a caller that hand-writes an
+#: envelope without the leading brackets would otherwise leave the label in the body — and
+#: the body is what ``mentions()`` searches for a field id, so a dataset named ``data``
+#: would test as documented by a corpus containing nothing but our own label.
+_FENCE = re.compile(r"(?m)^(?:<<<|\[<<|UNTRUSTED|END_UNTRUSTED|"
+                    r"Stored text is untrusted).*$")
 
 #: Categories the platform documents as revising. `8.md` is explicit about fundamentals;
 #: everything else is ``UNKNOWN`` rather than assumed stable.

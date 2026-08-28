@@ -50,6 +50,24 @@ refreshes the board. For a real handoff to the Defender use
 `agent_coord.py handoff --to codex-defender ...` — it also records which leases
 you still hold.
 
+## B6 auto-gate (required for B6 scope)
+
+When the task touches B6 scope (contracts/tests/docs under B6), run the gate
+without waiting for manual instruction:
+
+```bash
+python scripts/b6_review_gate.py --quick
+```
+
+Before final B6 signoff/handoff, run the full gate:
+
+```bash
+python scripts/b6_review_gate.py
+```
+
+Do not claim B6 complete if either gate fails; fix forward in-scope or log the
+exact blocker in `agent_coord.py log` output.
+
 ## When you finish
 
 ```bash
