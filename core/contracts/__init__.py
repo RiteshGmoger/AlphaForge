@@ -13,7 +13,8 @@ from .commands import (
 from .dtos import *  # noqa: F403  — re-exported via dtos.__all__
 from .dtos import __all__ as _DTO_ALL
 from .events import (
-    B6_EVENT_TYPES, B6_OPERATIONAL_EVENT_TYPES, BASE_EVENT_TYPES, EVENT_TYPES,
+    B6_EVENT_TYPES, B6_OPERATIONAL_EVENT_TYPES, B8_EVENT_TYPES, ALL_EVENT_TYPES,
+    BASE_EVENT_TYPES, EVENT_TYPES,
     NEW_EVENT_TYPES, EventEnvelope, apply, replay,
 )
 from .identifiers import (
@@ -27,7 +28,8 @@ from .states import __all__ as _STATE_ALL
 __all__ = [
     "COMMANDS", "COMMAND_SPECS", "CommandEnvelope", "CommandName", "CommandSpec",
     "CommandVerdict", "command_envelope", "validate",
-    "BASE_EVENT_TYPES", "EVENT_TYPES", "NEW_EVENT_TYPES", "B6_EVENT_TYPES",
+    "BASE_EVENT_TYPES", "EVENT_TYPES", "ALL_EVENT_TYPES", "NEW_EVENT_TYPES",
+    "B6_EVENT_TYPES", "B8_EVENT_TYPES",
     "B6_OPERATIONAL_EVENT_TYPES", "EventEnvelope", "apply", "replay",
     "PaletteIndex", "ReadModelProvider",
     "ProgramId", "HypothesisId", "CandidateId", "CampaignId", "PacketId", "EventId", "CommandId",

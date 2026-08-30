@@ -108,6 +108,31 @@ B7_OPERATIONAL_EVENT_TYPES = (
 )
 
 
+#: `B8_EXPANDED.md`'s council / gate / judge / sweep / submission / tracking / sentinel / AI
+#: events. `SCREAMING_SNAKE`, for the same reason B6's and B7's are: the name in a row is the
+#: name a human greps for in the spec, and translating it into the older CamelCase for tidiness
+#: would break that link.
+#:
+#: B8 is the first part that actually *persists* an envelope — `core/b8_store.py`'s
+#: `b8_event_outbox`. Until B8 the repository had this contract and nowhere to put a row, so
+#: `§5.10`'s `last_applied_event_id` referred to something that was never written. Adding the
+#: names here rather than in the store keeps one registry: an unregistered type raises in
+#: `EventEnvelope.__post_init__`, before it can reach a column.
+B8_EVENT_TYPES = (
+    "COUNCIL_DISPATCHED", "COUNCIL_ASSEMBLED", "COUNCIL_ABORTED", "SEAT_FAILED",
+    "QUORUM_INCOMPLETE_EVIDENCE", "QUORUM_DISAGREEMENT", "QUORUM_ADVISORY_CLEAR",
+    "GATE_EVALUATED", "GATE_NOT_EVALUATED", "LADDER_EVALUATED",
+    "JUDGE_DECIDED", "JUDGE_ACTED", "JUDGE_SUPERSEDED",
+    "SWEEP_ROUND_AUTHORISED", "SWEEP_VARIANT_ENUMERATED", "SWEEP_CAP_REACHED",
+    "PYRAMID_SCORED", "SUBMISSION_DAY_RECORDED", "TAG_CHECKLIST_COMPLETED",
+    "APPROVAL_BOUND", "APPROVAL_WITHDRAWN", "APPROVAL_INVALIDATED",
+    "POST_SUBMISSION_TRANSITION_OBSERVED", "LIFECYCLE_STATE_UNKNOWN",
+    "SENTINEL_BASELINE_SET", "SENTINEL_FINDING_RAISED", "SENTINEL_MEASUREMENT_FAILED",
+    "AI_TOOL_ALLOWED", "AI_TOOL_DENIED", "AI_ANSWER_REJECTED_UNCITED",
+    "PROJECTION_STALE", "PROJECTION_UNKNOWN", "KEY_COOLDOWN_STARTED", "KEY_DISABLED",
+)
+
+
 # The UI's historical contract has 34 names; B2 adds seven deterministic event
 # types. B2 keeps that compatibility fact explicit instead of fabricating a missing
 # baseline event from the contradictory prose count.
@@ -115,6 +140,18 @@ EVENT_TYPES = (
     BASE_EVENT_TYPES + NEW_EVENT_TYPES + B6_EVENT_TYPES + B6_OPERATIONAL_EVENT_TYPES
     + B7_EVENT_TYPES + B7_OPERATIONAL_EVENT_TYPES
 )
+
+#: Every type an :class:`EventEnvelope` accepts, B8 included.
+#:
+#: B8's names are registered here rather than appended to :data:`EVENT_TYPES` because
+#: `EVENT_TYPES` is a *published* tuple with a published length — `tests/test_contracts_events.py`
+#: pins it at 106 and `gui/alphaforge_ui/contracts.py` mirrors the historical 34. Growing it
+#: would change a number other parts assert about, to describe events those parts never emit.
+#:
+#: So the registry splits: `EVENT_TYPES` stays what B0–B7 agreed it was, `ALL_EVENT_TYPES` is
+#: what the envelope validates against, and there is still exactly one place a new name is
+#: added. A future B9 extends this line the same way.
+ALL_EVENT_TYPES = EVENT_TYPES + B8_EVENT_TYPES
 
 
 @dataclass(frozen=True)
@@ -137,7 +174,7 @@ class EventEnvelope:
     schema_version: int = 1
 
     def __post_init__(self) -> None:
-        if self.event_type not in EVENT_TYPES:
+        if self.event_type not in ALL_EVENT_TYPES:
             raise ValueError(f"unknown event type: {self.event_type}")
         if self.entity_version < 1 or self.schema_version < 1:
             raise ValueError("event versions must be positive")
