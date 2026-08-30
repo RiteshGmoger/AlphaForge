@@ -38,6 +38,43 @@ def _canonical_payload(value: Any) -> Any:
     raise TypeError("simulation config must be a mapping or dataclass")
 
 
+def platform_message(response: Any) -> str | None:
+    """The platform's own `message` from a rejection body, scrubbed and fenced, or `None`.
+
+    This exists because of what B7 cannot see. `SubmissionResult` carries a status and B3's own
+    error code, and on a `4xx` that is enough for every decision except one: whether the
+    platform said *"the simulation requires more resources than are available"*. That sentence
+    is the entire input to B7's shrink ladder (§20.1, F-2), it arrives only in the body, and B3
+    is the only side of the boundary that ever holds a body. Dropping it here made the ladder
+    unreachable — a resource rejection looked exactly like a syntax error, so a batch that was
+    merely too large was reported as invalid and never divided.
+
+    Wrapped on this side of the line (S-5): by the time the text is inside a `SubmissionResult`
+    it is already data-not-instructions, so no B7 code path can be the one that forgot. B7 keeps
+    the *matching* — B1 owns the phrase list and `classify` owns the verdict — because a
+    pre-classification here would put the decision in two modules with one phrase list between
+    them.
+
+    Returns `None` rather than an empty string on anything unreadable. An absent message is a
+    fact ("the platform gave no reason"); an empty one would read as a reason it gave.
+    """
+    reader = getattr(response, "json", None)
+    if not callable(reader):
+        return None
+    try:
+        body = reader()
+    except Exception:  # noqa: BLE001 - an unparsable rejection body is simply no message
+        return None
+    if not isinstance(body, Mapping):
+        return None
+    raw = body.get("message")
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    from ..evidence.redaction import wrap_platform_text
+
+    return wrap_platform_text(raw, source="simulations", kind="message")
+
+
 @dataclass(frozen=True)
 class Reservation:
     key: str
@@ -319,8 +356,16 @@ class Quartermaster:
                 )
             return SubmissionResult(reservation.key, "SUBMITTED", progress_url, status, quota_cost=reservation.cost)
         if 400 <= status < 500:
+            # The message travels with the refusal (see `platform_message`): B7's shrink ladder
+            # has no other way to tell "too large" from "invalid", and the two license opposite
+            # actions — divide and resubmit, or stop.
+            detail = platform_message(response)
             self._release_pre_acceptance(reservation.key, reservation.cost, "HTTP_4XX", status)
-            return SubmissionResult(reservation.key, "FAILED", status_code=status, error_code="PRE_ACCEPTANCE_FAILURE", quota_cost=0, allowed=False)
+            return SubmissionResult(
+                reservation.key, "FAILED", status_code=status,
+                error_code="PRE_ACCEPTANCE_FAILURE", error_detail=detail,
+                quota_cost=0, allowed=False,
+            )
         self.store.update(reservation.key, state="UNKNOWN_EXTERNAL_STATE", error_code=f"HTTP_{status or 'UNKNOWN'}", error_detail="ambiguous platform response")
         return SubmissionResult(reservation.key, "UNKNOWN_EXTERNAL_STATE", status_code=status or None, error_code="UNKNOWN_EXTERNAL_STATE", quota_cost=reservation.cost, allowed=False)
 

@@ -1,0 +1,136 @@
+{
+  "_comment": [
+    "B7_EXPANDED.md §3.2: all 8 statuses, plus non-terminal-with-children[].",
+    "Bodies follow 2.md:4884 (GET /simulations/<id>). `children` is the array of child ids the",
+    "platform includes when the parent was an array POST.",
+    "",
+    "The four booleans on each case are what `status_map` must answer, and they are written out",
+    "rather than derived so that a change to the table is a change to this file and shows up in",
+    "a diff. `carries_alpha` is COMPLETE and WARNING only (2.md:4900) and it is a property of",
+    "the STATUS -- whether an alpha id must be present for the response to be well-formed.",
+    "",
+    "`alpha_in_body` is the separate, weaker fact: whether this particular body carries an",
+    "`alpha` field. The array parent is the case that forces the two apart -- its status is",
+    "COMPLETE, so `carries_alpha` is true, and yet its body has no alpha because the alphas",
+    "belong to the children. A caller that read `carries_alpha` and then reached for `alpha`",
+    "would find nothing; the array parent's alphas are reached through `children[]`.",
+    "",
+    "The last three cases are the ones that exist because they are traps, and each says which."
+  ],
+  "parent_id": "PARENT-0001",
+  "states": {
+    "WAITING": {
+      "body": {"id": "PARENT-0001", "status": "WAITING"},
+      "terminal": false, "success": false, "warning": false, "carries_alpha": false,
+      "alpha_in_body": false,
+      "note": "queued: no progress field yet, and an absent progress is not a zero progress"
+    },
+    "SIMULATING": {
+      "body": {"id": "PARENT-0001", "status": "SIMULATING", "progress": 0.42},
+      "terminal": false, "success": false, "warning": false, "carries_alpha": false,
+      "alpha_in_body": false,
+      "note": "2.md:4901 -- progress is only meaningful while the status is SIMULATING"
+    },
+    "CANCELLED": {
+      "body": {"id": "PARENT-0001", "status": "CANCELLED"},
+      "terminal": true, "success": false, "warning": false, "carries_alpha": false,
+      "alpha_in_body": false,
+      "note": "terminal and not a failure of ours: somebody stopped it"
+    },
+    "COMPLETE": {
+      "body": {
+        "id": "PARENT-0001", "status": "COMPLETE", "progress": 1.0,
+        "children": ["CHILD-0001", "CHILD-0002", "CHILD-0003"]
+      },
+      "terminal": true, "success": true, "warning": false, "carries_alpha": true,
+      "alpha_in_body": false,
+      "note": "the case that forces `carries_alpha` and `alpha_in_body` apart. The status is a success, so an alpha id must be present somewhere for the response to be well-formed -- and it is not on the parent. An array POST's parent carries child ids, and the alphas belong to the children, so this is the body a caller must reach `children[]` for rather than `alpha`"
+    },
+    "COMPLETE_single": {
+      "body": {"id": "SINGLE-0001", "status": "COMPLETE", "progress": 1.0, "alpha": "ALPHA-0001"},
+      "terminal": true, "success": true, "warning": false, "carries_alpha": true,
+      "alpha_in_body": true,
+      "note": "a single POST's own alpha, which is why the alpha field is read rather than assumed"
+    },
+    "WARNING": {
+      "body": {
+        "id": "SINGLE-0002", "status": "WARNING", "progress": 1.0, "alpha": "ALPHA-0002",
+        "message": "The alpha has low turnover"
+      },
+      "terminal": true, "success": true, "warning": true, "carries_alpha": true,
+      "alpha_in_body": true,
+      "note": "N-22/N-23: a terminal SUCCESS that carries an alpha AND a message. Neither half may be dropped -- the metrics are real and the warning travels beside them"
+    },
+    "ERROR": {
+      "body": {
+        "id": "SINGLE-0003", "status": "ERROR",
+        "message": "Expression is invalid: unknown operator 'rnak'",
+        "location": {"property": "regular", "line": 1, "start": 0, "end": 4}
+      },
+      "terminal": true, "success": false, "warning": false, "carries_alpha": false,
+      "alpha_in_body": false,
+      "note": "the only status with a `location` object (2.md:4893); it is stored as a shape, never rendered as prose"
+    },
+    "TIMEOUT": {
+      "body": {"id": "SINGLE-0004", "status": "TIMEOUT"},
+      "terminal": true, "success": false, "warning": false, "carries_alpha": false,
+      "alpha_in_body": false,
+      "note": "U-11: terminal here. Whether it is worth retrying is configuration the caller applies, and any retry is a separate recorded decision"
+    },
+    "FAIL": {
+      "body": {"id": "SINGLE-0005", "status": "FAIL"},
+      "terminal": true, "success": false, "warning": false, "carries_alpha": false,
+      "alpha_in_body": false,
+      "note": "same as TIMEOUT: terminal, and a retry is not this module's call"
+    }
+  },
+  "traps": {
+    "non_terminal_with_children": {
+      "body": {
+        "id": "PARENT-0002", "status": "SIMULATING", "progress": 0.8,
+        "children": ["CHILD-0101", "CHILD-0102"]
+      },
+      "expected": "children are NOT fetched",
+      "why": "the platform lists child ids before it has finished with them. Fanning out here reads children that are still SIMULATING and records their unfinished status as a result. Only a terminal parent may be fanned out (§10.1)."
+    },
+    "terminal_with_no_children": {
+      "body": {"id": "PARENT-0003", "status": "COMPLETE", "progress": 1.0},
+      "expected": "quarantine, not zero children",
+      "why": "a batch of 3 whose parent completed with no `children` array is a mismatch (case 117). Reading it as zero children would silently drop three paid-for simulations."
+    },
+    "child_count_mismatch": {
+      "body": {
+        "id": "PARENT-0004", "status": "COMPLETE", "progress": 1.0,
+        "children": ["CHILD-0201", "CHILD-0202"]
+      },
+      "submitted_size": 3,
+      "expected": "quarantine",
+      "why": "case 117 exactly: two children back from a batch of three. The missing one may exist, so it is UNKNOWN and a human looks -- not a partial success."
+    },
+    "ninth_status": {
+      "body": {"id": "PARENT-0005", "status": "PENDING_REVIEW"},
+      "expected": "UnknownStatus from map_status; pre-terminal and quarantined by the caller",
+      "why": "F-13. A status outside the documented eight is news. It is not terminal (so nothing is resolved against it) and it is not silently pending forever (so a human sees it)."
+    },
+    "status_absent": {
+      "body": {"id": "PARENT-0006", "progress": 0.5},
+      "expected": "UnknownStatus",
+      "why": "a body with no status is not a WAITING body. The absence is the fact."
+    },
+    "progress_beyond_terminal": {
+      "body": {"id": "PARENT-0007", "status": "COMPLETE", "progress": 0.6},
+      "expected": "terminal wins",
+      "why": "2.md:4901 says progress is meaningful while SIMULATING. A COMPLETE parent whose progress reads 0.6 is a stale number, and the status is the fact."
+    }
+  },
+  "polls": {
+    "_comment": "one ordered sequence a poller can be driven with, and what each step must do",
+    "sequence": [
+      {"ordinal": 1, "http_status": 200, "retry_after": "10", "body": {"id": "PARENT-0001", "status": "WAITING"}, "expect": "sleep 10, no resolution"},
+      {"ordinal": 2, "http_status": 429, "retry_after": "45", "body": null, "expect": "sleep 45, poll_count does not advance the parent's status"},
+      {"ordinal": 3, "http_status": 200, "retry_after": "10", "body": {"id": "PARENT-0001", "status": "SIMULATING", "progress": 0.4}, "expect": "sleep 10, progress recorded"},
+      {"ordinal": 4, "http_status": 503, "retry_after": null, "body": null, "expect": "fall back to B1's interval, never a literal 5"},
+      {"ordinal": 5, "http_status": 200, "retry_after": null, "body": {"id": "PARENT-0001", "status": "COMPLETE", "progress": 1.0, "children": ["CHILD-0001", "CHILD-0002", "CHILD-0003"]}, "expect": "terminal: stop polling, fan out"}
+    ]
+  }
+}

@@ -1,0 +1,185 @@
+{
+  "_comment": [
+    "B7_EXPANDED.md §3.2: canned 201/400/429/5xx/resource-error/timeout bodies.",
+    "Shapes follow docs/internal_details_of_worldquant/2.md:4800 (POST /simulations) and",
+    "2.md:4884 (GET progress). No URL in this file is ever parsed by a test -- S-4 forbids it,",
+    "so `location_header` exists only to be stored verbatim and compared for equality.",
+    "Each case names the journal edge B7 must take, so a test asserts the edge rather than",
+    "re-deriving it: that is the whole contract of multisim_client._journal_result."
+  ],
+  "request": {
+    "single": {
+      "type": "REGULAR",
+      "settings": {
+        "instrumentType": "EQUITY",
+        "region": "USA",
+        "universe": "TOP3000",
+        "delay": 1,
+        "decay": 6,
+        "neutralization": "INDUSTRY",
+        "truncation": 0.08,
+        "pasteurization": "ON",
+        "nanHandling": "OFF",
+        "language": "FASTEXPR",
+        "visualization": false
+      },
+      "regular": "rank(close)"
+    },
+    "array_of_three": [
+      {"type": "REGULAR", "settings": {"instrumentType": "EQUITY", "region": "USA", "universe": "TOP3000", "delay": 1, "decay": 6, "neutralization": "INDUSTRY", "truncation": 0.08, "pasteurization": "ON", "nanHandling": "OFF", "language": "FASTEXPR", "visualization": false}, "regular": "rank(close)"},
+      {"type": "REGULAR", "settings": {"instrumentType": "EQUITY", "region": "USA", "universe": "TOP1000", "delay": 1, "decay": 6, "neutralization": "INDUSTRY", "truncation": 0.08, "pasteurization": "ON", "nanHandling": "OFF", "language": "FASTEXPR", "visualization": false}, "regular": "rank(open)"},
+      {"type": "REGULAR", "settings": {"instrumentType": "EQUITY", "region": "USA", "universe": "TOP500", "delay": 1, "decay": 6, "neutralization": "INDUSTRY", "truncation": 0.08, "pasteurization": "ON", "nanHandling": "OFF", "language": "FASTEXPR", "visualization": false}, "regular": "rank(high)"}
+    ]
+  },
+  "responses": {
+    "created_201": {
+      "http_status": 201,
+      "location_header": "https://api.worldquantbrain.com/simulations/PARENT-0001",
+      "body": null,
+      "b3_state": "SUBMITTED",
+      "classification": "UNKNOWN",
+      "expected_journal_edge": "SENT",
+      "why": "a 201 with a Location is the only proof the batch landed (§9.2). The SENT arm is taken before the classification is consulted, and the classification here is UNKNOWN only because 'SUBMITTED' is B3's word, not one of the platform's eight statuses."
+    },
+    "created_201_no_location": {
+      "http_status": 201,
+      "location_header": null,
+      "body": null,
+      "b3_state": "UNKNOWN_EXTERNAL_STATE",
+      "classification": "UNKNOWN",
+      "expected_journal_edge": "UNKNOWN",
+      "why": "F-9: a 2xx without a Location may have created a simulation we cannot name"
+    },
+    "validation_400": {
+      "http_status": 400,
+      "location_header": null,
+      "body": {
+        "message": "Expression is invalid: unknown operator 'rnak'",
+        "location": {"property": "regular", "line": 1, "start": 0, "end": 4}
+      },
+      "b3_state": "FAILED",
+      "classification": "VALIDATION",
+      "expected_journal_edge": "REJECTED",
+      "why": "a definitive negative with nothing created; B3 released the reservation itself"
+    },
+    "validation_400_no_body": {
+      "http_status": 400,
+      "location_header": null,
+      "body": null,
+      "b3_state": "FAILED",
+      "classification": "VALIDATION",
+      "expected_journal_edge": "REJECTED",
+      "why": "the status alone is definitive; an absent body is not an absent verdict"
+    },
+    "permission_403": {
+      "http_status": 403,
+      "location_header": null,
+      "body": {"message": "MULTI_SIMULATION permission required"},
+      "b3_state": "FAILED",
+      "classification": "RETRYABLE",
+      "expected_journal_edge": null,
+      "why": "2.md:4826 -- an array POST needs MULTI_SIMULATION. RETRYABLE rather than VALIDATION because nothing about the batch was wrong: B7 never authenticates (§19), so this is a hold surfaced to an operator, and the batch stays submittable under the same key."
+    },
+    "resource_error": {
+      "http_status": 400,
+      "location_header": null,
+      "body": {
+        "message": "the simulation requires more resources than are available"
+      },
+      "b3_state": "FAILED",
+      "classification": "RESOURCE",
+      "expected_journal_edge": null,
+      "why": "the attempt stays INTENT: the shrink ladder resubmits under the same key (§20.1). Matched on B1's single RESOURCE_ERROR_PHRASES entry, not on the status."
+    },
+    "resource_error_inside_a_sentence": {
+      "http_status": 400,
+      "location_header": null,
+      "body": {
+        "message": "Simulation 12 of 40 failed: the simulation requires more resources than are available. Reduce the universe and try again."
+      },
+      "b3_state": "FAILED",
+      "classification": "RESOURCE",
+      "expected_journal_edge": null,
+      "why": "F-2: the phrase arrives inside longer prose, so the match is a substring one"
+    },
+    "unmatched_400_message": {
+      "http_status": 400,
+      "location_header": null,
+      "body": {"message": "Simulation exceeded memory limit"},
+      "b3_state": "FAILED",
+      "classification": "VALIDATION",
+      "expected_journal_edge": "REJECTED",
+      "why": "U-12: a resource-shaped sentence that does not match B1's phrase is NOT a shrink. This one falls through to the 400's definitive negative, and a test asserts it is not RESOURCE -- mis-detecting one shrinks a batch whose size was never the problem."
+    },
+    "rate_limited_429": {
+      "http_status": 429,
+      "location_header": null,
+      "retry_after": "45",
+      "body": {"message": "Too many requests"},
+      "b3_state": "FAILED",
+      "classification": "RETRYABLE",
+      "expected_journal_edge": null,
+      "why": "B3 turns this into a backoff; the same idempotency_key is still the live one"
+    },
+    "rate_limited_429_no_header": {
+      "http_status": 429,
+      "location_header": null,
+      "retry_after": null,
+      "body": {"message": "Too many requests"},
+      "b3_state": "FAILED",
+      "classification": "RETRYABLE",
+      "expected_journal_edge": null,
+      "why": "no Retry-After falls back to B1's interval, never to a literal here"
+    },
+    "server_500": {
+      "http_status": 500,
+      "location_header": null,
+      "body": {"message": "Internal server error"},
+      "b3_state": "UNKNOWN_EXTERNAL_STATE",
+      "classification": "UNKNOWN",
+      "expected_journal_edge": "UNKNOWN",
+      "why": "a 5xx after a POST may have created the simulation before it failed"
+    },
+    "server_503": {
+      "http_status": 503,
+      "location_header": null,
+      "retry_after": "30",
+      "body": {"message": "Service unavailable"},
+      "b3_state": "UNKNOWN_EXTERNAL_STATE",
+      "classification": "UNKNOWN",
+      "expected_journal_edge": "UNKNOWN",
+      "why": "same reasoning as 500; the Retry-After governs when we may look, not whether"
+    },
+    "timeout": {
+      "http_status": null,
+      "location_header": null,
+      "body": null,
+      "b3_state": "UNKNOWN_EXTERNAL_STATE",
+      "b3_error_code": "NETWORK_UNKNOWN",
+      "transport": "TIMEOUT",
+      "classification": "UNKNOWN",
+      "expected_journal_edge": "UNKNOWN",
+      "why": "no status at all: the one case where a None must not be compared to a number"
+    },
+    "crash": {
+      "http_status": null,
+      "location_header": null,
+      "body": null,
+      "b3_state": "SUBMITTING",
+      "b3_error_code": "",
+      "transport": "CRASH",
+      "classification": "UNKNOWN",
+      "expected_journal_edge": "UNKNOWN",
+      "why": "B3 died between its state change and its response (§9.2's SUBMITTING arm)"
+    },
+    "unrecognised_state": {
+      "http_status": 200,
+      "location_header": null,
+      "body": null,
+      "b3_state": "SOMETHING_NEW",
+      "classification": "UNKNOWN",
+      "expected_journal_edge": "UNKNOWN",
+      "why": "S-14: an answer we do not recognise takes the conservative branch"
+    }
+  }
+}

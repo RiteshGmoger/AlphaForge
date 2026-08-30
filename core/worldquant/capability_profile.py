@@ -52,6 +52,72 @@ BIOMETRIC_REAUTH_HOURS = {"Gold": 4, "Expert": 6, "Master": 12, "Grandmaster": 2
 BIOMETRIC_401_HAS_LOCATION = True
 BRAINLABS_SEPARATE_SESSION = True
 
+# ---------------------------------------------------------------------------
+# B7 (simulation engine) capability facts.
+#
+# `B7_EXPANDED.md` §13 places these in B1 rather than in B7: a number that
+# decides how a batch is resized or how fast a parent is polled is a platform
+# fact, and §40's verification greps refuse a bare numeric literal inside
+# `core/simulation/`. Every entry below therefore also gets a `CITATIONS` row —
+# an uncited constant is indistinguishable from a guess.
+# ---------------------------------------------------------------------------
+
+#: The only legal batch sizes, largest first. A shrink walks *down* this tuple
+#: and never back up; a failure at the last rung is a `Reclassify`, not another
+#: shrink. `10` is the multisim ceiling and `1` is the single-object POST shape.
+SHRINK_LADDER = (10, 5, 2, 1)
+
+#: Used when a response carries no parsable `Retry-After`. B7 never invents a
+#: faster interval than this and emits `RETRY_AFTER_ABSENT` when it is used, so
+#: the absence is visible in the event log rather than silently smoothed over.
+POLL_INTERVAL_FALLBACK_SECONDS = 10
+
+#: The floor a `Retry-After: 0` (or negative) collapses to. Honouring a literal
+#: zero would mean an unthrottled poll loop against a documented rate limit.
+POLL_INTERVAL_MIN_SECONDS = 1
+
+#: A parent whose `last_progress_at` is older than this has stopped making
+#: progress. This raises `STALE_POLL_DETECTED`; it does **not** conclude the
+#: parent failed — an unobserved parent is UNKNOWN, never terminal.
+PARENT_PROGRESS_STALE_SECONDS = 900
+
+#: Upper bound on how long one parent is polled before the poll job hands the
+#: parent to the UNKNOWN quarantine for a human to look at. Reaching it is a
+#: refusal to keep guessing, not a timeout verdict on the simulation.
+PARENT_POLL_MAX_SECONDS = 21600
+
+#: `Retry-After` is mandatory on the simulation endpoints (`2.md:4870`), so an
+#: absurdly large value is honoured rather than clamped: clamping would poll
+#: faster than the platform asked.
+RETRY_AFTER_MANDATORY = True
+
+#: The number of platform record sets a completed child exposes. Kept here so
+#: the coverage check can assert a count without hard-coding `19`.
+RECORD_SET_COUNT = 19
+
+#: The documented resource-error phrase (U-12). Matched case-insensitively and by
+#: substring against *wrapped platform text*, and an unmatched message is
+#: `UNKNOWN` rather than a resource error — a mis-detection here shrinks a batch
+#: that had nothing wrong with its size, and the real cause goes unrecorded.
+#: The classifier stores the raw classification input alongside its verdict for
+#: exactly that reason.
+RESOURCE_ERROR_PHRASES = ("the simulation requires more resources than are available",)
+
+#: Bounded attempt counts for the two read paths that are allowed to give up
+#: (§21). Giving up means the child or the record set becomes `UNKNOWN` — never
+#: `ERROR` and never `MISSING`. Both are our choice, not the platform's, which is
+#: why they are configuration rather than a documented fact.
+CHILD_FETCH_MAX_ATTEMPTS = 5
+RECORD_SET_FETCH_MAX_ATTEMPTS = 3
+
+#: The coverage advice from `7.md:732`, as three numbers the coverage check can
+#: compute with. The ratio is the "remove the beginning period with coverage
+#: lower than 60% of your final stock count" rule; the two counts are the
+#: weight-test failure shapes named in the same paragraph.
+COVERAGE_MIN_RATIO_OF_FINAL = 0.60
+COVERAGE_MIN_SIDE_COUNT = 10
+COVERAGE_MIN_TOTAL_COUNT = 20
+
 CITATIONS = {
     "PROFILE_VERSION": "docs/backend/B1.md:3", "MULTISIM_MIN_CHILDREN": "2.md:4826",
     "MULTISIM_MAX_CHILDREN": "2.md:4826", "MULTISIM_MAX_PARENTS": "2.md:2982",
@@ -69,6 +135,19 @@ CITATIONS = {
     "TIER_ACCESS": "2.md:4331", "CURRENT_TIER": "6.md:account-state",
     "TOKEN_EXPIRY_MAX_SECONDS": "2.md:4674", "BIOMETRIC_REAUTH_HOURS": "2.md:4583",
     "BIOMETRIC_401_HAS_LOCATION": "2.md:4583", "BRAINLABS_SEPARATE_SESSION": "platform/brainlabs_sdk.md:session",
+    "SHRINK_LADDER": "docs/backend/B7_EXPANDED.md:§6.5",
+    "POLL_INTERVAL_FALLBACK_SECONDS": "docs/backend/B7_EXPANDED.md:§21",
+    "POLL_INTERVAL_MIN_SECONDS": "docs/backend/B7_EXPANDED.md:§21",
+    "PARENT_PROGRESS_STALE_SECONDS": "docs/backend/B7_EXPANDED.md:§25",
+    "PARENT_POLL_MAX_SECONDS": "docs/backend/B7_EXPANDED.md:§25",
+    "RETRY_AFTER_MANDATORY": "2.md:4870",
+    "RECORD_SET_COUNT": "2.md:4940",
+    "RESOURCE_ERROR_PHRASES": "2.md:3021",
+    "CHILD_FETCH_MAX_ATTEMPTS": "docs/backend/B7_EXPANDED.md:§21",
+    "RECORD_SET_FETCH_MAX_ATTEMPTS": "docs/backend/B7_EXPANDED.md:§21",
+    "COVERAGE_MIN_RATIO_OF_FINAL": "7.md:732",
+    "COVERAGE_MIN_SIDE_COUNT": "7.md:732",
+    "COVERAGE_MIN_TOTAL_COUNT": "7.md:732",
 }
 from .thresholds import CITATIONS as _THRESHOLD_CITATIONS
 CITATIONS.update(_THRESHOLD_CITATIONS)

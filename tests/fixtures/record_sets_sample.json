@@ -1,0 +1,239 @@
+{
+  "_comment": [
+    "B7_EXPANDED.md §3.2: all 19 names with mixed availability.",
+    "Bodies are the platform's own `{schema:{name,title,properties[]}, records[[...]]}` shape",
+    "(2.md:5077), so `packet_schema.decode` is exercised against real column names rather than",
+    "against a shape invented here.",
+    "",
+    "The mix is deliberate: AVAILABLE for the sets a decision needs, MISSING for two the",
+    "platform answered 404 on, NOT_FETCHED for the rest. §25's rule is that none of those three",
+    "means fine, so a test asserts all three appear and that the packet's `missing_evidence`",
+    "names every one that is not AVAILABLE.",
+    "",
+    "`daily-pnl` is the only correlation basis (§9.2). `pnl` is here as AVAILABLE precisely so a",
+    "test can prove the builder still refuses to correlate on it."
+  ],
+  "alpha_id": "ALPHA-0001",
+  "index": {
+    "_comment": "GET /alphas/<id>/recordsets -- 2.md:4940's own `{count, results:[{name,title}]}`",
+    "http_status": 200,
+    "body": {
+      "count": 12,
+      "results": [
+        {"name": "pnl", "title": "PnL"},
+        {"name": "sharpe", "title": "Sharpe"},
+        {"name": "turnover", "title": "Turnover"},
+        {"name": "daily-pnl", "title": "Daily PnL"},
+        {"name": "yearly-stats", "title": "Yearly Stats"},
+        {"name": "coverage", "title": "Coverage of Universe"},
+        {"name": "coverage-by-industry", "title": "Coverage by Industry"},
+        {"name": "coverage-by-sector", "title": "Coverage by Sector"},
+        {"name": "sharpe-by-capitalization", "title": "Sharpe by Capitalization"},
+        {"name": "average-size-by-industry", "title": "Average Size by Industry"},
+        {"name": "average-size-by-sector", "title": "Average Size by Sector"},
+        {"name": "pnl-by-industry", "title": "PnL by Industry"}
+      ]
+    },
+    "note": "twelve of nineteen listed, and all nine the scenario asks for are among them -- so every availability below comes from a read rather than from the index. The seven unlisted are also unrequested, which makes them NOT_FETCHED for the plainer reason: nobody asked. An unlisted set that *is* asked for is MISSING with SET_NOT_LISTED, because a listing that omits a set is the platform saying so (F-21)."
+  },
+  "availability": {
+    "pnl": "AVAILABLE",
+    "sharpe": "AVAILABLE",
+    "turnover": "AVAILABLE",
+    "daily-pnl": "AVAILABLE",
+    "yearly-stats": "AVAILABLE",
+    "coverage": "AVAILABLE",
+    "coverage-by-industry": "MISSING",
+    "coverage-by-sector": "MISSING",
+    "average-size-by-industry": "NOT_FETCHED",
+    "average-size-by-sector": "NOT_FETCHED",
+    "average-size-by-capitalization": "NOT_FETCHED",
+    "pnl-by-industry": "NOT_FETCHED",
+    "pnl-by-sector": "NOT_FETCHED",
+    "pnl-by-capitalization": "NOT_FETCHED",
+    "sharpe-by-industry": "NOT_FETCHED",
+    "sharpe-by-sector": "NOT_FETCHED",
+    "sharpe-by-capitalization": "UNKNOWN",
+    "average-value-by-industry": "NOT_FETCHED",
+    "average-value-by-sector": "NOT_FETCHED"
+  },
+  "sets": {
+    "daily-pnl": {
+      "http_status": 200,
+      "body": {
+        "schema": {
+          "name": "daily-pnl",
+          "title": "Daily PnL",
+          "properties": [
+            {"name": "date", "title": "Date", "type": "date"},
+            {"name": "pnl", "title": "PnL", "type": "double"}
+          ]
+        },
+        "records": [
+          ["2019-01-02", 12500.0],
+          ["2019-01-03", 11980.5],
+          ["2019-01-04", 13240.25],
+          ["2019-01-07", 13010.0],
+          ["2019-01-08", 14105.75]
+        ]
+      },
+      "note": "the correlation basis. Five rows, so `sample_count` is 5 and the window is 2019-01-02..2019-01-08 -- both read from the series, neither assumed"
+    },
+    "pnl": {
+      "http_status": 200,
+      "body": {
+        "schema": {
+          "name": "pnl",
+          "title": "PnL",
+          "properties": [
+            {"name": "date", "title": "Date", "type": "date"},
+            {"name": "pnl", "title": "Cumulative PnL", "type": "double"}
+          ]
+        },
+        "records": [
+          ["2019-01-02", 12500.0],
+          ["2019-01-03", 24480.5],
+          ["2019-01-04", 37720.75],
+          ["2019-01-07", 50730.75],
+          ["2019-01-08", 64836.5]
+        ]
+      },
+      "note": "2.md:3077 -- cumulative, and it looks exactly like a series. Available and still refused as a correlation basis; the values here are the running sum of daily-pnl above, which is what makes correlating on it produce a high, meaningless number"
+    },
+    "coverage": {
+      "http_status": 200,
+      "body": {
+        "schema": {
+          "name": "coverage",
+          "title": "Coverage of Universe",
+          "properties": [
+            {"name": "date", "title": "Date", "type": "date"},
+            {"name": "instruments", "title": "Instruments", "type": "integer"}
+          ]
+        },
+        "records": [
+          ["2019-01-02", 1420],
+          ["2019-01-03", 2100],
+          ["2019-01-04", 2780],
+          ["2019-01-07", 2910],
+          ["2019-01-08", 2950]
+        ]
+      },
+      "note": "7.md:732 -- the first row is 1420 against a final 2950, which is 48% and below the 60% rule, so the coverage verdict is computable and negative. The ramp is what a real universe entry looks like"
+    },
+    "yearly-stats": {
+      "http_status": 200,
+      "body": {
+        "schema": {
+          "name": "yearly-stats",
+          "title": "Yearly Stats",
+          "properties": [
+            {"name": "year", "title": "Year", "type": "integer"},
+            {"name": "pnl", "title": "PnL", "type": "double"},
+            {"name": "bookSize", "title": "Book Size", "type": "double"},
+            {"name": "longCount", "title": "Long Count", "type": "integer"},
+            {"name": "shortCount", "title": "Short Count", "type": "integer"},
+            {"name": "turnover", "title": "Turnover", "type": "double"},
+            {"name": "returns", "title": "Returns", "type": "double"},
+            {"name": "drawdown", "title": "Drawdown", "type": "double"},
+            {"name": "margin", "title": "Margin", "type": "double"},
+            {"name": "sharpe", "title": "Sharpe", "type": "double"},
+            {"name": "fitness", "title": "Fitness", "type": "double"}
+          ]
+        },
+        "records": [
+          [2019, 148000.0, 20000000.0, 1480, 1470, 0.31, 0.148, -0.062, 0.0021, 1.42, 1.18],
+          [2020, 96000.0, 20000000.0, 1455, 1462, 0.34, 0.096, -0.111, 0.0014, 0.91, 0.63]
+        ]
+      },
+      "note": "the property names here are the platform's own and are NOT documented in 2.md's record-set section, which is why every packet built from this set carries an `unverified_items` entry saying so rather than treating the labels as known"
+    },
+    "sharpe": {
+      "http_status": 200,
+      "body": {
+        "schema": {
+          "name": "sharpe",
+          "title": "Sharpe",
+          "properties": [
+            {"name": "date", "title": "Date", "type": "date"},
+            {"name": "sharpe", "title": "Sharpe", "type": "double"}
+          ]
+        },
+        "records": [["2019-01-08", 1.42]]
+      }
+    },
+    "turnover": {
+      "http_status": 200,
+      "body": {
+        "schema": {
+          "name": "turnover",
+          "title": "Turnover",
+          "properties": [
+            {"name": "date", "title": "Date", "type": "date"},
+            {"name": "turnover", "title": "Turnover", "type": "double"}
+          ]
+        },
+        "records": [["2019-01-08", 0.31]]
+      }
+    },
+    "coverage-by-industry": {
+      "http_status": 404,
+      "body": null,
+      "note": "a 404 on a record set is an ANSWER, not a retry (unlike a child 404). It becomes MISSING with reason SET_ABSENT after exactly one read"
+    },
+    "coverage-by-sector": {
+      "http_status": 404,
+      "body": null,
+      "note": "same"
+    },
+    "sharpe-by-capitalization": {
+      "http_status": 500,
+      "body": null,
+      "note": "a 5xx IS retried, up to RECORD_SET_FETCH_MAX_ATTEMPTS, and then becomes UNKNOWN -- never MISSING. We do not know whether the platform has it"
+    }
+  },
+  "malformed": {
+    "_comment": "each of these must be a refusal, never a partial accept (S-9)",
+    "no_schema": {
+      "body": {"records": [["2019-01-02", 1.0]]},
+      "expected": "MalformedResponse",
+      "why": "positional rows with no column names cannot be addressed by name at all"
+    },
+    "no_properties": {
+      "body": {"schema": {"name": "daily-pnl"}, "records": []},
+      "expected": "MalformedResponse"
+    },
+    "duplicate_column": {
+      "body": {
+        "schema": {"name": "daily-pnl", "properties": [{"name": "date", "type": "date"}, {"name": "date", "type": "date"}]},
+        "records": [["2019-01-02", "2019-01-02"]]
+      },
+      "expected": "MalformedResponse",
+      "why": "column() would return whichever came first, which is the silent mix-up the by-name lookup exists to prevent"
+    },
+    "row_too_narrow": {
+      "body": {
+        "schema": {"name": "daily-pnl", "properties": [{"name": "date", "type": "date"}, {"name": "pnl", "type": "double"}]},
+        "records": [["2019-01-02"]]
+      },
+      "expected": "MalformedResponse",
+      "why": "padding the row would turn a missing measurement into a measured None"
+    },
+    "wrong_set_returned": {
+      "expected_name": "coverage",
+      "body": {
+        "schema": {"name": "turnover", "properties": [{"name": "date", "type": "date"}, {"name": "turnover", "type": "double"}]},
+        "records": [["2019-01-08", 0.31]]
+      },
+      "expected": "MalformedResponse",
+      "why": "a coverage ratio computed from a turnover series is a plausible-looking number from the wrong data"
+    },
+    "unnamed_property": {
+      "body": {
+        "schema": {"name": "coverage", "properties": [{"type": "date"}]},
+        "records": [["2019-01-02"]]
+      },
+      "expected": "MalformedResponse"
+    }
+  }
+}

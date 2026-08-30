@@ -4,9 +4,12 @@ import sqlite3
 import pytest
 
 from core.governance import (
+    BASE_LOSER_OUTCOMES,
     LOCAL_PATHS,
     LOSER_OUTCOMES,
+    REMOTE_CHILD_LOSER_OUTCOMES,
     REMOTE_PATHS,
+    UNRESOLVED_OUTCOMES,
     AttemptLedger,
     BudgetGate,
     classify_path,
@@ -143,7 +146,44 @@ def test_count_includes_losers_by_default(tmp_path):
     assert default.prescreen_rejected == 1
     survivors = ledger.count("f", include_losers=False)
     assert int(survivors) == 2 and survivors.include_losers is False
-    assert {attempt.outcome for attempt in ledger.losers("f")} == LOSER_OUTCOMES
+    assert {attempt.outcome for attempt in ledger.losers("f")} == BASE_LOSER_OUTCOMES
+    assert BASE_LOSER_OUTCOMES <= LOSER_OUTCOMES
+    assert default.unresolved == 0
+
+
+def test_platform_child_statuses_are_losers_and_unknown_is_neither(tmp_path):
+    """B7 writes one row per multisim child carrying the platform's own status verbatim.
+
+    Four of those words mean the trial produced nothing, so they have to be losers or a
+    batch of failed children would inflate the survivor count. ``UNKNOWN`` -- a child B7
+    asked about and could not read -- is deliberately neither: it is counted as a trial
+    but claimed as neither a hit nor a miss.
+    """
+    gate = _gate(tmp_path)
+    outcomes = (
+        ("COMPLETE", "REMOTE_MULTISIM"),
+        ("WARNING", "REMOTE_MULTISIM"),
+        ("ERROR", "REMOTE_MULTISIM"),
+        ("TIMEOUT", "REMOTE_MULTISIM"),
+        ("FAIL", "REMOTE_MULTISIM"),
+        ("CANCELLED", "REMOTE_MULTISIM"),
+        ("UNKNOWN", "REMOTE_MULTISIM"),
+    )
+    for index, (outcome, path) in enumerate(outcomes):
+        gate.record_attempt(
+            "f", outcome=outcome, simulation_path=path, config_hash=str(index)
+        )
+    ledger = AttemptLedger(tmp_path / "g.db")
+    default = ledger.count("f")
+    assert int(default) == 7 and default.remote == 7
+    assert default.losers == 4
+    assert default.unresolved == 1
+    assert {attempt.outcome for attempt in ledger.losers("f")} == REMOTE_CHILD_LOSER_OUTCOMES
+    assert [attempt.outcome for attempt in ledger.unresolved("f")] == ["UNKNOWN"]
+    survivors = ledger.count("f", include_losers=False)
+    assert int(survivors) == 2, "COMPLETE and WARNING; UNKNOWN is not a survivor"
+    assert {attempt.outcome for attempt in ledger.attempts("f") if attempt.is_unresolved} == UNRESOLVED_OUTCOMES
+    assert not (LOSER_OUTCOMES & UNRESOLVED_OUTCOMES)
 
 
 def test_by_path_separates_remote_and_local_counts(tmp_path):

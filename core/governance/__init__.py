@@ -1,9 +1,12 @@
 """B5 statistical governance: preregistration, budgets, and evidence integrity."""
 
 from .attempt_ledger import (
+    BASE_LOSER_OUTCOMES,
     LOCAL_PATHS,
     LOSER_OUTCOMES,
+    REMOTE_CHILD_LOSER_OUTCOMES,
     REMOTE_PATHS,
+    UNRESOLVED_OUTCOMES,
     Attempt,
     AttemptLedger,
     TrialCount,
@@ -51,6 +54,7 @@ from .preregistration import FROZEN_FIELDS, PreregistrationRecord, Preregistrati
 __all__ = [
     "Attempt", "AttemptLedger", "TrialCount", "classify_path",
     "LOSER_OUTCOMES", "REMOTE_PATHS", "LOCAL_PATHS",
+    "BASE_LOSER_OUTCOMES", "REMOTE_CHILD_LOSER_OUTCOMES", "UNRESOLVED_OUTCOMES",
     "BudgetGate", "BudgetState", "ProgramBudgetState", "Refusal", "Reservation",
     "CalibrationPrior", "Distribution", "RealAlphaRecord", "annual_sharpe_decay",
     "empirical_os_is_ratio", "parse_real_alphas", "seed_calibration",

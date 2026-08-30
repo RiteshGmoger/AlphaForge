@@ -58,10 +58,63 @@ B6_OPERATIONAL_EVENT_TYPES = (
 )
 
 
+#: `B7_EXPANDED.md` §10's twenty-six simulation-engine events, in that document's
+#: order: the packer's two, the submission journal's four, the quarantine's three,
+#: the poller's five, the child fan-out's four, the shrink ladder's two, evidence's
+#: four, BrainLabs' two, and the two refusals that are never a normal outcome.
+#:
+#: `SCREAMING_SNAKE` for the same reason B6 kept it: the name in an event row is
+#: the name a human greps for in `B7.md`, and translating it here would break that
+#: link to buy nothing but a cosmetic convention.
+B7_EVENT_TYPES = (
+    "BATCH_PACKED", "CANDIDATE_UNPACKABLE",
+    "SUBMISSION_INTENT_RECORDED", "SUBMISSION_SENT", "SUBMISSION_REJECTED", "SUBMISSION_UNKNOWN",
+    "QUARANTINE_OPENED", "RECONCILIATION_ATTEMPTED", "QUARANTINE_RESOLVED",
+    "PARENT_POLLED", "RETRY_AFTER_ABSENT", "PARENT_TERMINAL", "CHILDREN_PENDING",
+    "STALE_POLL_DETECTED",
+    "CHILD_RESOLVED", "CHILD_WARNING", "CHILD_ERROR_LOCATED",
+    "RESOURCE_SHRINK", "SHRINK_RECLASSIFIED",
+    "RECORD_SET_FETCHED", "PACKET_BUILT", "COVERAGE_VERDICT", "CORRELATION_BASIS_REFUSED",
+    "LOCAL_SCREEN_RECORDED", "LOCAL_SDK_UNAVAILABLE",
+    "DETERMINISM_VIOLATION",
+)
+
+#: The operational events B7 emits that §10's table does not name, registered for
+#: the same reason B6's were: an unregistered event type raises in
+#: ``EventEnvelope.__post_init__``, so the only alternative to registering these
+#: is not recording the state at all.
+#:
+#: ``RETRY_AFTER_UNPARSEABLE`` is deliberately separate from §10's
+#: ``RETRY_AFTER_ABSENT``. Both make the poller fall back to a configured
+#: interval, but "the platform said nothing" and "the platform said something
+#: this parser does not understand" are different facts, and only the second is a
+#: contract surprise. ``PARENT_POLL_ABANDONED`` records reaching the poll ceiling
+#: — it precedes a ``QUARANTINE_OPENED`` and is never itself a verdict on the
+#: simulation. ``AUTH_REQUIRED`` is §19 rule 7's own word: B7 may not
+#: re-authenticate, so the only thing it can do with a `401`/`403` is hold and say
+#: so — and if that cannot be recorded, the operator learns nothing and the batch
+#: looks like a read failure.
+#:
+#: ``SUBMISSION_DEFERRED`` is F-29/D-3's own record. Backoff is enforced in
+#: `sim_submission_journal.next_attempt_not_before` rather than in B4's queue,
+#: and writing that timestamp is not a journal *transition* — the attempt stays
+#: `INTENT` — so there is no state change for an operator to read it off. Without
+#: this event, "why has this batch not been retried for ten minutes" has no
+#: answer anywhere in the record.
+B7_OPERATIONAL_EVENT_TYPES = (
+    "PARENT_REGISTERED", "SUBMISSION_RESOLVED", "CHILD_FANOUT_COMPLETED",
+    "RETRY_AFTER_UNPARSEABLE", "PARENT_POLL_ABANDONED", "RECORD_SET_FETCH_FAILED",
+    "AUTH_REQUIRED", "SUBMISSION_DEFERRED",
+)
+
+
 # The UI's historical contract has 34 names; B2 adds seven deterministic event
 # types. B2 keeps that compatibility fact explicit instead of fabricating a missing
 # baseline event from the contradictory prose count.
-EVENT_TYPES = BASE_EVENT_TYPES + NEW_EVENT_TYPES + B6_EVENT_TYPES + B6_OPERATIONAL_EVENT_TYPES
+EVENT_TYPES = (
+    BASE_EVENT_TYPES + NEW_EVENT_TYPES + B6_EVENT_TYPES + B6_OPERATIONAL_EVENT_TYPES
+    + B7_EVENT_TYPES + B7_OPERATIONAL_EVENT_TYPES
+)
 
 
 @dataclass(frozen=True)

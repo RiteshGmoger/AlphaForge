@@ -13,6 +13,7 @@ Run with:
 from __future__ import annotations
 
 import os
+import sqlite3
 import tempfile
 import unittest
 
@@ -190,6 +191,75 @@ class TestTrialRecordStorage(unittest.TestCase):
         # try to re-apply migration 1.
         second = TrialRecordStorage(self.db_path)
         second.close()
+
+    def test_b7_migration_is_additive_and_nullable_for_legacy_rows(self) -> None:
+        """Migration 10 keeps pre-B7 records readable with NULL provenance."""
+        legacy = TrialRecord(
+            trial_id=new_trial_id(),
+            created_at=utcnow_iso(),
+            expression_text="rank(close)",
+            metrics={"sharpe": 0.2},
+            final_decision="submitted",
+        )
+        self.store.create_trial(legacy)
+        fetched = self.store.get_trial(legacy.trial_id)
+        self.assertIsNotNone(fetched)
+        assert fetched is not None
+        self.assertIsNone(fetched.simulation_path)
+        self.assertIsNone(fetched.quota_cost)
+        self.assertIsNone(fetched.parent_simulation_id)
+        self.assertIsNone(fetched.child_index)
+        version = self.store._conn.execute(
+            "SELECT MAX(version) AS version FROM schema_migrations"
+        ).fetchone()["version"]
+        self.assertEqual(version, 10)
+
+    def test_b7_provenance_round_trips_and_child_slots_are_unique(self) -> None:
+        """A multisim child coordinate persists and cannot be claimed twice."""
+        parent = "parent-sim-1"
+        first = TrialRecord(
+            trial_id=new_trial_id(),
+            created_at=utcnow_iso(),
+            expression_text="rank(close)",
+            final_decision="submitted",
+            simulation_path="REMOTE_API",
+            quota_cost=1,
+            parent_simulation_id=parent,
+            child_index=0,
+        )
+        self.store.create_trial(first)
+        fetched = self.store.get_trial(first.trial_id)
+        self.assertIsNotNone(fetched)
+        assert fetched is not None
+        self.assertEqual(
+            (fetched.simulation_path, fetched.quota_cost,
+             fetched.parent_simulation_id, fetched.child_index),
+            ("REMOTE_API", 1, parent, 0),
+        )
+        duplicate = TrialRecord(
+            trial_id=new_trial_id(),
+            created_at=utcnow_iso(),
+            expression_text="rank(open)",
+            final_decision="submitted",
+            simulation_path="REMOTE_API",
+            quota_cost=1,
+            parent_simulation_id=parent,
+            child_index=0,
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.create_trial(duplicate)
+
+    def test_b7_child_index_requires_parent_and_nonnegative_values(self) -> None:
+        with self.assertRaises(ValueError):
+            TrialRecord(
+                trial_id=new_trial_id(), created_at=utcnow_iso(),
+                expression_text="rank(close)", child_index=0,
+            )
+        with self.assertRaises(ValueError):
+            TrialRecord(
+                trial_id=new_trial_id(), created_at=utcnow_iso(),
+                expression_text="rank(close)", parent_simulation_id="p", child_index=-1,
+            )
 
 
 if __name__ == "__main__":

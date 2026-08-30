@@ -17,9 +17,11 @@ authoritative document wins and this file must be corrected.
 ## Current State
 
 - Current implementation track: AlphaForge backend/control plane.
-- Current stage: backend/control-plane implementation, B6 complete and verified.
+- Current stage: backend/control-plane implementation, B7 code scope complete and verified;
+  B7's human-only §36 signoff items remain open.
 - Completed UI parts: Part 1, Part 2, Part 3, Part 4, Part 5, Part 6, and Part 7.
-- Current checkpoint: UI Parts 1–7 and backend B0 through B6 are complete and verified.
+- Current checkpoint: UI Parts 1–7 and backend B0 through B7 are complete and verified for
+  their code scope. B8 has not been started.
 - Current UI state: Tkinter shell integrated into the existing miner; all AlphaForge
   feature data is still explicitly fixture-only. B3 ships
   `Quartermaster.quartermaster_dto()`, which returns real SQLite-backed state with
@@ -213,7 +215,150 @@ definition change, so it was recorded rather than made unilaterally.
 `register_b6_handlers` in `core/fields/service.py` remains exported but not wired by a
 runtime registrar in this checkout; this is integration plumbing, not a B6 contract gap.
 
-The exact next backend task remains B7.
+The exact next backend task after the human B7 signoff items is B8.
+
+### B7 Simulation Engine & Multisim — IMPLEMENTATION COMPLETE, HUMAN SIGNOFF OPEN, 2026-08-30
+
+Implementation and automated verification are complete, and §36.1's acceptance bar is now
+machine-checked. Current real numbers: full repository suite `2921 passed, 1 skipped,
+5 pre-existing warnings`; the focused B7 pack `1591 passed, 1 skipped`; the expanded pack
+(`tests/test_b7_expanded_contracts.py` + `tests/test_b7_spec_cases.py`) `52 passed`. The one
+skip excludes the redactor module's own URL-pattern description from a literal scan; the
+adjacent behavioural test verifies that URL text is removed.
+
+**§36.1's bar is now parsed, not asserted.** Two evidence documents index all 282 rows, and
+each is read by a test that resolves every `tests/<file>.py::<function>` citation against the
+cited module's AST:
+
+- `docs/backend/B7_SPEC_CASE_MAP.md` — §14's cases 1–60 and §32's cases 61–168, guarded by
+  `tests/test_b7_spec_cases.py::test_every_spec_case_has_a_named_home`. Computed by the guard:
+  146 pre-covered, 22 newly cited, 7 with no prior home, 11 rows carrying a divergence.
+- `docs/backend/B7_EXPANDED_COVERAGE_MAP.md` — I-01…I-22, P-1…P-6, N-01…N-52, SEC-01…SEC-24,
+  A-1…A-10 and §35.2, guarded by three tests in `tests/test_b7_expanded_contracts.py`
+  (`test_every_expanded_identifier_has_a_named_home`,
+  `test_every_paired_id_lists_both_halves`, `test_every_node_id_in_the_coverage_map_exists`).
+  The claimed id set must equal §36.1's exactly — a missing id fails, and so does an invented
+  one.
+
+`scripts/b7_review_gate.py` is the one command that re-checks all of it (`--quick` for
+expanded + focused, no flag for the full regression), writing evidence to
+`docs/backend/b7_review_last_run.json`. Its own parser and baselines are tested in
+`tests/test_b7_review_gate.py`, including an assertion that every `tests/test_b7_*.py` module
+on disk is named by the focused step, so a new B7 test file cannot go unrun on `--quick`.
+
+The durable implementation summary, the eight spec deviations the modules' docstrings promise
+are "recorded in `B7_RESULTS.md`", the ten case-level divergences, residual risks, and the
+six human-only acceptance items are in `docs/backend/B7_RESULTS.md`. The historical
+construction notes below are retained for context, but their old "remaining work" checklist is
+superseded by that result document.
+
+**Landed and verified.** Three additive dependency changes: 19 B1 constants in
+`core/worldquant/capability_profile.py` each with a `CITATIONS` row, B2's `Retry-After`
+parsing reused rather than reimplemented, and 26 + 7 B7 event types registered in
+`core/contracts/events.py` (`tests/test_contracts_events.py` now asserts the group counts
+and the 105 total; it previously asserted 72 and had to be updated in the same change).
+Twelve pure modules under `core/simulation/`, then `sim_store.py` complete with
+`tests/test_b7_sim_store.py` at 77 passing, then `submission_journal.py`,
+`unknown_state.py`, `multisim_client.py`, `parent_poller.py`, and `child_fanout.py`.
+`status_map.py` and `contracts.py` were widened by exactly one value for the fan-out —
+see below. Then `reconciler.py` (§9.10's `reconcile` plus §24's twelve-step
+`startup_reconcile`), and the whole of item (c): `sdk_gate.py`, `brainlabs_screen.py`,
+`core/evidence/record_sets.py`, `core/evidence/packet_builder.py`, and both `__init__.py`
+files. Both new packages are regular packages now and the suite is unchanged by it. Then item
+(d): `core/quartermaster/b7_boundary.py`, the B3 side of the boundary — `B7SubmissionHandle`,
+`ReadOnlyGateway`, `release_sink`, and the `boundary_for` factory that builds all three and
+runs B7's own `refuse_session_shaped` against the handle before returning it.
+
+**Three decisions made while writing item (d),** for `B7_RESULTS.md`:
+
+1. **A `401`/`403` is returned, not raised; a biometric `401` is raised.** `classify` already
+   maps `AUTH_STATUSES` to a `RETRYABLE` hold and `record_sets._read` already emits its own
+   `AUTH_REQUIRED` event before raising, so a gateway that raised on any auth status would jump
+   over its callers' bookkeeping. The one auth case that cannot be expressed as a status —
+   B2's biometric interaction, a `401` carrying a `Location` — becomes `AuthRequired` with
+   `reason_code="AUTH_INTERACTION_REQUIRED"`, raised `from None` so the persona URL inside
+   `AuthInteractionRequired`'s message stays out of the chained traceback (§19 rules 4 and 11).
+2. **A stored `progress_url` is host-checked, and a failed check is a transport failure.**
+   S-4 says never build or edit one; it does not say trust one that came back out of a
+   database. A URL whose host is not `api.worldquantbrain.com` over `https` is refused before
+   any request, and returned as `transport="CRASH"` with `PROGRESS_URL_OFF_PLATFORM` — which
+   `classify` reads as `UNKNOWN`, the honest verdict about a parent whose only address we no
+   longer trust. Raising would end the whole polling lap for every other parent in it.
+3. **An unparsable body is `MALFORMED_RESPONSE` only on a 2xx.** A `404` or `502` carrying an
+   HTML error page is a clear answer with a noisy body, and overwriting its `reason_code` with
+   a parse complaint would hide the status from `classify`. Over the byte cap the body is
+   dropped entirely rather than clipped (S-9): a half-read record set that decoded cleanly
+   would produce a packet hash over partial evidence.
+
+**One defect found and fixed while writing item (d).** `core/simulation/contracts.py` imported
+`Reservation`, `Refusal`, `CacheHit` and `SubmissionResult` from B3 eagerly (§13's rule that B7
+borrows B3's types rather than declaring parallel ones). That chain runs
+`core.quartermaster.quartermaster` → `core.credential_manager` → `import requests`, so
+`import core.simulation.contracts` put an HTTP library in the interpreter of every B7 module.
+S-1's letter survived it — no B7 *file* imports one — but SEC-01's intent is that an HTTP
+client is not *reachable*. The four names now resolve through a PEP 562 module `__getattr__`,
+so `from core.simulation.contracts import Reservation` still returns B3's one definition and
+still costs nothing to the modules that never touch it. Verified module by module: all 19 files
+under `core/simulation/` and all 6 under `core/evidence/` now import with `requests` absent
+from `sys.modules`.
+
+**Four decisions made while writing item (c),** for `B7_RESULTS.md`:
+
+1. `sdk_gate.SDK_MODULES` is `("brain", "wqb", "brainlabs")` — three plausible import names,
+   because no document names the module the BrainLabs SDK ships as. The flag is read from a
+   caller-supplied mapping rather than the environment, so §19 rule 3's "reads no environment
+   variable" holds by construction. `LocalScreener._run`'s default SDK arm raises
+   `LOCAL_SCREEN_FAILED` with §10.6's real reason — `generate_alpha_matrix` takes a decorated
+   Python function, so a FASTEXPR config cannot be screened locally without a translation step
+   that does not exist — rather than guessing at an SDK signature.
+2. `record_sets.fetch` reads the index (`GET /alphas/<id>/recordsets`) **first**, and a failed
+   index read is not fatal: without it we do not know what the platform has, so unfetched sets
+   stay `UNKNOWN` rather than becoming `MISSING`. `MISSING` is written on exactly two
+   platform statements — a `404` on the set, or an index that lists the others and not this
+   one (F-21). A record-set `404` is **not** retried, unlike a child `404`: on a set the
+   platform is answering, not contradicting a `children[]` array it just issued.
+3. `packet_builder.assemble` takes four keywords §9.7's signature does not list —
+   `config_hash` (a `ChildResult` carries a `correlation_id`, not a config hash, and the
+   packet field is mandatory), `tables` (a `RecordSetRef` has no rows, so the coverage ratio
+   and the PnL series are otherwise uncomputable), `created_at` (reading a clock would make
+   the same inputs hash differently), and `schema_version` (E-26's late set becomes a new
+   packet at a new version). `smoothing` and `missing_evidence` are parameters only so that
+   passing `"EWMA"` or an explicit `None` is a refusal with a reason code.
+4. Record sets are emitted **sorted by name**, because `SimStore.record_sets_for` reads them
+   back `ORDER BY set_name` and §24 step 11 rehashes from that read. Built in the platform's
+   listing order, every packet would report a `DETERMINISM_VIOLATION` on the next boot.
+   Related finding: `schema_version` is not in `PACKET_HASHED_FIELDS`, so an E-26 re-issue
+   over *identical* evidence gets a new `packet_id` and the *same* `packet_hash` — which is
+   the honest reading, since the hash covers the evidence and not the envelope.
+
+**Three decisions made while writing `child_fanout.py`,** all of which belong in
+`B7_RESULTS.md` when it is written:
+
+1. `UNKNOWN` is a ninth *child* status and it is B7's own word, admitted by
+   `status_map.map_child_status` and nowhere else. `map_status` still raises on it, so a
+   platform response literally carrying `"UNKNOWN"` is still F-13 news. `sim_child.status`
+   has no `CHECK`, so the database already allowed it; the dataclass was the only obstacle.
+2. The B5 ledger row is written **before** the `sim_child` row. §23.1 wants one transaction
+   and they are two databases, so one goes first: a counted trial with no child row is
+   repaired by the resume, because `BudgetGate.record_attempt`'s `attempt_key` is
+   idempotent and B7 passes the child's own platform id as that key. A child row with no
+   ledger row is a permanently uncounted trial (I3), because `next_child_index` skips a
+   resolved index. One order is recoverable and the other is not.
+3. A `401`/`403` on a child GET is **not** a child outcome. §19 rule 7 makes it a hold, so
+   `ChildFanout` raises the new `AuthRequired`, emits the newly registered `AUTH_REQUIRED`
+   event, opens no quarantine and takes no journal edge. Recording it as an `UNKNOWN` child
+   would write a permanent claim about a simulation that in fact finished, once per
+   remaining child. Leaving the journal in `SENT` is what makes the job re-runnable after
+   B2 fixes the session. A child `404`, by contrast, *is* retried and then becomes
+   `UNKNOWN` — the id came out of the parent's own `children[]`, so a `404` is the platform
+   contradicting itself one endpoint later, whereas a poll `404` is on a `progress_url` the
+   platform handed us and is therefore a definitive negative (F-10, §30.3).
+
+**Resolved ledger item.** B3's legacy `qm_attempt_ledger` remains parent-granular, while B7's
+I3 requirement is satisfied through `BudgetGate.record_attempt(..., attempt_key=...)`, one
+row per child. `LOSER_OUTCOMES` now includes the distinct `ERROR`, `TIMEOUT`, `FAIL`, and
+`CANCELLED` platform outcomes; child `UNKNOWN` remains deliberately unresolved rather than a
+success or loser.
 
 
 ## Completed Parts

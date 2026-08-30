@@ -1,0 +1,63 @@
+{
+  "generated_at": "2026-08-30T08:46:21.678031+00:00",
+  "quick": true,
+  "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python3",
+  "all_ok": true,
+  "steps": [
+    {
+      "name": "expanded",
+      "command": [
+        "/home/ratan/miniconda3/envs/quant/bin/python3",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_b7_expanded_contracts.py",
+        "tests/test_b7_spec_cases.py"
+      ],
+      "returncode": 0,
+      "passed": 52,
+      "failed": 0,
+      "warnings": 0,
+      "duration_seconds": 2.30239,
+      "ok": true,
+      "reason": "ok"
+    },
+    {
+      "name": "focused",
+      "command": [
+        "/home/ratan/miniconda3/envs/quant/bin/python3",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_batch_packer.py",
+        "tests/test_multisim_client.py",
+        "tests/test_resource_shrink.py",
+        "tests/test_parent_poller.py",
+        "tests/test_child_fanout.py",
+        "tests/test_record_sets.py",
+        "tests/test_packet_builder.py",
+        "tests/test_brainlabs_screen.py",
+        "tests/test_reconciler.py",
+        "tests/test_simulation_jobs.py",
+        "tests/test_b7_integration.py",
+        "tests/test_b7_read_models.py",
+        "tests/test_b7_fixtures.py",
+        "tests/test_b7_sim_store.py",
+        "tests/test_b7_atomicity.py",
+        "tests/test_b7_write_discipline.py",
+        "tests/test_b7_security.py",
+        "tests/test_b7_adversarial_pass.py",
+        "tests/test_b7_expanded_contracts.py",
+        "tests/test_b7_spec_cases.py",
+        "tests/test_b7_review_gate.py"
+      ],
+      "returncode": 0,
+      "passed": 1591,
+      "failed": 0,
+      "warnings": 0,
+      "duration_seconds": 6.176802,
+      "ok": true,
+      "reason": "ok"
+    }
+  ]
+}

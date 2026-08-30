@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass, is_dataclass
-from typing import Any, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional
 
 try:
     from .critic.critic_ai import AgentVerdictEnvelope, CriticAI
@@ -54,6 +54,12 @@ except ImportError:  # package import as generation_two.core.research_pipeline
 
 logger = logging.getLogger(__name__)
 
+#: B7's own path token for a multisim batch, spelled the way B5's
+#: `attempt_ledger.REMOTE_PATHS` recognises it. An unrecognised path is counted as
+#: neither remote nor local there, so a typo here would make a whole batch's spend
+#: invisible in the trial count rather than raising.
+REMOTE_BATCH_PATH = "REMOTE_MULTISIM"
+
 
 @dataclass(frozen=True)
 class ScreeningOutcome:
@@ -62,6 +68,33 @@ class ScreeningOutcome:
     rule_verdicts: tuple[RuleVerdict, ...]
     critic_verdict: AgentVerdictEnvelope
     budget_state: Any = None
+
+
+@dataclass(frozen=True)
+class BatchAuthorization:
+    """B5's answer to "may this batch be submitted at all", before B3 is asked.
+
+    Falsy when the statistical budget refuses, so a caller can write
+    ``if not authorization:`` and defer. The refusal is a value rather than an
+    exception because a family that has run out of trials is a schedulable state
+    -- the batch waits for reauthorisation -- not a defect in the job.
+    """
+
+    family_id: Optional[str]
+    child_count: int
+    authorized: bool
+    reservation: Any = None
+    reason_code: str = "AUTHORIZED"
+    detail: str = ""
+    budget_state: Any = None
+    idempotency_key: Optional[str] = None
+
+    @property
+    def reservation_id(self) -> Optional[str]:
+        return getattr(self.reservation, "reservation_id", None)
+
+    def __bool__(self) -> bool:
+        return self.authorized
 
 
 @dataclass(frozen=True)
@@ -395,6 +428,236 @@ class ResearchPipeline:
             )
         budget_state = self.budget_gate.state(self.budget_family_id) if reservation is not None else None
         return ScreeningOutcome(trial_id, accepted, rule_verdicts, critic_verdict, budget_state)
+
+    # -- B7 seam: authorise a remote batch before anything is reserved --------
+
+    def authorize_batch(
+        self,
+        *,
+        child_count: int,
+        hypothesis_version_id: Optional[str] = None,
+        family_id: Optional[str] = None,
+        attempt_key: Optional[str] = None,
+        path: str = REMOTE_BATCH_PATH,
+    ) -> BatchAuthorization:
+        """Consult B5's budget gate for a whole multisim batch (B7.md §12 row 7).
+
+        Called **before** B3 reserves quota or slots, which is the whole point of
+        the seam: a family that is out of trials must be refused while the refusal
+        is still free. Reserved after the Quartermaster instead, a refusal would
+        already have cost a held slot and a quota unit that then need releasing,
+        and §20.1's asymmetry says the release is the dangerous direction.
+
+        One trial per child, not one per batch. A ten-child parent is ten looks at
+        the data (`B7.md:20`), and charging it as one would loosen B5's
+        multiple-comparison correction by a factor of ten -- the exact error the
+        attempt ledger exists to prevent.
+
+        ``attempt_key`` is the crash-retry identity. Supplied, a replay of the same
+        key returns the original reservation instead of reserving a second time;
+        the key convention mirrors ``screen_candidate``'s (``batch:<family>:<key>``)
+        so the two paths cannot collide in the reservation table.
+        """
+        count = int(child_count)
+        if count <= 0:
+            raise ValueError(f"a batch needs at least one child, got {child_count!r}")
+        family = family_id or self.budget_family_id
+        if self.budget_gate is None or not family:
+            if self.governance_required:
+                from .governance.errors import GovernanceNotConfigured
+
+                raise GovernanceNotConfigured(
+                    "B5 statistical governance must be configured before a batch "
+                    "is submitted"
+                )
+            # No gate to consult. Authorised rather than refused, because refusing
+            # here would break every deployment that runs without governance, and
+            # the reason code says plainly that nothing was checked.
+            return BatchAuthorization(
+                family_id=family,
+                child_count=count,
+                authorized=True,
+                reason_code="GOVERNANCE_NOT_CONFIGURED",
+                detail="no budget gate is wired; the batch was not counted",
+            )
+        key = f"batch:{family}:{attempt_key}" if attempt_key else None
+        reservation = self.budget_gate.reserve(
+            family, count, path=path, idempotency_key=key,
+            reference_id=hypothesis_version_id or None,
+        )
+        if not reservation:
+            logger.warning(
+                "statistical budget refused a %s-child batch for family %s: %s",
+                count, family, getattr(reservation, "reason", ""),
+            )
+            return BatchAuthorization(
+                family_id=family,
+                child_count=count,
+                authorized=False,
+                reason_code=str(getattr(reservation, "reason_code", "BUDGET_EXHAUSTED")),
+                detail=str(getattr(reservation, "reason", "")),
+                budget_state=self._budget_state(family),
+                idempotency_key=key,
+            )
+        return BatchAuthorization(
+            family_id=family,
+            child_count=count,
+            authorized=True,
+            reservation=reservation,
+            budget_state=self._budget_state(family),
+            idempotency_key=key,
+        )
+
+    def release_batch_authorization(
+        self, authorization: Optional[BatchAuthorization], *, reason: str
+    ) -> bool:
+        """Give back a batch's statistical budget when the batch never happened.
+
+        Only for the definite cases -- B3 refused, the platform rejected the body,
+        the packer dropped the batch. An *unknown* submission outcome keeps its
+        reservation, because a released reservation for a batch that did land is a
+        trial that never gets counted, and an uncounted trial is invisible in
+        every DSR/PBO figure derived from the family (§20.1's asymmetry, restated
+        in statistical terms).
+
+        Returns True when a reservation was actually returned.
+        """
+        if authorization is None or authorization.reservation is None:
+            return False
+        reservation_id = authorization.reservation_id
+        if not reservation_id or self.budget_gate is None:
+            return False
+        try:
+            self.budget_gate.release(reservation_id, reason=reason)
+        except KeyError:
+            # Already consumed or released. Not an error: children that did resolve
+            # consumed it, which is the outcome this method exists to avoid undoing.
+            return False
+        return True
+
+    def budget_ledger_sink(
+        self,
+        *,
+        family_id: Optional[str] = None,
+        authorization: Optional[BatchAuthorization] = None,
+        default_path: str = REMOTE_BATCH_PATH,
+    ) -> Optional[Callable[[Mapping[str, Any]], Any]]:
+        """B7's ``LedgerSink``: one child (or one local screen) → one B5 attempt.
+
+        B7 cannot see a ``family_id`` and has no business deciding a budget from
+        one, so it writes a narrow row and this adapter supplies the identity and
+        forwards to ``BudgetGate.record_attempt(..., attempt_key=<ledger_row_key>)``.
+
+        The ``ledger_row_key`` B7 supplies is the platform's own simulation id for a
+        child, or the derived ``screen_id`` for a local screen -- never a uuid. That
+        is what makes a retried ``FETCH_CHILD`` job a replay rather than a new
+        trial. A row without one is refused rather than counted, because the
+        alternative is a budget that quietly loosens every time a job retries.
+
+        ``outcome`` is the platform's word verbatim (``COMPLETE``, ``WARNING``,
+        ``ERROR``, ``TIMEOUT``, ``FAIL``, ``CANCELLED``, ``UNKNOWN``) or
+        ``LOCAL_SCREEN``; B5's ``LOSER_OUTCOMES`` and ``UNRESOLVED_OUTCOMES`` were
+        widened for exactly those words. ``quota_cost`` is deliberately dropped:
+        platform quota and statistical trials are different currencies, and B5
+        counts looks at the data, one per child.
+
+        Returns ``None`` when no gate is wired and governance is not required, so a
+        caller can pass the result straight through to ``SimulationJobs(ledger=...)``.
+        """
+        family = family_id or self.budget_family_id
+        gate = self.budget_gate
+        if gate is None or not family:
+            if self.governance_required:
+                from .governance.errors import GovernanceNotConfigured
+
+                raise GovernanceNotConfigured(
+                    "a B7 ledger sink needs B5's budget gate; free quota is not "
+                    "free statistics"
+                )
+            return None
+        reservation = authorization.reservation if authorization is not None else None
+        reservation_id = getattr(reservation, "reservation_id", None)
+
+        def record(row: Mapping[str, Any]) -> Any:
+            key = str(row.get("ledger_row_key") or "").strip()
+            if not key:
+                raise ValueError(
+                    "a B7 ledger row needs a ledger_row_key -- without it a "
+                    "retried job counts as a fresh statistical trial"
+                )
+            outcome = str(row.get("outcome") or "UNKNOWN")
+            path = str(row.get("simulation_path") or default_path)
+            config_hash = row.get("config_hash")
+            reason = row.get("reason_code")
+            attempt_key = f"{path}:{key}"
+            try:
+                return gate.record_attempt(
+                    family,
+                    outcome=outcome,
+                    simulation_path=path,
+                    config_hash=None if config_hash is None else str(config_hash),
+                    reason=None if reason is None else str(reason),
+                    reservation_id=reservation_id,
+                    attempt_key=attempt_key,
+                )
+            except ValueError:
+                # The batch reservation is spent or gone: every unit it authorised
+                # has already been consumed by an earlier child, or it was released
+                # after a definite failure and a straggler resolved anyway. The
+                # trial still happened, so it is recorded against a fresh unit
+                # rather than dropped -- an over-spent family is visible in
+                # `BudgetState.status`, an uncounted trial is visible nowhere.
+                logger.warning(
+                    "batch reservation %s could not absorb attempt %s; recording "
+                    "it against a fresh unit", reservation_id, attempt_key,
+                )
+                return gate.record_attempt(
+                    family,
+                    outcome=outcome,
+                    simulation_path=path,
+                    config_hash=None if config_hash is None else str(config_hash),
+                    reason=None if reason is None else str(reason),
+                    attempt_key=attempt_key,
+                )
+
+        return record
+
+    def simulation_provenance(self) -> Optional[Callable[[str], Any]]:
+        """B7's ``ProvenanceLookup``: ``family_id`` → the preregistration to cite.
+
+        B7 builds an evidence packet that has to name the frozen preregistration
+        and rule bundle it was judged under, and it must not import B6 to find
+        them. ``None`` when no preregistration store is wired, which B7 reads as
+        ``PROVENANCE_UNAVAILABLE`` and refuses the packet on -- a packet citing a
+        preregistration nobody can produce is worse than no packet.
+        """
+        store = self.preregistrations
+        if store is None:
+            return None
+
+        def lookup(family_id: str) -> Any:
+            try:
+                return store.for_family(str(family_id))
+            except KeyError:
+                return None
+
+        return lookup
+
+    def simulation_seams(self, **kwargs: Any) -> dict[str, Any]:
+        """The three injectables `SimulationJobs` takes from B5/B6, in one call."""
+        return {
+            "ledger": self.budget_ledger_sink(**kwargs),
+            "provenance": self.simulation_provenance(),
+            "family_id": kwargs.get("family_id") or self.budget_family_id,
+        }
+
+    def _budget_state(self, family_id: Optional[str]) -> Any:
+        if self.budget_gate is None or not family_id:
+            return None
+        try:
+            return self.budget_gate.state(family_id)
+        except KeyError:
+            return None
 
     def record_submission_failure(self, trial_id: str, error_message: str) -> None:
         self._patch_metrics(

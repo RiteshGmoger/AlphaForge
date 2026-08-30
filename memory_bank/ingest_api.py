@@ -132,8 +132,17 @@ class MemoryBankWriter:
                 metrics, pnl_series, critic_verdict, defender_verdict,
                 explainer_verdict, leakage_verdict,
                 prompt_config_version, final_decision, parent_trial_ids,
-                archived_at, retention_tier, tracking_status). A key outside that set
+                archived_at, retention_tier, tracking_status,
+                simulation_path, quota_cost, parent_simulation_id,
+                child_index). A key outside that set
                 raises UnknownTrialFieldError.
+
+                The last four are B7's multisim provenance (B7.md §12 rows 5-6)
+                and are all optional and nullable: a single-simulation trial, and
+                every trial written before B7, leaves all four None. They are
+                accepted here rather than only at create time because the legacy
+                flow writes the Trial Record at screening -- before the POST --
+                so none of the four is knowable yet at creation.
             trial_id:
                 - None: create a new record. A fresh trial_id is
                   generated (unless payload already carries one under
@@ -141,7 +150,9 @@ class MemoryBankWriter:
                 - given: patch the existing record. Only
                   critic_verdict, defender_verdict, explainer_verdict,
                   leakage_verdict, final_decision,
-                  metrics, pnl_series, archived_at, retention_tier, tracking_status can be changed
+                  metrics, pnl_series, archived_at, retention_tier,
+                  tracking_status, simulation_path, quota_cost,
+                  parent_simulation_id and child_index can be changed
                   this way -- everything else is write-once in 1.1
                   (see module docstring, gap #2) and raises
                   FieldNotPatchableError. Raises TrialNotFoundError if

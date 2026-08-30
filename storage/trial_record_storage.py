@@ -84,6 +84,19 @@ class TrialRecord:
     retention_tier: str | None = None
     tracking_status: str = "active"
     hypothesis_version_id: str | None = None
+    #: B7's multisim provenance (§12 row 5). All four are `None` on every Trial
+    #: Record written by the single-simulation path and on every record that
+    #: predates B7 -- that is the point of the migration being additive.
+    #:
+    #: ``simulation_path`` is the platform's own progress path, stored verbatim and
+    #: never built or parsed here (S-4). ``quota_cost`` is what B3 charged.
+    #: ``parent_simulation_id`` and ``child_index`` are the coordinates of one
+    #: child inside its multisim parent; a child_index is only meaningful with a
+    #: parent, so the two are validated together below.
+    simulation_path: str | None = None
+    quota_cost: int | None = None
+    parent_simulation_id: str | None = None
+    child_index: int | None = None
 
     def __post_init__(self) -> None:
         if self.final_decision is not None and self.final_decision not in VALID_FINAL_DECISIONS:
@@ -96,6 +109,20 @@ class TrialRecord:
                 f"tracking_status must be one of {VALID_TRACKING_STATUSES}, "
                 f"got {self.tracking_status!r}"
             )
+        # A child_index without a parent is not a coordinate, and the UNIQUE index
+        # cannot catch it: SQLite treats NULLs as distinct, so (NULL, 3) and
+        # (NULL, 3) both insert happily and the second one is a silently duplicated
+        # child. Refusing here is the only place the pair can be checked as a pair.
+        if self.child_index is not None and not self.parent_simulation_id:
+            raise ValueError(
+                "child_index is a coordinate inside a multisim parent, so it needs "
+                f"parent_simulation_id (got child_index={self.child_index!r} with "
+                f"parent_simulation_id={self.parent_simulation_id!r})"
+            )
+        if self.child_index is not None and int(self.child_index) < 0:
+            raise ValueError(f"child_index must be non-negative, got {self.child_index!r}")
+        if self.quota_cost is not None and int(self.quota_cost) < 0:
+            raise ValueError(f"quota_cost must be non-negative, got {self.quota_cost!r}")
 
 
 @dataclass(frozen=True)
@@ -244,6 +271,39 @@ _MIGRATIONS: list[tuple[int, str, list[str]]] = [
             "CREATE INDEX IF NOT EXISTS idx_trial_hyp_version ON trial_records(hypothesis_version_id)",
         ],
     ),
+    (
+        10,
+        "record B7's multisim provenance on the Trial Record",
+        [
+            # All four are nullable with no default, which is B7.md §12 row 5's
+            # requirement stated as SQL: every Trial Record written before B7 keeps
+            # working with NULL in all four, so the existing suite is unaffected.
+            #
+            # `simulation_path` is the platform-given progress path and is *stored*,
+            # never constructed or parsed (S-4). `quota_cost` is the units B3
+            # actually charged for this child, which is what makes a per-family
+            # spend question answerable from the Trial Record alone.
+            # `parent_simulation_id` + `child_index` are the multisim coordinates:
+            # without them a batch of ten looks like ten unrelated trials, and
+            # §30.5's "which child of which parent was the TIMEOUT" has no answer.
+            "ALTER TABLE trial_records ADD COLUMN simulation_path TEXT",
+            "ALTER TABLE trial_records ADD COLUMN quota_cost INTEGER",
+            "ALTER TABLE trial_records ADD COLUMN parent_simulation_id TEXT",
+            "ALTER TABLE trial_records ADD COLUMN child_index INTEGER",
+            "CREATE INDEX IF NOT EXISTS idx_trial_parent_simulation "
+            "ON trial_records(parent_simulation_id)",
+            # A plain UNIQUE index, not a partial one. SQLite would happily take
+            # `WHERE parent_simulation_id IS NOT NULL`, and it is tempting because
+            # every pre-B7 row has NULL in both columns -- but a partial index is a
+            # constraint whose existence depends on a predicate a later migration
+            # can invalidate, and B7.md §12 asks for no partial indexes. A plain
+            # UNIQUE index is enough on its own: SQLite treats NULLs as distinct, so
+            # the millions of (NULL, NULL) legacy rows do not collide, while two
+            # children claiming the same slot of the same parent do.
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_trial_parent_child_slot "
+            "ON trial_records(parent_simulation_id, child_index)",
+        ],
+    ),
 
 ]
 
@@ -311,8 +371,9 @@ class TrialRecordStorage:
                     metrics, critic_verdict, defender_verdict, explainer_verdict,
                     leakage_verdict, skeptic_verdict, judge_verdict,
                     prompt_config_version, final_decision, archived_at,
-                    retention_tier, tracking_status, hypothesis_version_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    retention_tier, tracking_status, hypothesis_version_id,
+                    simulation_path, quota_cost, parent_simulation_id, child_index
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record.trial_id,
@@ -336,6 +397,10 @@ class TrialRecordStorage:
                     record.retention_tier,
                     record.tracking_status,
                     record.hypothesis_version_id,
+                    record.simulation_path,
+                    None if record.quota_cost is None else int(record.quota_cost),
+                    record.parent_simulation_id,
+                    None if record.child_index is None else int(record.child_index),
                 ),
             )
             if record.pnl_series:
@@ -443,6 +508,10 @@ class TrialRecordStorage:
                 retention_tier=row["retention_tier"],
                 tracking_status=row["tracking_status"],
                 hypothesis_version_id=row["hypothesis_version_id"] if "hypothesis_version_id" in row.keys() else None,
+                simulation_path=row["simulation_path"] if "simulation_path" in row.keys() else None,
+                quota_cost=row["quota_cost"] if "quota_cost" in row.keys() else None,
+                parent_simulation_id=row["parent_simulation_id"] if "parent_simulation_id" in row.keys() else None,
+                child_index=row["child_index"] if "child_index" in row.keys() else None,
             )
 
     _UPDATABLE_FIELDS = (
@@ -458,6 +527,14 @@ class TrialRecordStorage:
         "archived_at",
         "retention_tier",
         "tracking_status",
+        # B7's four (§12 rows 5 and 6). Patchable rather than write-once because
+        # the legacy flow creates the Trial Record at screening time -- before the
+        # POST -- so none of the four is knowable at `create_trial`. A write-once
+        # column that is always NULL at creation is a column that is always NULL.
+        "simulation_path",
+        "quota_cost",
+        "parent_simulation_id",
+        "child_index",
     )
     _JSON_FIELDS = {"critic_verdict", "defender_verdict", "explainer_verdict", "leakage_verdict", "skeptic_verdict", "judge_verdict", "metrics"}
 
@@ -489,6 +566,10 @@ class TrialRecordStorage:
                 f"tracking_status must be one of {VALID_TRACKING_STATUSES}, "
                 f"got {fields['tracking_status']!r}"
             )
+        if fields.get("child_index") is not None and int(fields["child_index"]) < 0:
+            raise ValueError(f"child_index must be non-negative, got {fields['child_index']!r}")
+        if fields.get("quota_cost") is not None and int(fields["quota_cost"]) < 0:
+            raise ValueError(f"quota_cost must be non-negative, got {fields['quota_cost']!r}")
 
         pnl_series = fields.pop("pnl_series", None) if "pnl_series" in fields else None
         if pnl_series is not None:
@@ -502,10 +583,21 @@ class TrialRecordStorage:
 
         with self._lock, self._conn:
             exists = self._conn.execute(
-                "SELECT 1 FROM trial_records WHERE trial_id = ?", (trial_id,)
+                "SELECT parent_simulation_id FROM trial_records WHERE trial_id = ?", (trial_id,)
             ).fetchone()
             if exists is None:
                 raise KeyError(f"no trial_record with trial_id={trial_id!r}")
+            # The same pair check `TrialRecord.__post_init__` makes, repeated on the
+            # patch path because a patch can set one half of the coordinate without
+            # the other and the UNIQUE index cannot object: SQLite treats NULLs as
+            # distinct, so (NULL, 3) never collides with anything.
+            if fields.get("child_index") is not None:
+                parent = fields.get("parent_simulation_id", exists["parent_simulation_id"])
+                if not parent:
+                    raise ValueError(
+                        "child_index needs parent_simulation_id, on the row or in the "
+                        f"same patch (trial_id={trial_id!r})"
+                    )
             if fields:
                 set_clause = ", ".join(f"{name} = ?" for name in fields)
                 values = [

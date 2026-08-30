@@ -79,6 +79,37 @@ citation in either resolves to a real test function or the focused pack fails:
 
 If you add a B6 test, add its row to the relevant map in the same change.
 
+## B7 auto-gate (required for B7 scope)
+
+Same rule, same reason, different gate. When the task touches B7 scope (`core/simulation/`,
+`core/evidence/`, or any `tests/test_b7_*.py`):
+
+```bash
+python scripts/b7_review_gate.py --quick
+```
+
+Before final B7 signoff/handoff, run the full gate:
+
+```bash
+python scripts/b7_review_gate.py
+```
+
+Do not claim B7 complete if either gate fails. `min_passed` in that script is a floor, not an
+equality — raise it when the suite grows, never lower it to make a run go green.
+
+B7's evidence index is two documents, both parsed by tests, so a citation in either resolves to
+a real test function or the gate fails:
+
+- `docs/backend/B7_SPEC_CASE_MAP.md` — §14's cases 1–60 and §32's cases 61–168, plus ten
+  numbered divergences between a case's text and the test that enforces it.
+- `docs/backend/B7_EXPANDED_COVERAGE_MAP.md` — I-01…I-22, P-1…P-6, N-01…N-52, SEC-01…SEC-24,
+  A-1…A-10 and §35.2. The claimed id set must equal §36.1's exactly; an invented id fails too.
+
+Divergence 10 (the duplicate-alpha check's scope) and §30.2's fifth reconciliation rung are
+**open contract questions for a human**, not defects to fix in passing.
+
+If you add a B7 test, add its row to the relevant map in the same change.
+
 ## When you finish
 
 ```bash

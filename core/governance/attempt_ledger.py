@@ -7,11 +7,34 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-#: Outcomes that are losers. They stay in every default count, because a search
-#: whose failures are invisible cannot be corrected for multiple testing.
-LOSER_OUTCOMES = frozenset(
+#: The B5/B3 vocabulary this set was written for: a screen that refused a candidate,
+#: a pre-acceptance check that failed it, and B3's two generic remote verdicts.
+BASE_LOSER_OUTCOMES = frozenset(
     {"PRE_SCREEN_REJECTION", "PRE_ACCEPTANCE_FAILURE", "FAILED", "REJECTED"}
 )
+
+#: The platform's own terminal statuses for a multisim child that produced no usable
+#: result. B7 writes one ledger row per child (I3) carrying the platform status verbatim
+#: rather than collapsing four distinct facts into ``"FAILED"``, so those four words have
+#: to be losers here or a batch of ten errored children would count as ten survivors.
+#:
+#: ``COMPLETE`` and ``WARNING`` are absent because both are terminal *successes* that
+#: carry an alpha id — a ``WARNING`` is the platform complaining about an alpha it
+#: nevertheless created, not a failure.
+REMOTE_CHILD_LOSER_OUTCOMES = frozenset({"ERROR", "TIMEOUT", "FAIL", "CANCELLED"})
+
+#: Outcomes that assert nothing about the hypothesis either way. ``UNKNOWN`` is B7's own
+#: word for a child it asked the platform about and could not learn the outcome of; the
+#: simulation itself very likely ran, so the trial is counted (it is in ``attempts`` and
+#: in ``count``), but calling it a loser would claim the hypothesis was tested and
+#: rejected, and calling it a survivor would claim the opposite. It is neither, and that
+#: is a decision rather than an omission — hence a named set and :meth:`Attempt.is_unresolved`
+#: instead of silence.
+UNRESOLVED_OUTCOMES = frozenset({"UNKNOWN"})
+
+#: Outcomes that are losers. They stay in every default count, because a search
+#: whose failures are invisible cannot be corrected for multiple testing.
+LOSER_OUTCOMES = BASE_LOSER_OUTCOMES | REMOTE_CHILD_LOSER_OUTCOMES
 
 #: Path tokens are matched explicitly instead of by loose substring, so an
 #: unrecognised path is reported rather than silently counted as zero.
@@ -49,6 +72,15 @@ class Attempt:
     def is_loser(self) -> bool:
         return self.outcome in LOSER_OUTCOMES
 
+    @property
+    def is_unresolved(self) -> bool:
+        """True when the attempt happened but its verdict was never learned.
+
+        Disjoint from :attr:`is_loser` by construction, and not the complement of it:
+        an unresolved attempt is not a survivor either.
+        """
+        return self.outcome in UNRESOLVED_OUTCOMES
+
 
 class TrialCount(int):
     """Integer-compatible count with auditable source and path composition."""
@@ -64,6 +96,7 @@ class TrialCount(int):
         include_losers: bool,
         unclassified: int = 0,
         losers: int = 0,
+        unresolved: int = 0,
     ):
         value = int.__new__(cls, total)
         value.total = total
@@ -73,6 +106,7 @@ class TrialCount(int):
         value.unclassified = unclassified
         value.excluded_unattributed = 0
         value.losers = losers
+        value.unresolved = unresolved
         value.sources = dict(sources)
         value.include_losers = include_losers
         return value
@@ -192,6 +226,14 @@ class AttemptLedger:
         )
 
     def count(self, family_id: str, *, include_losers: bool = True) -> TrialCount:
+        """Count the family's trials; the default count is the one corrections may use.
+
+        ``include_losers=False`` drops unresolved attempts as well as losers, because a
+        child whose verdict was never read is not a survivor. That makes the survivor
+        view narrower than ``total - losers`` whenever an ``UNKNOWN`` is present, which is
+        the honest direction: the alternative silently promotes an unread simulation into
+        the numerator of a hit rate.
+        """
         values = self.attempts(family_id)
         if not include_losers:
             logger.warning(
@@ -200,7 +242,7 @@ class AttemptLedger:
                 family_id,
             )
         selected = values if include_losers else [
-            item for item in values if not item.is_loser
+            item for item in values if not (item.is_loser or item.is_unresolved)
         ]
         remote = local = unclassified = 0
         sources: dict[str, int] = {}
@@ -226,10 +268,15 @@ class AttemptLedger:
             sources=sources, include_losers=include_losers,
             unclassified=unclassified,
             losers=sum(item.is_loser for item in selected),
+            unresolved=sum(item.is_unresolved for item in selected),
         )
 
     def losers(self, family_id: str) -> list[Attempt]:
         return [item for item in self.attempts(family_id) if item.is_loser]
+
+    def unresolved(self, family_id: str) -> list[Attempt]:
+        """The attempts that ran without a readable verdict, listed so they can be chased."""
+        return [item for item in self.attempts(family_id) if item.is_unresolved]
 
     def by_path(self, family_id: str) -> dict[str, int]:
         result: dict[str, int] = {}
