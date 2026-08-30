@@ -19,8 +19,10 @@ retry of the same write will fix.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
+from .b8_hash import HASH_PREFIX
 from .security.redaction import scrub
 
 __all__ = [
@@ -32,6 +34,26 @@ __all__ = [
     "SchemaIncomplete",
     "StoreRefused",
 ]
+
+#: A stored hash, whole and nothing else. The redaction door treats any 40-plus-character opaque
+#: run as a possible bearer token — correctly, because a token looks exactly like a digest — and a
+#: refusal whose details read `packet_hash=[REDACTED], claimed=[REDACTED]` is unactionable in the
+#: one case where the identifiers are the entire diagnosis. The exemption is deliberately the
+#: narrowest shape that cannot be anything else: the `"sha256:"` tag, sixty-four lowercase hex
+#: digits, and no other character before or after. A credential embedded in a longer string, or a
+#: bare hex run without the tag, still goes through `scrub`.
+_STORED_HASH = re.compile(r"\A" + re.escape(HASH_PREFIX) + r"[0-9a-f]{64}\Z")
+
+
+def _detail(value: Any) -> str:
+    """Scrub one detail value, keeping a whole stored hash legible.
+
+    Applied to details only. The *message* is scrubbed unconditionally, because a message is
+    assembled prose and a hash inside one is surrounded by text this predicate would not match
+    anyway — the identifiers belong in the details, where a UI can render them as fields.
+    """
+    text = "" if value is None else str(value)
+    return text if _STORED_HASH.match(text) else scrub(value)
 
 
 class B8Error(Exception):
@@ -48,7 +70,7 @@ class B8Error(Exception):
 
     def __init__(self, message: str = "", *, reason_code: str | None = None, **details: Any) -> None:
         self.reason_code = str(reason_code or self.code)
-        self.details: dict[str, str] = {str(key): scrub(item) for key, item in details.items()}
+        self.details: dict[str, str] = {str(key): _detail(item) for key, item in details.items()}
         super().__init__(scrub(message) or self.reason_code)
 
     def __repr__(self) -> str:

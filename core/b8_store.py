@@ -1760,6 +1760,7 @@ class B8Store:
         result_hash: str,
         seats: Sequence[Mapping[str, Any]],
         created_at: str,
+        hypothesis_version_id: str | None = None,
     ) -> bool:
         """One council run: the result row and every seat, or neither (§23.1 boundary 1).
 
@@ -1783,12 +1784,14 @@ class B8Store:
             try:
                 connection.execute(
                     "INSERT INTO cn_council_result(result_id, candidate_id, packet_hash,"
-                    " input_hash, state, quorum, disagreement_json, result_hash, created_at)"
-                    " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " input_hash, state, quorum, disagreement_json, result_hash, created_at,"
+                    " hypothesis_version_id)"
+                    " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         _text(result_id), _text(candidate_id), _text(packet_hash),
                         _text(input_hash), _text(state), _optional(quorum),
                         _json(disagreement), _text(result_hash), _text(created_at),
+                        _optional(hypothesis_version_id),
                     ),
                 )
             except sqlite3.IntegrityError as failure:
