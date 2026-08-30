@@ -6,24 +6,33 @@ and it counts every unit of quota it spends.
 
 ## How this was built
 
-Vibe coded, with a plan — and the plan is the part worth looking at.
+Written with AI coding agents working under a protocol I designed, which is a different
+activity from prompting a chat window until something runs.
 
-Every backend part has documents written before any code: a specification, an expanded
-test specification with numbered acceptance cases, and a results document recording each
-place the implementation deliberately reads differently from the spec, with the reason
-and the test that pins the behaviour actually built. Across the part specs, expanded test
-specs and results documents that is ~16,500 lines under `docs/backend/`, and 2,922 tests
-holding the code to it.
+The unit of work here is a specification, never a prompt. Every backend part has a spec,
+an expanded test specification with numbered acceptance cases, and a results document
+recording each place the implementation deliberately reads differently from the spec —
+with the reason and the test that pins the behaviour actually built. Across the part
+specs, expanded test specs and results documents that is ~16,500 lines under
+`docs/backend/`, and 2,922 tests holding the code to it.
 
-Those documents are not decoration. Two of them are parsed by the test suite: every
-`tests/<file>.py::<test>` citation resolves against the cited module's abstract syntax
-tree, so a renamed or deleted test fails the build instead of quietly staying "covered"
-because its name still appears in a docstring. A text search finds the name in a comment
-and calls it covered. An AST lookup does not.
+The agents run under `agent_coord.py`: per-file leases, role assignment, SOLO/COLLAB
+detection and shared coordination state on disk, so two agents cannot silently overwrite
+each other's work. A pre-tool hook enforces the leases and fails open, so it can never
+block legitimate work — and machine state has exactly one writer, because a table two
+agents both hand-maintain loses entries silently.
 
-The agents worked under a written coordination protocol — `agent_coord.py`, per-file
-leases, role assignment, SOLO/COLLAB detection, shared state on disk — because two
-agents editing the same file is how a repository quietly loses work.
+The documents are then checked by the suite rather than trusted. Every
+`tests/<file>.py::<test>` citation in the evidence maps resolves against the cited
+module's abstract syntax tree, so a renamed or deleted test fails the build instead of
+quietly staying "covered" because its name still appears in a docstring. A text search
+finds the name in a comment and calls it covered. An AST lookup does not.
+
+That last part is the point. An agent will cheerfully hand you a green test suite that
+measures nothing, so the engineering that matters is the machinery which makes that
+impossible: the invariants below, the shape tests that fail the moment a guarantee is
+deleted, the review gates whose own parsers are tested, and the refusal to mark anything
+complete that a human has to sign.
 
 ## The one idea
 
@@ -200,6 +209,32 @@ questions I chose to write down instead of guess at: whether the duplicate-alpha
 should be scoped wider than one parent, and what to do about a reconciliation step that
 has no documented platform endpoint to stand on. An unresolved capability refuses; it
 does not improvise.
+
+## What I engineered here
+
+The parts I would defend line by line, all of them new on top of the framework this
+forked from:
+
+- **The two-plane split** — research may propose but never act, and one audited
+  chokepoint owns every irreversible operation, with quota accounting and budget gates
+  in front of it
+- **A ~1,300-line multi-agent coordination protocol** — per-file leases, role
+  assignment, SOLO/COLLAB detection, shared coordination state, and exactly one writer
+  for machine state
+- **A hardened model boundary** — untrusted-text quarantine, policy gates, structural
+  output validation and exponential backoff, on the principle that retrieved text is
+  evidence and never instruction
+- **Statistical governance** — Deflated Sharpe, family-wise error control, and every
+  attempt counted including the losers, because a Sharpe ratio computed only over the
+  candidates that survived is not a Sharpe ratio
+- **Crash-safe submission** — write-ahead journal, idempotent replay keys, startup
+  reconciliation, and an explicit quarantine for any attempt whose outcome was never
+  observed, instead of a blind retry that double-spends quota
+- **The evidence layer** — immutable, deterministically hashed packets carrying their own
+  coverage verdict, missing-evidence list and provenance, so a promotion decision can be
+  re-derived rather than remembered
+- **468 Python modules and 146 test modules**, held by specifications that the suite
+  itself parses
 
 ## Where this came from
 
