@@ -36,6 +36,7 @@ from typing import Any, Mapping
 
 from ..b8_hash import digest
 from ..gates.contracts import GateChainResult
+from ..sweep.limits import CANDIDATES_PER_VERSION, ROUNDS_WITHOUT_REAUTH
 from .contracts import (
     FORWARD_ACTIONS,
     Decision,
@@ -54,12 +55,21 @@ __all__ = [
     "judge_hypothesis",
 ]
 
-#: §5.8's caps, restated here as *reads* rather than as a second source. `core/sweep/authorisation.py`
-#: owns enforcement; the judge needs the same numbers to know when to stop asking for more, and a
-#: judge that authorised a fourth round the sweep engine would refuse produces a decision nobody can
-#: carry out. Imported rather than redeclared once `authorisation.py` lands.
-ROUNDS_WITHOUT_REAUTHORISATION = 3
-CANDIDATES_PER_VERSION = 36
+#: §5.8's caps, **read** from the module that owns them rather than restated.
+#:
+#: `core/sweep/limits.py` is the single source and `core/sweep/authorisation.py` is enforcement; the
+#: judge needs the same two numbers to know when to stop asking for more, because a judge that
+#: recommended a fourth round the sweep engine would refuse produces a decision nobody can carry
+#: out. Two copies would drift, and the drift would surface as exactly that decision.
+#:
+#: `ROUNDS_WITHOUT_REAUTHORISATION` keeps the judges' spelling and aliases the limits module's
+#: `ROUNDS_WITHOUT_REAUTH`. An alias rather than a rename because the name is in this module's
+#: `__all__`, so renaming it is a breaking change to a published surface for a stylistic gain — and
+#: the value is now provably the same number either way.
+#:
+#: `core.sweep.limits` imports nothing at all, so this does not weaken §3.2's purity claim: the
+#: judges remain importable with the model chain poisoned out of `sys.modules`.
+ROUNDS_WITHOUT_REAUTHORISATION = ROUNDS_WITHOUT_REAUTH
 
 #: Below this many completed trials, the evidence is thin enough that the answer is "sweep once more"
 #: rather than any conclusion. Three, because §7.2's pyramid bucket completes at three and a line
