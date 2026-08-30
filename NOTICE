@@ -1,0 +1,31 @@
+AlphaForge
+Copyright 2025 Ritesh G. Moger
+
+This product includes software originally developed as part of the
+worldquant-miner project:
+
+    Copyright 2024 WorldQuant Alpha Generator
+    https://github.com/zhutoutoutousan/worldquant-miner
+
+Licensed under the Apache License, Version 2.0. You may obtain a copy of
+the License at http://www.apache.org/licenses/LICENSE-2.0
+
+Modifications by Ritesh G. Moger, as required by section 4(b) of the License:
+
+  - Rebuilt the system around a two-plane architecture in which research
+    components cannot reach the network and all irreversible platform
+    operations pass through a single audited component (the Quartermaster)
+    with quota accounting, budget gates and a write-ahead submission journal
+  - Added a typed contracts layer (commands, events, DTOs, read models and
+    state machines) between the backend and the user interface
+  - Added statistical governance: attempt ledger, Deflated Sharpe, family-wise
+    error control and multiple-testing accounting over every attempt
+  - Added the field discovery funnel and the scout, critic, skeptic, judge,
+    defender and planner components behind those contracts
+  - Added the simulation engine and multi-simulation support, per-child
+    outcome fan-out, record-set retrieval and immutable hashed evidence
+    packets
+  - Added a multi-agent coordination protocol with per-file leases and
+    shared coordination state
+  - Added specifications, expanded test specifications and results documents
+    for backend parts B0 through B8, and the test suite that enforces them

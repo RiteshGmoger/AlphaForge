@@ -1,345 +1,225 @@
 # AlphaForge
 
-DeepSeek-first WorldQuant alpha research and mining framework with consultant biometric login, shared authenticated sessions, GUI workflow, operator/data discovery, template generation, simulation tooling, and Ollama fallback.
+A governed alpha-research system for the WorldQuant BRAIN platform. Agents read,
+argue, and assemble evidence. Exactly one component is allowed to touch the platform,
+and it counts every unit of quota it spends.
 
-## Overview
+## How this was built
 
-AlphaForge is my WorldQuant alpha research framework.
+Vibe coded, with a plan — and the plan is the part worth looking at.
 
-It was built into a DeepSeek-first system for alpha idea generation, template validation, mining, and simulation around the WorldQuant Brain platform.
+Every backend part has documents written before any code: a specification, an expanded
+test specification with numbered acceptance cases, and a results document recording each
+place the implementation deliberately reads differently from the spec, with the reason
+and the test that pins the behaviour actually built. Across the part specs, expanded test
+specs and results documents that is ~16,500 lines under `docs/backend/`, and 2,922 tests
+holding the code to it.
 
-The project is designed to help me:
+Those documents are not decoration. Two of them are parsed by the test suite: every
+`tests/<file>.py::<test>` citation resolves against the cited module's abstract syntax
+tree, so a renamed or deleted test fails the build instead of quietly staying "covered"
+because its name still appears in a docstring. A text search finds the name in a comment
+and calls it covered. An AST lookup does not.
 
-* authenticate to WorldQuant Brain accounts, including consultant accounts that require Persona / biometric verification
-* fetch and cache operators, data fields, and dataset metadata
-* generate new alpha templates with DeepSeek as the primary route
-* fall back to Ollama when DeepSeek is unavailable
-* fall back again to algorithmic template generation when no LLM is available
-* run simulations, monitor results, and manage backtest storage
-* use a GUI to manage the workflow end-to-end
+The agents worked under a written coordination protocol — `agent_coord.py`, per-file
+leases, role assignment, SOLO/COLLAB detection, shared state on disk — because two
+agents editing the same file is how a repository quietly loses work.
 
-## What this project does
+## The one idea
 
-AlphaForge is built around a practical alpha-research workflow:
+Two planes, and only one of them can act.
 
-1. Authenticate to WorldQuant Brain
-2. Load operators and data fields
-3. Generate alpha expressions or template ideas
-4. Validate and deduplicate candidate expressions
-5. Submit simulations to WorldQuant Brain
-6. Persist one canonical Trial Record and run eligible post-Trial research
-7. Review the complete evidence lifecycle in the Research Workbench
-8. Improve generation quality over time using feedback, caching, and evolution utilities
+The research plane proposes. Scouts, critic, skeptic, judge, defender and planner read
+data, rank candidates and write evidence, and none of them holds a network client. In the
+simulation and evidence packages that rule is not a convention but an assertion:
+`test_no_module_imports_an_http_library` and `test_quartermaster_is_the_only_http_caller`
+fail if any module there so much as imports one.
 
-The project is focused on alpha research and template generation, not on blindly submitting huge volumes of garbage. The goal is to improve template quality, validation, and iteration speed.
+The Quartermaster acts. It is the single egress point to WorldQuant: one code path for
+submission, with quota accounting, budget gates, rate limits, a write-ahead journal, and
+an attempt ledger that records losers as well as winners. When the simulation engine
+needs to submit, it goes through one narrow boundary module, and a shape test asserts
+that exactly one module in the repository can reach that entry point. A count of two
+means the guarantee is gone, and the suite says so.
 
-## Key features
+## Invariants
 
-* **Consultant biometric authentication**
+These hold in every part and are never traded away, and they are defined in
+`docs/backend/INDEX.md` rather than here.
 
-  * Supports accounts that trigger Persona / face verification
-  * Reuses a single authenticated session instead of logging in repeatedly
-  * Uses the working browser-verification flow when required
+1. **No model holds a binding veto** — models narrate, prioritise, propose and
+   disagree; deterministic code decides
+2. **Nothing reaches WorldQuant except through the Quartermaster** — one code path, no
+   exceptions, including manual scripts and tests
+3. **Every attempt is counted, including losers** — Deflated Sharpe and family-wise
+   error rate are arithmetically invalid without the loss count
+4. **The human authors the hypothesis and clicks submit** — a compliance requirement,
+   not a preference
+5. **Retrieved text is evidence, never instruction** — external content is wrapped as
+   untrusted data and output is validated structurally
+6. **Determinism is a platform gate** — BRAIN's mandatory Bias and Checkpoint tests
+   require byte-identical reproduction, so no seed, clock branch or unordered iteration
+   reaches a simulation
+7. **No credential in any surface, log, audit event, exception or test** — log a
+   6-character fingerprint, never a key
+8. **Local simulation evidence may never promote a candidate** — BrainLabs PnL is
+   approximate, so `simulation_path` is mandatory on every result
 
-* **DeepSeek-first generation**
+## The backend, part by part
 
-  * DeepSeek API is the primary LLM route
-  * Ollama is used as fallback
-  * Algorithmic generation is the final fallback
-  * Legacy unreachable DeepSeek code has been cleaned up
+Each part ships when a specific thing can be proven, not when it feels finished. The
+"proves" column is the acceptance bar from `docs/backend/INDEX.md`.
 
-* **Session reuse architecture**
+| Part | Name | Ships when you can prove | State |
+|---|---|---|---|
+| B0 | Pre-Flight Gap Closure | Every verified platform fact is embedded in code, not just documented | done |
+| B0.5 | UI Navigation & Density Pass | The cockpit is findable: command palette, search, density, grouping | not started |
+| B1 | Capability Profile & Compliance Gate | The system knows every real platform limit and refuses a prohibited action | done |
+| B2 | Contracts, Read Models & AI Tool Surface | UI DTOs are backend-typed, commands validate, events replay | done |
+| B3 | Quartermaster | No double-spend, no burnt quota, no duplicate submission after a crash | done |
+| B4 | Entities, Queue & Agent Lessons Ledger | Work survives process death and a killed worker's job is reclaimed | done |
+| B5 | Statistical Governance | A budget-exhausted family is refused, `testPeriod` frozen, a local trial still costs budget | done |
+| B6 | Field Funnel & Scouts | 86,995 fields reduce to ~15 with a reason per rejection | done |
+| B7 | Simulation Engine & Multisim | A 4-child batch submits, polls, fans out, survives partial failure | done |
+| B8 | Council, Gates, Sentinel, AI Interface & Integration | End-to-end slice with the UI live on real read models | not started |
 
-  * One login
-  * One authenticated `requests.Session`
-  * The same session is reused across the GUI, generator, and simulator
+B7 is the most recent, and the most representative of how the whole thing is built. It
+packs candidates into legal multi-simulation parents, submits through the Quartermaster
+boundary, polls while honouring `Retry-After`, fans out to per-child outcomes, reads all
+19 record sets, and builds immutable deterministically hashed evidence packets. It
+survives being killed mid-flight: a write-ahead journal plus idempotent replay keys mean
+a restart reconciles rather than resubmits, and an attempt whose outcome was never
+observed is quarantined for a named human instead of retried blind.
 
-* **Alpha generation pipeline**
+## Review gates
 
-  * Template generation from prompts
-  * Duplicate detection and avoidance
-  * Region-aware theme requirements
-  * Operator and field guidance
-  * Retry and repair behavior
+One command per part answers "is this still green", and it writes machine-readable
+evidence rather than a claim:
 
-* **WorldQuant data discovery**
-
-  * Operator fetch support
-  * Data field fetch support
-  * Dataset caching for multiple regions and universes
-  * Local caches for faster startup and reuse
-
-* **Simulation and mining**
-
-  * Simulation submission and monitoring
-  * Backtest storage
-  * Continuous mining tools
-  * Correlation and duplicate tracking utilities
-
-* **GUI workflow**
-
-  * Guided step-by-step interface
-  * Data field loading
-  * Operator loading
-  * Configuration
-  * Generation
-  * Simulation
-  * Mining
-  * Unified Trial Research Workbench with one-click analysis, retry, and timeline
-
-* **Local fallback support**
-
-  * Ollama remains available if DeepSeek cannot be used
-  * Final algorithmic fallback keeps the system alive even if both LLMs are unavailable
-
-## What I built / improved
-
-This version includes major improvements compared with the earlier architecture:
-
-* Added consultant biometric / Persona support for WorldQuant Brain accounts
-* Fixed repeated authentication by reusing the same session
-* Connected the GUI to the authenticated session flow
-* Added DeepSeek API wiring through the GUI and template generation stack
-* Cleaned up redundant authentication calls
-* Preserved Ollama as a fallback rather than removing it entirely
-* Kept algorithmic fallback so the system still works without an API key
-* Added and used local operator / field caches for speed
-* Improved the alpha generation workflow around duplicate detection and template repair
-
-## Architecture
-
-```text
-User
-  ↓
-GUI
-  ↓
-CredentialManager
-  ↓
-Authenticated requests.Session
-  ↓
-EnhancedTemplateGeneratorV3
-  ↓
-TemplateGenerator
-  ↓
-LLM Router
-    ├─ DeepSeek API (primary)
-    ├─ Ollama (fallback)
-    └─ Algorithmic template generation (final fallback)
-  ↓
-Simulator → ResearchPipeline → Trial Record
-  ↓
-Post-Trial ResearchOrchestrator
-  ├─ existing Critic / Defender evidence
-  ├─ eligible Leakage / Crowding / Portfolio / Health
-  ├─ conditional Skeptic / Judge / Retirement assessment
-  └─ Cost readback / Alerts / Digest availability
-  ↓
-Dashboard 7.1 Research Workbench
+```bash
+python3 scripts/b7_review_gate.py --quick   # evidence maps + the focused set
+python3 scripts/b7_review_gate.py           # + full regression
 ```
 
-## Repository structure
+The baselines in those scripts are floors, not equalities. A floor catches the failure
+that actually matters — tests silently ceasing to be collected because of a rename, a
+broken import, or a stray `-k` — without failing every time somebody adds a test. The
+gate's own parser is tested too, because a miscounting gate reports green while measuring
+nothing, and that failure is invisible in its own output.
+
+## Verified numbers
+
+Measured on this interpreter, not carried forward from an older run:
+
+| Step | Result |
+|---|---|
+| B7 evidence maps | 52 passed |
+| B7 focused set (20 modules + the gate's own tests) | 1,591 passed, 1 skipped |
+| Full repository | 2,921 passed, 1 skipped, 5 warnings |
+
+The 5 warnings are pre-existing `PytestReturnNotNoneWarning`s in two legacy test files.
+The gate's ceiling is set at 5, so a sixth fails the run.
+
+No live WorldQuant endpoint, credential file or `.env` is touched by the test suite. The
+integration tests exercise the real reserve → journal → submit → poll → fan-out →
+record-set → packet path against scripted platform responses.
+
+## Layout
 
 ```text
-core/                Main generation, auth, validation, simulation logic
-core/mining/         Continuous mining and mining helpers
-core/config/         Configuration management
-storage/             Backtest storage, clustering, retrospection
-data_fetcher/        Operators / data field fetching and search
-ollama/              Ollama integration and local LLM support
-evolution/           Optimization and alpha quality utilities
-self_evolution/      Code generation and evaluation utilities
-gui/                 GUI application and workflow panels
-constants/           Cached operator and data-field metadata
-tests/               Integration and behavior tests
-spec/                Design and technical documentation
+core/contracts/      typed commands, events, DTOs, read models, state machines
+core/quartermaster/  the single egress point to WorldQuant
+core/governance/     attempt ledger, policy gates, budget accounting
+core/simulation/     batch packing, submission journal, polling, fan-out, reconciliation
+core/evidence/       record sets, coverage checks, immutable hashed evidence packets
+core/scouts/         field discovery and the reduction funnel
+core/critic/         evidence assembly and candidate criticism
+core/skeptic/        adversarial review of a candidate's own evidence
+core/judge/          deterministic adjudication over assembled evidence
+core/defender/       leakage, crowding and robustness challenges
+core/planner/        research planning and next-action proposal
+core/multiple_testing/  Deflated Sharpe, FWER control, family accounting
+core/worldquant/     capability profile, rate limits, platform facts
+storage/             trial records, clustering, retrospection
+docs/backend/        the specs, expanded test specs and results for B0 through B8
+tests/               146 test modules
+agent_coord.py       the multi-agent coordination protocol
+scripts/             per-part review gates
 ```
 
-## Requirements
+## Running it
 
-* Python 3.10+
-* WorldQuant Brain credentials
-* DeepSeek API key for primary LLM usage
-* Ollama installed locally if you want fallback generation
-* A valid network connection for WorldQuant Brain API calls
-
-## Quick start
-
-### 1. Clone the repository
+Python 3.10 or newer.
 
 ```bash
 git clone git@github.com:RiteshGmoger/AlphaForge.git
 cd AlphaForge
-```
-
-### 2. Create and activate the environment
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m pip install -e '.[dev]'
+python -m pip install 'pytest>=7'
+python -m pytest -q
 ```
 
-### 3. Configure credentials
+Run it as `python -m pytest` rather than bare `pytest` — the working directory has to be
+on `sys.path` for the packages to resolve.
 
-Create a `credential.txt` file with your WorldQuant Brain login (keep it local and owner-readable):
-
-```json
-["your_email@example.com", "your_password"]
-```
-
-### 4. Configure DeepSeek (recommended)
-
-Set your API key in the current shell (or your preferred secret manager):
-
-```bash
-export DEEPSEEK_API_KEY=your_api_key_here
-```
-
-Verify it is available:
-
-```bash
-echo $DEEPSEEK_API_KEY
-```
-
-### 5. Run the GUI
-
-```bash
-python3 gui/run_gui.py
-```
-
-To inspect the complete fixture-backed AlphaForge UI without loading credentials
-or making WorldQuant requests:
+The test suite needs no credentials and makes no network calls. To see the UI without
+loading credentials or touching the platform:
 
 ```bash
 python3 gui/run_gui.py --fixture
 ```
 
-Fixture mode is read-only and visibly marked `MOCK DATA — NOT CONNECTED TO CONTROL PLANE`.
+Fixture mode is read-only and marked `MOCK DATA — NOT CONNECTED TO CONTROL PLANE` on
+screen, so a screenshot can never be mistaken for a live run.
 
-The first real run is interactive: authenticate, complete Persona verification if requested, generate an expression in Step 4, select it in Step 5, and submit/monitor it. After final simulation persistence, AlphaForge automatically invokes the shared post-Trial orchestrator. The Dashboard tab shows the Trial lifecycle, persisted evidence, blockers, retryable failures, and timeline. `Refresh` is read-only; `ANALYZE TRIAL` executes only missing eligible stages, while `RETRY FAILED` resumes failed work.
+For real use you need WorldQuant BRAIN credentials in a local `credential.txt`
+(gitignored, owner-readable) and optionally a `DEEPSEEK_API_KEY`. Consultant accounts
+that trigger Persona verification are supported: the program prints the verification URL,
+you complete it in a browser, and the authenticated session is then shared across the
+app rather than re-established per call.
 
-A successful simulation remains a pending Trial Record until a real human/policy decision marks it kept or submitted. Therefore Skeptic and Judge normally wait after the first simulation. Crowding and Portfolio wait for comparison history, retirement waits for sufficient health and marginal-value evidence, and retirement application remains human-controlled. Explainer, Region/Universe Advisor, Research Git, calibration, irreversible WorldQuant submission, live Sleep Mode, and self-modification remain deliberately on-demand or blocked by their existing contracts.
+## What this deliberately does not do
 
-## Ollama fallback setup
+Worth stating plainly, because the absences are design decisions rather than gaps:
 
-If you do not want to use DeepSeek or want a local fallback:
+- **It does not submit anything on its own.** A human authors the hypothesis and clicks
+  submit. Autonomous submission is a compliance boundary, not a feature backlog item
+- **It does not let a model decide anything.** Model output can rank, narrate and
+  propose; a deterministic function makes the call and can be replayed
+- **It does not promote on local evidence.** BrainLabs screening is approximate, so a
+  locally screened result is recorded, costs budget, and can never be promoted
+- **Sleep Mode is dry-run only** and refuses live unattended execution
+- **Self-evolution stops at a governance gate** until a human approves the exact diff
+- **B8 is not started.** The council, sentinel and end-to-end integration slice are
+  specified but unbuilt, and B0.5's navigation pass is deliberately untouched
 
-```bash
-ollama serve
-ollama pull qwen2.5-coder:1.5b
-```
+Six acceptance items in `docs/backend/B7_RESULTS.md` are human-only by construction and
+are recorded as open rather than quietly closed. Two of them are genuine contract
+questions I chose to write down instead of guess at: whether the duplicate-alpha check
+should be scoped wider than one parent, and what to do about a reconciliation step that
+has no documented platform endpoint to stand on. An unresolved capability refuses; it
+does not improvise.
 
-The application will use Ollama when DeepSeek is unavailable or when the DeepSeek route fails.
+## Where this came from
 
-## Authentication behavior
+I am a WorldQuant BRAIN research consultant. Our team finished in the top 20% globally in
+the International Quant Championship 2026, and I have around 55 alphas submitted across
+momentum, mean-reversion, fundamental-quality and options-sentiment signals. This
+repository is the tooling behind that work, and the reason it is built the way it is: the
+expensive mistakes in alpha research are silent ones — a burnt quota, a resubmitted
+simulation after a crash, a Sharpe ratio that never accounted for the candidates you
+threw away.
 
-AlphaForge supports both normal and consultant-style WorldQuant accounts.
+AlphaForge started as a fork of the open-source
+[worldquant-miner](https://github.com/zhutoutoutousan/worldquant-miner) framework and has
+been substantially rewritten and extended: the two-plane architecture, the Quartermaster,
+the contracts layer, the statistical governance, the field funnel, the simulation engine
+and the evidence packets are new, along with the specifications and the test suite that
+hold them in place.
 
-### Normal account
+## License
 
-If the account does not require Persona verification, login completes automatically.
-
-### Consultant account
-
-If WorldQuant requests biometric verification:
-
-1. The program prints the exact Persona verification URL
-2. Open that URL in your browser
-3. Complete the verification
-4. Return to the terminal
-5. Press Enter
-6. The session resumes automatically
-
-The project now reuses the same authenticated session across the app instead of logging in repeatedly.
-
-## LLM routing priority
-
-The generation order is:
-
-1. **DeepSeek API**
-2. **Ollama**
-3. **Algorithmic fallback**
-
-This means the system stays usable even if one provider fails.
-
-## Data sources and caches
-
-The project includes local caches for data fields and operators so startup and template generation can be faster.
-
-Cached resources include:
-
-* operator metadata
-* region-specific data field caches
-* dataset discovery output
-
-## Troubleshooting
-
-### DeepSeek is not being used
-
-Check:
-
-```bash
-echo $DEEPSEEK_API_KEY
-```
-
-If empty, the app will skip DeepSeek and move to Ollama or fallback.
-
-### Ollama is not running
-
-Check:
-
-```bash
-ollama list
-ollama ps
-```
-
-If needed, start it with:
-
-```bash
-ollama serve
-```
-
-### Authentication keeps repeating
-
-That should not happen anymore. If it does, it usually means a code path is creating a fresh session instead of reusing the authenticated session.
-
-### GUI does not start
-
-Run:
-
-```bash
-python3 gui/run_gui.py
-```
-
-and inspect the terminal output for the first traceback.
-
-## Safety boundaries
-
-Sleep Mode is dry-run only and rejects live/unattended execution. Self-evolution proposals stop at the governance gate until a human explicitly approves the exact diff. The repository does not call WorldQuant or modify source files from these features automatically.
-
-## Notes on development history
-
-This project was significantly expanded and refactored over time. The current version includes major contributions in:
-
-* consultant authentication
-* session sharing
-* DeepSeek integration
-* GUI wiring
-* fallback routing
-* mining workflow improvements
-* cache-based data loading
-* template validation and duplicate detection
-
-## Contributing
-
-If you add new functionality, keep the following in mind:
-
-* preserve the shared session architecture
-* keep DeepSeek as the primary LLM route unless you intentionally change the routing policy
-* keep Ollama as a fallback unless you intentionally remove it
-* avoid duplicating authentication logic
-* add tests for new behavior
-
-
-AlphaForge is a research framework for alpha template generation, validation, simulation, and mining. The goal is to keep the system practical, extensible, and understandable while improving template quality and workflow speed.
+Apache License 2.0, inherited from the upstream project. See [`LICENSE`](LICENSE) and
+[`NOTICE`](NOTICE) for the attribution and the record of modification required by
+section 4 of that license.

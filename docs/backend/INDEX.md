@@ -1,9 +1,11 @@
 # AlphaForge Backend Implementation — Part Index
 
-**Status:** specification. No backend code exists yet. Every part below is a build
-instruction for a coding agent.
+**Status:** B0 through B7 are built and verified. B0.5 and B8 are specification only.
+Every part file below is both the build instruction it was written as and the contract the
+code is now held to.
 
-**Current baseline:** UI Parts 1–7 complete · 585 tests passing · zero backend.
+**Baseline when these specs were written:** UI Parts 1–7 complete · 585 tests passing ·
+zero backend. **Now:** 2,921 tests passing, 1 skipped.
 
 ---
 

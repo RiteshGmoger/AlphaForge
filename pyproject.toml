@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "alphaforge"
 version = "0.1.0"
-description = "DeepSeek-first WorldQuant alpha research and mining framework"
+description = "Governed autonomous alpha-research system for the WorldQuant BRAIN platform"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [
