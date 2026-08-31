@@ -127,7 +127,12 @@ SEVERITY_RULES: Mapping[str, Severity] = {
     # because D-1 means queue state can be wrong without anything noticing.
     "PROGRESS_STALLED": Severity.SEVERE,
     "STORAGE_EXHAUSTED": Severity.SEVERE,
-    "REPLAY_MISMATCH": Severity.SEVERE,
+    # A replay that reproduces different read models means `apply` is impure, which means every
+    # historical number this system has shown is unreliable — F-31 and E-46 both say `FATAL`, and
+    # §24 step 7 blocks command enabling on it. It sat at `SEVERE` until B8's read models were
+    # built, which would have let §4.2's rate limiter dedupe away the one finding that invalidates
+    # every screen at once.
+    "REPLAY_MISMATCH": Severity.FATAL,
     "PBO_ABOVE_HALF": Severity.ELEVATED,
     "APPROVAL_INVALIDATED": Severity.ELEVATED,
     "RATE_LIMIT_PRESSURE": Severity.ELEVATED,
