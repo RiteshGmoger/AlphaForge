@@ -17,6 +17,11 @@ module deliberately does not own:
 * :func:`safe_row` — the same rule for a whole row, so §19.11's "a reviewer can paste
   any row into a bug report" is a function call rather than a promise (SEC-02).
 
+:func:`scrub_document` is re-exported rather than defined here, and it is worth knowing why it
+exists: :func:`scrub` flattens newlines and truncates at :data:`MAX_TEXT_CHARS`, which is right for
+a log line and destroys a retrieved document. B8's context packets are tens of thousands of
+characters of retrieved text, so they take the same patterns without the two log-surface steps.
+
 The direction matters. Redacting on read leaves the secret on disk, where the next
 reader is a backup, a `sqlite3` shell, or a support engineer with a copy of the file —
 and SEC-07 reads the database file as **bytes**, which no read-path filter can pass.
@@ -36,6 +41,7 @@ from ..evidence.redaction import (
     URL_KEY_PARTS,
     redact,
     scrub,
+    scrub_document,
     wrap_platform_text,
 )
 from ..simulation.determinism import fp6
@@ -50,6 +56,7 @@ __all__ = [
     "redact",
     "safe_row",
     "scrub",
+    "scrub_document",
     "wrap_platform_text",
 ]
 

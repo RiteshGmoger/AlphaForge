@@ -29,11 +29,13 @@ UPDATE is checked in this file, so a new one either calls it or is visibly missi
 **Nothing here reads a clock.** Every timestamp is a caller argument, so a run can be replayed
 and a monotonicity violation refused rather than papered over by whatever `now()` returned.
 
-Two tables beyond §7.1's nineteen are declared in :data:`SUPPORT_TABLES` and recorded in
-`docs/backend/B8_RESULTS.md`: `b8_schema_version` is the migration marker, and
-`b8_event_outbox` is where §23.1's boundaries 7 and 8 put the companion row they require —
-this repository has an `EventEnvelope` contract but no event table, so without it those two
-boundaries have nothing to be atomic *with*.
+Three tables beyond §7.1's nineteen are declared in :data:`SUPPORT_TABLES` and recorded in
+`docs/backend/B8_RESULTS.md`: `b8_schema_version` is the migration marker, `b8_event_outbox`
+is where §23.1's boundaries 7 and 8 put the companion row they require — this repository has
+an `EventEnvelope` contract but no event table, so without it those two boundaries have
+nothing to be atomic *with* — and `sec_backoff` is the one lock §23.5 asks for: "the
+process-global backoff is held in a database row, not in memory, because 'process-global'
+across multiple worker processes is only achievable through shared storage."
 """
 
 from __future__ import annotations
@@ -88,6 +90,7 @@ __all__ = [
     "SCHEMA_VERSION",
     "SEAT_STATUSES",
     "SEAT_TIERS",
+    "SECURITY_EVENT_TYPES",
     "SPEC_TRIGGERS",
     "STORED_GATE_VERDICTS",
     "STORED_LADDER_VERDICTS",
@@ -166,6 +169,19 @@ COOLDOWN_REASONS: tuple[str, ...] = (
     "HTTP401", "HTTP403", "HTTP429", "HTTP5XX", "TIMEOUT", "MANUAL",
 )
 
+#: The three security events that are their own record, and the only ones
+#: :meth:`B8Store.record_security_event` will write.
+#:
+#: `_emit` is private because §23.1's boundaries 7 and 8 require an event and the state change it
+#: describes to commit together, and a public `emit()` would let a caller announce an approval the
+#: approval table never got. These three have no state change to be atomic *with*: §7.1 has no leak
+#: table and no exhaustion table, so for them the event **is** the row. An allow-list rather than a
+#: general door, because the moment this method accepts `COUNCIL_COMPLETED` it has reintroduced
+#: exactly what keeping `_emit` private prevents.
+SECURITY_EVENT_TYPES: tuple[str, ...] = (
+    "ENDPOINT_EXHAUSTED", "PROVIDER_UNAVAILABLE", "LEAK_GUARD_TRIGGERED",
+)
+
 #: §8.6. Every AI tool call is recorded and so is every denial, including denials of tools that
 #: do not exist — an attempt to call an unknown tool is itself signal (§5.9).
 AI_OUTCOMES: tuple[str, ...] = ("ALLOWED", "DENIED")
@@ -241,14 +257,16 @@ REQUIRED_TABLES: tuple[str, ...] = (
     "ai_context_packet", "rm_projection_state", "sec_key_usage",
 )
 
-#: Two tables §7.1 does not name, kept separate so §40.1's count of nineteen stays true.
+#: Three tables §7.1 does not name, kept separate so §40.1's count of nineteen stays true.
 #:
 #: `b8_schema_version` is the migration marker. `b8_event_outbox` is the companion row
 #: §23.1's boundaries 7 and 8 require: "an `Approval` **and** its audit row", "a post-submission
 #: transition **and** its event row". This repository has an `EventEnvelope` contract
 #: (`core/contracts/events.py`) and no table to put one in, so those two boundaries would have
-#: had nothing to be atomic with. Recorded in `B8_RESULTS.md`.
-SUPPORT_TABLES: tuple[str, ...] = ("b8_schema_version", "b8_event_outbox")
+#: had nothing to be atomic with. `sec_backoff` holds §23.5's one lock, for the reason §23.5
+#: gives: a memory-local backoff with eight workers is eight independent backoffs, which is the
+#: lockstep it exists to prevent. All three are recorded in `B8_RESULTS.md`.
+SUPPORT_TABLES: tuple[str, ...] = ("b8_schema_version", "b8_event_outbox", "sec_backoff")
 
 #: §40.1's fifteen, spelled exactly as that block's `required_triggers` set spells them. §7.2's
 #: table has a sixteenth row, `trg_sec_key_usage_no_key_column`, which that same row says is
@@ -909,6 +927,44 @@ CREATE TABLE IF NOT EXISTS sec_key_usage(
 """
 
 # ---------------------------------------------------------------------------
+# §23.5's one lock — a support table, not one of §7.1's nineteen.
+#
+# "The process-global backoff (S-14) is held in a database row, not in memory, because
+# 'process-global' across multiple worker processes is only achievable through shared storage.
+# A memory-local backoff with eight workers is eight independent backoffs, which is exactly the
+# lockstep pattern it was meant to prevent."
+#
+# One row per scope, so "the Claude gateway is backing off" is a fact any worker can read rather
+# than eight workers' private opinions. `attempt` is what the delay is computed from and is the
+# only thing that grows; the row is never deleted, so a scope that has calmed down keeps its
+# history of having been in trouble (`attempt = 0`, `reason` NULL).
+# ---------------------------------------------------------------------------
+
+_BACKOFF_TABLE = f"""
+CREATE TABLE IF NOT EXISTS sec_backoff(
+    scope TEXT PRIMARY KEY,
+    -- Consecutive failures, not total. The delay is a function of this number, and resetting it
+    -- on success is what stops a gateway that recovered from being treated as one that did not.
+    attempt INTEGER NOT NULL CHECK(attempt >= 0),
+    -- The wall-clock instant this scope may be tried again. Stored rather than derived so a
+    -- worker reading the row needs no arithmetic and no agreement about the policy in force.
+    retry_after TEXT NOT NULL,
+    delay_seconds REAL NOT NULL CHECK(delay_seconds >= 0),
+    -- Why the scope is waiting: the same closed status codes a key cooldown uses, never a
+    -- response body. A body carries headers, and headers carry credentials.
+    reason TEXT CHECK(reason IS NULL OR reason IN ({_in_list(COOLDOWN_REASONS)})),
+    opened_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK({_present('scope')}),
+    -- `attempt = 0` is the whole meaning of "not backing off", so a cleared row cannot keep a
+    -- reason and a standing one cannot lack it. Without this pair a reset that forgot the reason
+    -- column would leave a row that reads as an open backoff with a stale cause forever.
+    CHECK((attempt = 0) = (reason IS NULL)),
+    CHECK(attempt > 0 OR delay_seconds = 0)
+);
+"""
+
+# ---------------------------------------------------------------------------
 # The event outbox — a support table, not one of §7.1's nineteen.
 #
 # `core/contracts/events.py` has defined `EventEnvelope`, `apply()` and `replay()` since B2, and
@@ -1182,6 +1238,7 @@ MIGRATIONS: tuple[str, ...] = (
     _AI_TABLES,
     _READMODEL_TABLE,
     _SECURITY_TABLE,
+    _BACKOFF_TABLE,
     _EVENT_TABLE,
     _INDEXES,
     _TRIGGERS,
@@ -3033,6 +3090,236 @@ class B8Store:
             )
         return True
 
+    def claim_key(
+        self,
+        *,
+        gateway: str,
+        model: str,
+        fingerprint: str,
+        now: str,
+        updated_at: str,
+    ) -> bool:
+        """Take one slot on a key: `in_flight + 1` and `rpm_used + 1`, or `False`.
+
+        §23.4's last row is why this is a store method and not a decision in the pool: "two
+        workers selecting the same key — per-key `in_flight` is incremented under the same
+        transaction that selects, and `rowcount` decides the winner." A pool that read
+        :meth:`usable_keys`, picked the least loaded, and *then* asked to increment would have a
+        window between the read and the write that is exactly one request wide, and the symptom
+        is the 403 at four concurrent requests that §10.1 was written about.
+
+        Both bounds are in the `WHERE` clause because §10.1 rule 2 says both: "per-key
+        concurrency **and** per-key rate window — both". Either alone is insufficient — two
+        requests inside the rate window can still be two concurrent ones, and sixty sequential
+        requests never exceed a concurrency of one.
+
+        `False` means the key was there and could not serve: cooling, disabled, at its
+        concurrency, or out of rate window. That is a caller's cue to try the next key and, when
+        every key answers `False`, to report `ENDPOINT_EXHAUSTED` rather than to retry.
+        """
+        fingerprint = _text(fingerprint)
+        with self._writing() as connection:
+            cursor = _update(
+                connection,
+                "UPDATE sec_key_usage SET in_flight = in_flight + 1, rpm_used = rpm_used + 1,"
+                " updated_at = ? WHERE gateway = ? AND model = ? AND fingerprint = ?"
+                " AND health <> 'DISABLED'"
+                " AND (health <> 'COOLDOWN' OR coalesce(cooldown_until, '') <= ?)"
+                " AND (concurrency IS NULL OR in_flight < concurrency)"
+                " AND (rpm_limit IS NULL OR rpm_used < rpm_limit)",
+                (
+                    _text(updated_at), _text(gateway), _text(model), fingerprint, _text(now),
+                ),
+                "claiming a key",
+                gateway=_text(gateway),
+                fingerprint=fingerprint,
+            )
+            if cursor.rowcount == 0:
+                if not self._key_exists(connection, gateway, model, fingerprint):
+                    raise StoreRefused(
+                        "no such key in the pool",
+                        reason_code="KEY_UNKNOWN",
+                        gateway=_text(gateway),
+                        fingerprint=fingerprint,
+                    )
+                return False
+            _guard(cursor, "claiming a key", gateway=_text(gateway), fingerprint=fingerprint)
+        return True
+
+    def release_key(
+        self, *, gateway: str, model: str, fingerprint: str, updated_at: str
+    ) -> bool:
+        """Give the concurrency slot back: `in_flight - 1`, floored at zero.
+
+        `rpm_used` is deliberately **not** decremented. Concurrency is a count of requests in
+        flight and comes back when one finishes; a rate window is a count of requests *made* and
+        does not un-make them. Decrementing both here is the mistake that turns a 60-per-minute
+        limit into an unbounded one whenever requests are short.
+
+        Returns `False` when the count was already zero — which is what a release after
+        :meth:`cool_key` looks like, since cooling zeroes `in_flight` for the whole key. That is a
+        double-release to report, not a negative count to store.
+        """
+        fingerprint = _text(fingerprint)
+        with self._writing() as connection:
+            cursor = _update(
+                connection,
+                "UPDATE sec_key_usage SET in_flight = in_flight - 1, updated_at = ?"
+                " WHERE gateway = ? AND model = ? AND fingerprint = ? AND in_flight > 0",
+                (_text(updated_at), _text(gateway), _text(model), fingerprint),
+                "releasing a key",
+                gateway=_text(gateway),
+                fingerprint=fingerprint,
+            )
+            if cursor.rowcount == 0:
+                if not self._key_exists(connection, gateway, model, fingerprint):
+                    raise StoreRefused(
+                        "no such key in the pool",
+                        reason_code="KEY_UNKNOWN",
+                        gateway=_text(gateway),
+                        fingerprint=fingerprint,
+                    )
+                return False
+            _guard(cursor, "releasing a key", gateway=_text(gateway), fingerprint=fingerprint)
+        return True
+
+    def open_backoff(
+        self,
+        *,
+        scope: str,
+        attempt: int,
+        delay_seconds: float,
+        retry_after: str,
+        reason: str,
+        opened_at: str,
+        updated_at: str,
+    ) -> bool:
+        """§23.5's row: this scope is waiting until ``retry_after``. `False` if a longer wait stands.
+
+        The guard is `retry_after` moving **forward** and nothing else. Eight workers that all
+        see a 429 within the same second each compute their own jittered delay and each call this;
+        the longest one wins and the other seven are told `False`. The opposite rule — last writer
+        wins — lets the worker with the smallest jitter shorten a backoff every other worker
+        already agreed to, which reproduces lockstep through the mechanism meant to prevent it.
+
+        `attempt` is stored as `max(stored, given)` for the same reason: the count of consecutive
+        failures is a property of the scope, and a worker that only saw its own first failure must
+        not reset a scope that is on its fifth.
+        """
+        if _text(reason) not in COOLDOWN_REASONS:
+            raise StoreRefused(
+                "a backoff reason is a closed status code, never a response body",
+                reason_code="COOLDOWN_REASON_UNKNOWN",
+                scope=_text(scope),
+            )
+        if int(attempt) < 1:
+            raise StoreRefused(
+                "an open backoff is at least attempt 1; clear_backoff is how a scope goes to 0",
+                reason_code="BACKOFF_ATTEMPT_INVALID",
+                scope=_text(scope),
+                attempt=int(attempt),
+            )
+        with self._writing() as connection:
+            try:
+                connection.execute(
+                    "INSERT INTO sec_backoff(scope, attempt, retry_after, delay_seconds, reason,"
+                    " opened_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        _text(scope), int(attempt), _text(retry_after),
+                        float(max(0.0, float(delay_seconds))), _text(reason), _text(opened_at),
+                        _text(updated_at),
+                    ),
+                )
+                return True
+            except sqlite3.IntegrityError as failure:
+                if not _is_duplicate(failure):
+                    raise _refusal_for(failure, "opening a backoff", scope=_text(scope)) from None
+            cursor = _update(
+                connection,
+                "UPDATE sec_backoff SET attempt = max(attempt, ?), retry_after = ?,"
+                " delay_seconds = ?, reason = ?, updated_at = ? WHERE scope = ?"
+                " AND retry_after < ?",
+                (
+                    int(attempt), _text(retry_after), float(max(0.0, float(delay_seconds))),
+                    _text(reason), _text(updated_at), _text(scope), _text(retry_after),
+                ),
+                "opening a backoff",
+                scope=_text(scope),
+            )
+            if cursor.rowcount == 0:
+                return False
+            _guard(cursor, "opening a backoff", scope=_text(scope))
+        return True
+
+    def clear_backoff(self, *, scope: str, updated_at: str) -> bool:
+        """A scope that succeeded: `attempt = 0`, no reason, nothing to wait for.
+
+        An `UPDATE` rather than a `DELETE`. The row is the shared fact that this scope *has* been
+        in trouble, and a deleted row makes the next failure look like a first one — which halves
+        the delay a fifth consecutive failure deserves. Returns `False` when there was nothing to
+        clear, so a caller reporting recovery does not report one that never happened.
+        """
+        with self._writing() as connection:
+            cursor = _update(
+                connection,
+                "UPDATE sec_backoff SET attempt = 0, reason = NULL, delay_seconds = 0,"
+                " retry_after = ?, updated_at = ? WHERE scope = ? AND attempt > 0",
+                (_text(updated_at), _text(updated_at), _text(scope)),
+                "clearing a backoff",
+                scope=_text(scope),
+            )
+            if cursor.rowcount == 0:
+                return False
+            _guard(cursor, "clearing a backoff", scope=_text(scope))
+        return True
+
+    def record_security_event(
+        self,
+        *,
+        event_type: str,
+        aggregate_id: str,
+        occurred_at: str,
+        payload: Mapping[str, Any],
+    ) -> str:
+        """Append one of :data:`SECURITY_EVENT_TYPES`. The only public door onto the outbox.
+
+        It exists because those three events are the whole record. `KEY_COOLDOWN_STARTED` rides
+        along with `cool_key`'s `UPDATE` and `KEY_DISABLED` with `disable_key`'s, which is
+        §23.1's rule working as intended; but §7.1 declares no leak table and no exhaustion table,
+        so `LEAK_GUARD_TRIGGERED`, `ENDPOINT_EXHAUSTED` and `PROVIDER_UNAVAILABLE` have nothing to
+        commit alongside. Refusing to write them at all would mean §19's required alert has
+        nowhere to go; a general `emit()` would mean any caller can announce a state change that
+        did not happen. The allow-list is the narrow answer.
+
+        The payload is redacted on the way in (§19 rule 7, SEC-03, SEC-12), which matters most for
+        this door: a `LEAK_GUARD_TRIGGERED` payload is assembled by code that has just been looking
+        at a credential-shaped string, and §19's closing note is that an alert quoting what it found
+        *is* the leak. This is the only outbox door that redacts, and deliberately so — every other
+        event's payload is built from validated columns, while a content digest is indistinguishable
+        from an opaque secret to the redactor, so applying it to `snapshot_hash`-carrying payloads
+        would replace the hashes that make those events verifiable.
+        """
+        from .security.redaction import safe_row
+
+        name = _text(event_type)
+        if name not in SECURITY_EVENT_TYPES:
+            raise StoreRefused(
+                "record_security_event writes the three security events that have no table of "
+                "their own; every other event belongs to the transaction that changes the state "
+                "it describes (§23.1 boundaries 7-8)",
+                reason_code="EVENT_TYPE_UNKNOWN",
+                event_type=name,
+            )
+        with self._writing() as connection:
+            return self._emit(
+                connection,
+                event_type=name,
+                aggregate_type="credential_key",
+                aggregate_id=_text(aggregate_id),
+                occurred_at=_text(occurred_at),
+                payload=safe_row(payload),
+            )
+
     @staticmethod
     def _key_exists(
         connection: sqlite3.Connection, gateway: str, model: str, fingerprint: str
@@ -3624,6 +3911,29 @@ class B8Store:
             row for row in rows
             if row["health"] != "COOLDOWN" or str(row["cooldown_until"] or "") <= stamp
         ]
+
+    def backoff_state(self, scope: str) -> dict[str, Any] | None:
+        """§23.5's row for one scope, or `None` if this scope has never backed off.
+
+        `None` and `attempt = 0` are different answers and both are correct: never in trouble
+        versus recovered from trouble. A caller computing the next delay needs the second one, so
+        the row survives being cleared.
+        """
+        with self.reading() as connection:
+            return self._row(
+                connection.execute(
+                    "SELECT * FROM sec_backoff WHERE scope = ?", (_text(scope),)
+                )
+            )
+
+    def backoffs(self) -> list[dict[str, Any]]:
+        """Every scope with a standing backoff, soonest retry first. Cleared scopes excluded."""
+        with self.reading() as connection:
+            return self._rows(
+                connection.execute(
+                    "SELECT * FROM sec_backoff WHERE attempt > 0 ORDER BY retry_after, scope"
+                )
+            )
 
     def events(
         self,

@@ -78,12 +78,21 @@ def store() -> B8Store:
 # §7 / §40.1 — the schema is what the spec says it is
 # =============================================================================
 
-def test_schema_has_nineteen_spec_tables_and_two_support_tables(store: B8Store) -> None:
+def test_schema_has_nineteen_spec_tables_and_three_support_tables(store: B8Store) -> None:
+    """§40.1's nineteen, plus the three tables this repository needs and the spec does not list.
+
+    The nineteen is the assertion that matters and it is exact. The support tables are counted
+    separately and named here so that adding a fourth is a deliberate edit with a reason recorded
+    in `docs/backend/B8_RESULTS.md`: `b8_schema_version` is the migration marker,
+    `b8_event_outbox` is what §23.1's boundaries 7 and 8 make their companion row atomic *with*,
+    and `sec_backoff` is §23.5's one lock — "held in a database row, not in memory, because
+    'process-global' across multiple worker processes is only achievable through shared storage."
+    """
     described = store.describe_schema()
     assert described["spec_tables"] == 19
-    assert described["support_tables"] == 2
+    assert described["support_tables"] == 3
     assert len(REQUIRED_TABLES) == 19
-    assert set(SUPPORT_TABLES) == {"b8_schema_version", "b8_event_outbox"}
+    assert set(SUPPORT_TABLES) == {"b8_schema_version", "b8_event_outbox", "sec_backoff"}
 
 
 def test_verify_schema_reports_nothing_missing(store: B8Store) -> None:

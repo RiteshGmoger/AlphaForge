@@ -81,6 +81,36 @@ def scrub(value: Any) -> str:
     return text[:MAX_TEXT_CHARS]
 
 
+def scrub_document(value: Any) -> str:
+    """The same patterns, on a document rather than on a log line.
+
+    :func:`scrub` ends with two steps that are correct for a log surface and wrong for a
+    retrieved document: it flattens newlines and truncates at :data:`MAX_TEXT_CHARS`. A
+    document is not a log line — B8 builds context packets of tens of thousands of
+    characters out of retrieved text (`B8_EXPANDED.md` §9.5), and putting each one through
+    the log scrubber would leave a 240-character stub with its line structure gone.
+    Truncating evidence silently is worse than truncating a log line by exactly the margin
+    that a citation resolves to it.
+
+    So the credential patterns are shared — this is still one implementation, which is what
+    S-7 asks for — and only the two surface-specific steps differ. Newlines survive because
+    the caller fences the result and B1's `neutralise_delimiters` handles the fence; the
+    keyword rule still stops at end of line, which is why the newlines have to be preserved
+    *and* why the substitution order below is the same as above.
+
+    A NUL is still removed: it is not line structure, it is a terminator that truncates for
+    whoever reads the string next.
+    """
+    text = "" if value is None else str(value)
+    text = _URL.sub(REDACTED, text)
+    text = _QUERY.sub(REDACTED, text)
+    text = _CREDENTIAL_SHAPED.sub(REDACTED, text)
+    text = _JWT_SHAPED.sub(REDACTED, text)
+    text = _LONG_OPAQUE.sub(REDACTED, text)
+    text = _FENCE.sub("[FENCE]", text)
+    return text.replace("\x00", " ")
+
+
 def _is_secret_key(key: str) -> bool:
     lowered = str(key).lower()
     return any(part in lowered for part in SECRET_KEY_PARTS)
