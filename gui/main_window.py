@@ -6,6 +6,7 @@ import logging
 import sys
 import os
 import webbrowser
+from datetime import datetime, timezone
 
 # Use print for immediate visibility (before logging is configured)
 print("[main_window] Starting imports...", flush=True)
@@ -40,6 +41,7 @@ from .components.log_terminal import LogTerminal
 print("[main_window]   ✓ LogTerminal", flush=True)
 from .theme import COLORS, FONTS, STYLES
 from .alphaforge_ui import AlphaForgeShell
+from .alphaforge_ui.provider_adapter import LiveReadModelProvider
 print("[main_window]   ✓ Theme", flush=True)
 
 # Import generation_two components
@@ -292,7 +294,7 @@ class CyberpunkGUI:
         
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
-        self.alphaforge_shell = AlphaForgeShell(self.notebook, legacy_callback=lambda: self.notebook.select(self.workflow_panel.frame))
+        self.alphaforge_shell = AlphaForgeShell(self.notebook, provider=self._build_alphaforge_provider(), legacy_callback=lambda: self.notebook.select(self.workflow_panel.frame))
         self.notebook.add(self.alphaforge_shell.frame, text="ALPHAFORGE")
         
         # Workflow tab (first - guided experience)
@@ -343,6 +345,39 @@ class CyberpunkGUI:
         # Create omnipresent log terminal (at bottom of window)
         self.log_terminal = LogTerminal(self.root)
         self.log_terminal.pack(side=tk.BOTTOM, fill=tk.X, padx=5, pady=2)
+
+    def _build_alphaforge_provider(self):
+        """Compose the authenticated B8 read model; fixture mode remains explicit."""
+        if self.fixture_mode or self.generator is None:
+            from .alphaforge_ui.fixtures import FixtureReadModelProvider
+            return FixtureReadModelProvider()
+        try:
+            from ..core.b8_store import B8Store
+            from ..core.entities import EntityStore
+            from ..core.simulation.sim_store import SimStore
+            from ..core.simulation.read_models import SimulationReadModels
+            from ..core.readmodels.readmodel_ledger import provider_for
+            package_root = Path(__file__).resolve().parents[1]
+            b8_store = B8Store(package_root / "generation_two_b8.db")
+            entity_store = EntityStore(package_root / "generation_two_entities.db")
+            simulations = SimulationReadModels(SimStore(package_root / "generation_two_simulations.db"))
+            delegates = {
+                "control_tower": entity_store.control_tower_dto,
+                "workspace": entity_store.workspace_dto,
+                "quartermaster": self.generator.quartermaster.quartermaster_dto,
+                "simulation_campaign": simulations.simulation_campaign,
+                "evidence_packet": simulations.evidence_packet,
+            }
+            real = provider_for(b8_store, delegates=delegates, updated_at=datetime.now(timezone.utc).isoformat())
+            return LiveReadModelProvider(real)
+        except Exception:
+            logger.exception("Failed to compose live AlphaForge provider")
+            from .alphaforge_ui.fixtures import FixtureReadModelProvider
+            # The marker stays. Blanking it makes the shell render "B8 read-model snapshot |
+            # Backend: READ-ONLY" over fixture numbers, which is the one state a reader cannot
+            # recover from: invented measurements presenting themselves as the control plane.
+            # A failed compose is fixture mode arrived at by accident, and it says so.
+            return FixtureReadModelProvider()
     
     def _setup_logging(self):
         """Setup logging to GUI (both monitor panel and log terminal)"""

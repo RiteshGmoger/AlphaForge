@@ -28,6 +28,7 @@ from .contracts import (
     EVENT_TYPES,
 )
 from .fixtures import FixtureReadModelProvider, FixtureEventEmitter
+from .provider_adapter import LiveReadModelProvider
 from .shell import AlphaForgeShell, ROUTES
 
 __all__ = [
@@ -37,6 +38,6 @@ __all__ = [
     "ExperimentGraphDTO", "ResearchFrontierDTO", "PyramidStrategyDTO",
     "ProviderHealthDTO", "FailureIntelligenceDTO", "SystemHealthDTO",
     "AuditLogDTO", "ChatReadModelDTO", "DatasetFieldDTO", "DatasetFunnelDTO", "AlphaPortfolioDTO", "ComplianceDTO",
-    "EVENT_TYPES", "FixtureReadModelProvider", "FixtureEventEmitter",
+    "EVENT_TYPES", "FixtureReadModelProvider", "FixtureEventEmitter", "LiveReadModelProvider",
     "AlphaForgeShell", "ROUTES",
 ]

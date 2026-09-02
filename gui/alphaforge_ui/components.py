@@ -160,6 +160,7 @@ class GateResult(tk.Frame):
 class EvidenceDrawer(tk.Frame):
     def __init__(self, parent: tk.Misc) -> None:
         super().__init__(parent, bg=PALETTE["surface"], width=300, highlightthickness=1, highlightbackground=PALETTE["border"])
+        self.marker = "MOCK DATA — NOT CONNECTED TO CONTROL PLANE"
         self.title = label(self, "Evidence (read-only)", font=("TkDefaultFont", 10, "bold"))
         self.title.pack(anchor=tk.W, padx=8, pady=8)
         self.content = tk.Text(self, bg=PALETTE["surface_alt"], fg=PALETTE["text"], relief=tk.FLAT, height=12, wrap=tk.WORD, state=tk.DISABLED, takefocus=True)
@@ -168,7 +169,8 @@ class EvidenceDrawer(tk.Frame):
     def show_packet(self, packet: Mapping[str, Any]) -> None:
         self.content.configure(state=tk.NORMAL)
         self.content.delete("1.0", tk.END)
-        self.content.insert(tk.END, "MOCK DATA — NOT CONNECTED TO CONTROL PLANE\n\n")
+        if self.marker:
+            self.content.insert(tk.END, f"{self.marker}\n\n")
         for key, value in packet.items():
             self.content.insert(tk.END, f"{key}: {value}\n")
         self.content.configure(state=tk.DISABLED)
