@@ -46,8 +46,11 @@ Nine findings, all fixed. Full write-up with evidence and node ids in
   cases (52–129) plus the test that parses `docs/backend/B6_SPEC_CASE_MAP.md` and fails on a
   citation that resolves to no real test.
 - Focused B6 regression pack (core + expanded + gate + adversarial + spec cases): `344 passed`.
-- Full regression: `1326 passed, 5 pre-existing warnings`.
-- `python scripts/b6_review_gate.py` (baselines `62 / 344 / 1326`, `max_warnings=5`): all steps PASS.
+- Full regression: `1326 passed, 5 pre-existing warnings` — the whole-repository count on the day
+  B6 shipped. It is `4237` now that B7 and B8 have landed, and the gate's floor was raised with it.
+- `python scripts/b6_review_gate.py` (baselines `62 / 344 / 4237`, `max_warnings=5`): all steps PASS.
+  The first two are B6's own packs and have not moved; the third is the full-suite floor described
+  above.
 - `compileall`: passed.
 - `git diff --check`: passed.
 - No live WorldQuant endpoint was contacted and no credentials or `.env` files were read.
