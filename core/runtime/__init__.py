@@ -19,6 +19,18 @@ open acceptance items that stay open.
 
 from __future__ import annotations
 
+from .metrics_adapter import (
+    ADAPTER_REASONS,
+    CALLER_ONLY_METRICS,
+    MEASURED_METRIC_FIELDS,
+    YEARLY_STATS_ALIASES,
+    AdapterContractViolation,
+    EvidenceMapping,
+    MetricsMapping,
+    evidence_from_packet,
+    metrics_from_packet,
+    trial_count_for,
+)
 from .pump import COUNTED_STATES, STOP_REASONS, PumpReport, pump
 from .wiring import (
     DB_NAMES,
@@ -40,8 +52,11 @@ from .wiring import (
 )
 
 __all__ = [
+    "ADAPTER_REASONS",
+    "CALLER_ONLY_METRICS",
     "COUNTED_STATES",
     "DB_NAMES",
+    "MEASURED_METRIC_FIELDS",
     "PACKAGE_ROOT",
     "PumpReport",
     "Runtime",
@@ -51,13 +66,20 @@ __all__ = [
     "StartupRefused",
     "UNIMPLEMENTED_KINDS",
     "WiringReport",
+    "YEARLY_STATS_ALIASES",
+    "AdapterContractViolation",
+    "EvidenceMapping",
+    "MetricsMapping",
     "attempt_ledger_sink",
     "attribution_from_sim_store",
     "bind_b6_handlers",
     "boot",
     "build_runtime",
     "enqueue_sink",
+    "evidence_from_packet",
+    "metrics_from_packet",
     "pump",
     "register_handlers",
     "start",
+    "trial_count_for",
 ]

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-02T15:24:37.122109+00:00",
+  "generated_at": "2026-09-02T16:14:25.715327+00:00",
   "quick": true,
   "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python3",
   "all_ok": true,
@@ -12,7 +12,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.000335,
+      "duration_seconds": 0.000297,
       "ok": true,
       "reason": "19 B8 modules, all named",
       "detail": {
@@ -31,7 +31,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.001767,
+      "duration_seconds": 0.005053,
       "ok": true,
       "reason": "11 files, digest matches",
       "detail": {
@@ -50,14 +50,13 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.003794,
+      "duration_seconds": 0.005238,
       "ok": true,
-      "reason": "2 added, 0 B8 modules modified",
+      "reason": "1 added, 0 B8 modules modified",
       "detail": {
         "why": "\u00a736 item 4 / N-83 \u2014 tests/ shows added files only",
         "added": [
-          "tests/test_runtime_pump.py",
-          "tests/test_runtime_wiring.py"
+          "tests/test_runtime_metrics_adapter.py"
         ],
         "b8_modules_modified": [],
         "other_modules_changed": []
@@ -78,11 +77,11 @@
       "passed": 18,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 1.970025,
+      "duration_seconds": 1.799357,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "18 passed in 1.30s"
+        "summary": "18 passed in 1.20s"
       }
     },
     {
@@ -117,11 +116,11 @@
       "passed": 1277,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 11.71021,
+      "duration_seconds": 9.073576,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "1277 passed in 10.86s"
+        "summary": "1277 passed in 8.34s"
       }
     }
   ]

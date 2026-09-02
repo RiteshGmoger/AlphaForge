@@ -181,7 +181,7 @@ these is a defect discovered late, and none was fixed by editing the part it dev
 | `core/readmodels/contracts.py:94` | `UI_UNKNOWN` is a `GlobalState` member | It travels as the **string** `"UNKNOWN"`, because `gui/alphaforge_ui/contracts.py`'s `GlobalState` has `STALE` and no `UNKNOWN`. §15 rule 4 is why it travels at all instead of being flattened into `STALE`: unmeasured and stale are different facts about a screen. |
 | `core/readmodels/contracts.py:122` | §10 lists `REPLAY_MISMATCH` among the events | Registered, emitted nowhere, on purpose. F-31 says a replay mismatch makes every projection suspect, so it raises `ReplayMismatch` and blocks command enabling per §24 step 7 — appending it to the log would make it one entry among many. |
 | `tests/test_b8_readmodels.py:963` | §9.9 writes `staleness(aggregate_id)` | The signature takes state first. The spec's would have to reach for state it was not given, and §5.10 puts everything derived from `apply` under "no connection". The return type is the spec's literal exactly. |
-| `tests/test_b8_integration.py:2711` | §33.2's slice runs a B7 packet into the ladder | **One link is a fixture, and the gap is in the code.** B8's gates take `gates.contracts.Evidence`; a B7 packet carries the same figures in `facts["yearly_stats"]` under the platform's own undocumented column names, and **no packet→`Metrics` adapter exists in `core/`**. So the ladder's metrics come from §3.2's fixture while the packet crosses the seam for real — `packet_hash` is what the council binds to and what the gate ledger cites, and both are asserted against the hash B7 computed. Writing the adapter inside the test would have hidden the gap behind a green assertion. |
+| `tests/test_b8_integration.py:2711` | §33.2's slice runs a B7 packet into the ladder | **One link was a fixture, and the gap was in the code.** B8's gates take `gates.contracts.Evidence`; a B7 packet carries the same figures in `facts["yearly_stats"]` under the platform's own undocumented column names. When this row was written no packet→`Metrics` adapter existed in `core/`, so the ladder's metrics came from §3.2's fixture while the packet crossed the seam for real — `packet_hash` is what the council binds to and what the gate ledger cites, and both are asserted against the hash B7 computed. Writing the adapter inside the test would have hidden the gap behind a green assertion. The adapter now exists at `core/runtime/metrics_adapter.py` (outside B8's scope, since it is the runtime layer's call-site narrowing that `Evidence`'s own docstring asks for); this test is left reading the fixture, because §33.2's subject is the packet-hash binding and not the column mapping, and `tests/test_runtime_metrics_adapter.py` proves the mapping against a real `EvidencePacket` end to end. |
 
 ### Smaller recorded choices
 
@@ -247,9 +247,18 @@ material) are likewise still open; B8 closed none of them, and
 
 ## Residual engineering risks
 
-- **The packet→`Metrics` seam is unbuilt.** Until an adapter exists in `core/`, the only thing
-  connecting a real B7 packet to a real ladder evaluation is a fixture. §33.2's slice is honest about
-  which half is real, but the seam is the first thing to build next, not a documentation task.
+- **The packet→`Metrics` seam is built, and it reports that the platform fixture cannot fill it.**
+  `core/runtime/metrics_adapter.py` maps a B7 packet to `gates.contracts.Evidence` through a declared
+  three-entry alias table (`sharpe`, `fitness`, `turnover`) and computes no aggregate ever. Run against
+  `tests/fixtures/record_sets_sample.json` — the only real platform response in this repository — it
+  fills **nothing**: both `yearly-stats` rows are per-year rows (2019, 2020), the set carries no
+  whole-period row, and all three ladder metrics come back `NOT_EVALUATED` with reason
+  `NO_SUMMARY_ROW`. The adapter identifies the whole-period row structurally (a row whose `year` cell
+  does not parse as a year), because `RecordSetTable` does not store the declared column types and the
+  alpha `is`-block field names are documented nowhere here. **A human has to answer which source
+  supplies the IS figures** — a whole-period row this fixture omits, or `read_alpha`'s `is` block —
+  and until then the honest output is an absence. Averaging the per-year rows would erase the question,
+  and a test pins that it is not done.
 - **Three caps live in two places.** `core/sweep/limits.py` and the two database triggers agree today.
   The triggers are what make a drift loud, so they must not be relaxed to `WARN`.
 - **The frozen digest invites a lazy fix.** When B4 legitimately changes, `frozen_paths` fails and the
