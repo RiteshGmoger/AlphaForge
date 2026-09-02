@@ -42,6 +42,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from ..b8_hash import stored_hash
 from .contracts import APPROVAL_FIELD_ORDER, Approval, BindingCheck
 from .errors import ApprovalIncomplete, ApprovalInvalidated, ApprovalNotHuman
 
@@ -130,6 +131,9 @@ def bind_approval(
         "evidence_packet_hash": _pick(evidence_packet_hash, source, "evidence_packet_hash"),
         "approved_at": _pick(approved_at, source, "approved_at"),
     }
+    for name in ("expression_hash", "configuration_hash", "evidence_packet_hash"):
+        if resolved[name]:
+            resolved[name] = stored_hash(resolved[name])
     missing = tuple(name for name in APPROVAL_FIELD_ORDER if not resolved[name])
     if missing:
         raise ApprovalIncomplete(

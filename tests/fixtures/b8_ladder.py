@@ -221,6 +221,11 @@ def evidence_for(
     ``preregistration_frozen`` is `True` and ``prereg_id`` is set, because G0 refuses an unregistered
     candidate before any ladder step runs. A fixture that omitted it would test the preregistration
     gate nine times and the ladder never.
+
+    ``vector_reduction_present`` is `True` for the same reason and it is the easier one to get wrong:
+    `False` does not mean "no VECTOR field here", it means *a VECTOR field is used without a reduction
+    operator*, which is a hard G0 failure. `None` — "nobody checked" — is `NOT_EVALUATED`, which masks
+    just as thoroughly. Only `True` lets the chain reach G3, where the ladder actually is.
     """
     fields: dict[str, Any] = {
         "candidate_id": str(candidate_id),
@@ -233,7 +238,7 @@ def evidence_for(
         "universe": BASE_UNIVERSE,
         "available_record_sets": ("daily-pnl", "yearly-stats", "coverage", "sharpe-by-capitalization"),
         "syntax_valid": True,
-        "vector_reduction_present": False,
+        "vector_reduction_present": True,
     }
     fields.update(overrides)
     return Evidence(**fields)

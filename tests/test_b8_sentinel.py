@@ -28,6 +28,11 @@ do, which is why the assertions look the way they do:
    still stalled; a checkpointed job with a live-looking lease and a silent heartbeat is stranded;
    an aged unknown state is `SEVERE`.
 
+`B8.md` §14's tests 44 and 45 — retry storms and quota burn — have no §32 case, and the rate watch
+is the one watch with an inverted bound: a *projected exhaustion* under the threshold is the
+finding. Both directions are asserted, because an inverted comparison written the ordinary way
+fires on every healthy reading and a test with only the breaching case would never notice.
+
 The structural tests are the other half of the file: the pure modules read no clock and open no
 socket, the ledger is the only module that takes a store, the writer is not re-exported, every error
 descends from `B8Error`, `__all__` follows the house order, and no watch carries a numeric literal
@@ -98,6 +103,7 @@ from core.sentinel import (
     unmeasured_thresholds,
     watch_heartbeats,
     watch_progress,
+    watch_rates,
     watch_slots,
     watch_storage,
     watch_unknown_states,
@@ -729,6 +735,144 @@ def test_unknown_external_state_ages_into_severe() -> None:
     )
     quiet = watch_unknown_states((recent,), now=NOW, window_seconds=WINDOW)
     assert not [f for f in quiet if f.kind == FindingKind.UNKNOWN_STATE_AGED.value]
+
+
+# -- §14 tests 44 and 45: the rate watch, and its one inverted bound ---------------------------
+
+
+def test_each_rate_kind_is_compared_against_its_own_bound() -> None:
+    """§14 test 44: retry storms, lease churn and key cooldowns, each found as itself.
+
+    One test over three kinds rather than three tests, because what is asserted is `_RATE_BOUNDS`'s
+    routing — a reading labelled `LEASE_CHURN` is compared against the *lease* bound and reported as
+    lease churn — and a routing table reads best as a table. The three bounds are looked up from
+    `thresholds.py` instead of written here: §3.1 is that no watch carries a number of its own, and
+    a test carrying one would be the same defect one layer out.
+    """
+    over = (
+        RateReading(
+            target="worker-pool", count=90.0, window_seconds=60, kind="RETRY_STORM",
+            unit="attempts",
+        ),
+        RateReading(
+            target="queue", count=12.0, window_seconds=60, kind="LEASE_CHURN", unit="reclaims",
+        ),
+        RateReading(
+            target="gateway-a", count=9.0, window_seconds=3600, kind="KEY_COOLED_DOWN",
+            unit="cooldowns",
+        ),
+    )
+    found = {f.kind: f for f in watch_rates(over, now=NOW, window_seconds=WINDOW)}
+    assert set(found) == {
+        FindingKind.RETRY_STORM.value,
+        FindingKind.LEASE_CHURN.value,
+        FindingKind.KEY_COOLED_DOWN.value,
+    }
+    for kind, bound_name, measured, shape in (
+        (FindingKind.RETRY_STORM, "retry_attempts_per_minute", 90.0,
+         "90 attempts/minute over a 60s window"),
+        (FindingKind.LEASE_CHURN, "lease_reclaims_per_minute", 12.0,
+         "12 reclaims/minute over a 60s window"),
+        (FindingKind.KEY_COOLED_DOWN, "key_cooldowns_per_hour", 9.0,
+         "9 cooldowns/hour over a 3600s window"),
+    ):
+        finding = found[kind.value]
+        bound = threshold_for(bound_name)
+        assert finding.measured == measured
+        assert finding.threshold == float(bound.value)
+        assert finding.threshold_source is bound.source
+        assert any("U-2" in reason for reason in finding.reasons), (
+            f"{kind.value} must say its bound is a local guess, not a derived platform limit"
+        )
+        assert finding.detail.endswith(shape), finding.detail
+
+    inside = (
+        RateReading(
+            target="worker-pool", count=3.0, window_seconds=60, kind="RETRY_STORM",
+            unit="attempts",
+        ),
+        RateReading(
+            target="queue", count=1.0, window_seconds=60, kind="LEASE_CHURN", unit="reclaims",
+        ),
+        RateReading(
+            target="gateway-a", count=1.0, window_seconds=3600, kind="KEY_COOLED_DOWN",
+            unit="cooldowns",
+        ),
+    )
+    clear = watch_rates(inside, now=NOW, window_seconds=WINDOW)
+    assert [f.kind for f in clear] == [FindingKind.WATCH_CLEAR.value]
+    assert clear[0].measured == 3.0, "the clear counts the readings it looked at, all three"
+
+
+def test_quota_burn_fires_below_its_bound_because_the_bound_is_inverted() -> None:
+    """§14 test 45: a *projected exhaustion* under the bound is the finding, not over it.
+
+    The other three rates breach upwards. This one breaches downwards, and the asymmetry is a
+    branch in `watch_rates` rather than a fifth column in `_RATE_BOUNDS`. Both directions are
+    asserted here because an inverted comparison written the ordinary way still fires — on every
+    healthy reading — and a test with only the breaching case would never notice.
+    """
+    bound = threshold_for("quota_exhaustion_seconds")
+    burning = RateReading(
+        target="gateway-a", count=10.0, window_seconds=60, kind="QUOTA_BURN", unit="calls",
+        remaining=100.0,
+    )
+    assert burning.seconds_to_exhaustion == 600.0 < float(bound.value)
+    findings = watch_rates((burning,), now=NOW, window_seconds=WINDOW)
+    assert [f.kind for f in findings] == [FindingKind.QUOTA_BURN.value]
+    assert findings[0].measured == 600.0
+    assert "projected to exhaust" in findings[0].detail
+    assert any("projection, reported as one" in reason for reason in findings[0].reasons)
+
+    plenty = dataclasses.replace(burning, remaining=100_000.0)
+    assert plenty.seconds_to_exhaustion is not None
+    assert plenty.seconds_to_exhaustion > float(bound.value)
+    quiet = watch_rates((plenty,), now=NOW, window_seconds=WINDOW)
+    assert [f.kind for f in quiet] == [FindingKind.WATCH_CLEAR.value]
+
+
+def test_an_unknown_remaining_quota_is_measurement_failed_not_never() -> None:
+    """F-26 on the one watch where the comfortable answer is a very large number.
+
+    `remaining=None` means nobody read the quota; a zero burn rate means nothing is being spent.
+    Either way `seconds_to_exhaustion` is `None`, and the temptation is to treat *no projection* as
+    *no problem*. Three readings, three ways of not knowing, one kind: `MEASUREMENT_FAILED`.
+    """
+    unread = RateReading(
+        target="gateway-a", count=10.0, window_seconds=60, kind="QUOTA_BURN", remaining=None,
+    )
+    idle = RateReading(
+        target="gateway-b", count=0.0, window_seconds=60, kind="QUOTA_BURN", remaining=50.0,
+    )
+    uncounted = RateReading(
+        target="gateway-c", count=None, window_seconds=60, kind="QUOTA_BURN", remaining=50.0,
+    )
+    findings = watch_rates((unread, idle, uncounted), now=NOW, window_seconds=WINDOW)
+    assert [f.kind for f in findings] == [FindingKind.MEASUREMENT_FAILED.value] * 3
+    for finding in findings:
+        assert finding.measured is None
+        assert finding.severity is not Severity.CLEAR
+        assert "not a measurement" in finding.detail
+        assert any("F-26" in reason for reason in finding.reasons)
+
+
+def test_a_retry_storm_reaches_the_report_as_a_retry_storm() -> None:
+    """The end of §14 test 44: the reading in `full_sweep_input` is swept, kept, and named.
+
+    Every other rate test calls `watch_rates` directly. This one goes through `sweep_and_report`,
+    because the failure it exists for is a rate watch that quietly stops being called — the report
+    still has findings, the log lines still have the right shape, and nothing says the storm is
+    gone. So the kind is asserted on the report, and again on the line the human reads.
+    """
+    swept = sweep_and_report(full_sweep_input())
+    storms = [f for f in swept.findings if f.kind == FindingKind.RETRY_STORM.value]
+    assert len(storms) == 1, "the 90-attempts-per-minute reading must survive the whole sweep"
+    assert storms[0].target == "worker-pool"
+    assert storms[0].measured == 90.0
+    assert any(
+        FindingKind.RETRY_STORM.value in line and "measured=90" in line
+        for line in log_lines(swept)
+    ), "a storm the report holds and the log never mentions is a storm nobody reads"
 
 
 # -- the structural half ------------------------------------------------------------------------

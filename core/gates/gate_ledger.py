@@ -29,7 +29,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Mapping
 
-from ..b8_hash import digest
+from ..b8_hash import digest, stored_hash
 from .contracts import (
     GATE_ORDER,
     GateChainResult,
@@ -121,8 +121,8 @@ def gate_eval_row(
         "verdict": evaluation.verdict,
         "reasons": list(evaluation.reasons),
         "trial_count": 0 if evaluation.trial_count is None else int(evaluation.trial_count),
-        "packet_hash": evaluation.packet_hash or packet_hash,
-        "input_hash": evaluation.input_hash or input_hash,
+        "packet_hash": stored_hash(evaluation.packet_hash or packet_hash),
+        "input_hash": stored_hash(evaluation.input_hash or input_hash),
         "preregistration_id": preregistration_id,
     }
 
@@ -311,5 +311,4 @@ def stored_chain(store: "B8Store", candidate_id: str) -> dict[str, Any]:
         "missing": [gate.value for gate in GATE_ORDER if gate.value not in by_gate],
         "blocking": [row for row in rows if row["verdict"] != "PASS"],
     }
-
 

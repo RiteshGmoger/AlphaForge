@@ -51,6 +51,7 @@ from .errors import ProjectionImpure
 
 __all__ = [
     "COLLECTED",
+    "COLLECTED_FIELDS",
     "PRIVATE_PREFIX",
     "RESERVED_FIELDS",
     "SETTLED",
@@ -118,6 +119,22 @@ COLLECTED: dict[str, tuple[str, str]] = {
     "POST_SUBMISSION_TRANSITION_OBSERVED": ("transitions", "to_state"),
 }
 
+#: The field names :data:`COLLECTED` owns. A payload key of the same name is dropped by the merge.
+#:
+#: This exists because a payload once carried it and won. `SWEEP_ROUND_AUTHORISED` is required by §27
+#: to report "variant count", and it did so under the key `variants` — the name this table uses for
+#: the *list of variant identifiers*. The merge runs before the append, so the read model's `variants`
+#: became the integer `12`, and `research_frontier`'s `list(found.value("variants", ...))` raised
+#: `TypeError: 'int' object is not iterable` on any database that had run one sweep round. A screen
+#: that crashes is the good outcome of that collision; the bad one is a payload carrying
+#: `seats_failed: 3` or `denied_tools: 0`, where the fold would have gone on serving a stored counter
+#: that §24 step 8 exists to forbid, and nothing would have raised.
+#:
+#: Same reasoning as :data:`RESERVED_FIELDS` and as the ordering that lets :data:`SETTLED` write last:
+#: where the event's *identity* and the event's *body* disagree about a field, identity wins, because
+#: identity was validated against B2's registry and the body was not.
+COLLECTED_FIELDS: frozenset[str] = frozenset(field for field, _ in COLLECTED.values())
+
 
 def count_of(state: AggregateState, field: str) -> int:
     """`len()` of a collected list, as the only way this package produces a count.
@@ -140,6 +157,12 @@ def values_after(
     cannot outvote the event type that settles it — the event's *identity* is more reliable than its
     body, because the identity was validated against B2's registry and the body was not.
 
+    The merge drops three groups of keys for that same reason: :data:`PRIVATE_PREFIX` transport
+    detail, :data:`RESERVED_FIELDS` the fold's own bookkeeping, and :data:`COLLECTED_FIELDS` the
+    names :data:`COLLECTED` owns. The third is not symmetry for its own sake — `SWEEP_ROUND_AUTHORISED`
+    really does carry a `variant count` (§27 requires it), and under the name `variants` that integer
+    replaced the list of variant identifiers the same table collects.
+
     Takes an :class:`~.contracts.Event` or a :class:`~.contracts.Contribution`. The two share the three
     field names this function reads, which is what lets :func:`rebuild_values` re-fold a stored
     aggregate without a second merge rule that could disagree with this one.
@@ -148,6 +171,8 @@ def values_after(
     for key, value in event.payload.items():
         name = str(key)
         if name.startswith(PRIVATE_PREFIX) or name in RESERVED_FIELDS:
+            continue
+        if name in COLLECTED_FIELDS:
             continue
         values[name] = value
     collected = COLLECTED.get(event.event_type)

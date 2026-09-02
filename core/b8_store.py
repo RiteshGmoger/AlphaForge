@@ -2069,6 +2069,16 @@ class B8Store:
         A duplicate `variant_hash` inside one round is refused rather than skipped. Two identical
         variants mean the enumerator's dimensions collapsed — the sweep is narrower than it
         claims, which is exactly the situation §5.8 exists to make visible.
+
+        Every variant gets its own `SWEEP_VARIANT_ENUMERATED` inside this transaction, so
+        `research_frontier`'s variant list is derived from the identifiers the log names rather than
+        from the round's count. §24 step 8's rule reaches the outbox here: one event per row means a
+        projection can `len()` the list, and a round that half-committed would name fewer variants
+        rather than claim a total no rows support. The round's own count keeps the name
+        `round_variant_count` because `variants` is the collected list's name in
+        `core.readmodels.projections`, and a payload key that shadows a collected field replaces the
+        list with an integer — which is how `research_frontier` came to raise `TypeError: 'int'
+        object is not iterable` on every database that had authorised one round.
         """
         if len(variants) > VARIANTS_PER_ROUND:
             raise CapExceeded(
@@ -2128,8 +2138,19 @@ class B8Store:
                 payload={"round_id": _text(round_id), "round_ordinal": int(round_ordinal),
                          "authorisation_kind": _text(authorisation_kind),
                          "reauthorisation": _bit(reauthorisation),
-                         "variants": len(variants)},
+                         "round_variant_count": len(variants)},
             )
+            for ordinal, variant in enumerate(variants, start=1):
+                self._emit(
+                    connection,
+                    event_type="SWEEP_VARIANT_ENUMERATED",
+                    aggregate_type="hypothesis_version",
+                    aggregate_id=hypothesis_version_id,
+                    occurred_at=_optional(variant.get("enumerated_at")) or _text(authorised_at),
+                    payload={"variant_id": _text(variant["variant_hash"]),
+                             "round_id": _text(round_id),
+                             "variant_ordinal": ordinal},
+                )
         return True
 
     # -- §23.1 boundaries 5 and 6: the Judge's two transactions ----------------

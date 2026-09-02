@@ -46,6 +46,7 @@ __all__ = [
     "hashable",
     "normalise_float",
     "raw_digest",
+    "stored_hash",
     "strip_prefix",
 ]
 
@@ -129,6 +130,18 @@ def strip_prefix(stored: str) -> str:
     return text[len(HASH_PREFIX):] if text.startswith(HASH_PREFIX) else text
 
 
+def stored_hash(value: str) -> str:
+    """Normalize B7's bare digest to B8's prefixed stored form at the ledger seam."""
+    text = str(value)
+    if text.startswith(HASH_PREFIX) or len(text) != 64:
+        return text
+    try:
+        int(text, 16)
+    except ValueError:
+        return text
+    return HASH_PREFIX + text
+
+
 def fp6(value: Any) -> str:
     """A six-character fingerprint for logs and event payloads (I7).
 
@@ -156,4 +169,3 @@ def canonical_json(value: Any) -> str:
     if isinstance(value, str):
         return value
     return json.dumps(hashable(value), sort_keys=True, separators=(",", ":"), default=str)
-

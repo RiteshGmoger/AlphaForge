@@ -24,6 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Mapping
 
+from ..b8_hash import stored_hash
 from .contracts import SEAT_NAMES, CouncilResult, CouncilState
 from .quorum import QuorumReport, quorum_report, stored_quorum
 
@@ -75,7 +76,10 @@ def seat_rows(result: CouncilResult) -> list[dict[str, Any]]:
     column accepts and every `CHECK` rejects, and the rejection arrives inside the transaction far
     from the mistake.
     """
-    return [outcome.as_row() for outcome in result.outcomes]
+    rows = [outcome.as_row() for outcome in result.outcomes]
+    for row in rows:
+        row["packet_hash"] = stored_hash(str(row["packet_hash"]))
+    return rows
 
 
 def council_row(result: CouncilResult, *, created_at: str) -> dict[str, Any]:
@@ -94,8 +98,8 @@ def council_row(result: CouncilResult, *, created_at: str) -> dict[str, Any]:
     return {
         "result_id": result.result_id,
         "candidate_id": result.candidate_id,
-        "packet_hash": result.packet_hash,
-        "input_hash": result.input_hash,
+        "packet_hash": stored_hash(result.packet_hash),
+        "input_hash": stored_hash(result.input_hash),
         "state": result.state.value,
         "quorum": stored_quorum(result),
         "disagreement": list(result.disagreement),

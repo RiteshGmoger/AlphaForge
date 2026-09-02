@@ -36,6 +36,7 @@ is what the UI keys its "NOT CONNECTED" banner off — the precedent is
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from json import loads as _json_loads
 from typing import Any, Callable, Mapping
 
 from ..contracts.dtos import (
@@ -46,12 +47,14 @@ from ..contracts.dtos import (
     SimulationCampaignDTO, SubmissionBoardDTO, SystemHealthDTO,
 )
 from ..contracts.read_models import ReadModelProvider
+from ..worldquant.capability_profile import PROFILE_VERSION
 from .contracts import FRESHNESS_STATES, UI_UNKNOWN, AggregateState, Freshness, ReadModels
 from .errors import FabricatedNumber, ProviderContractBroken
 from .projections import count_of
 
 __all__ = [
     "AGGREGATE_FOR_DTO",
+    "BOARD_CHECK_FIELDS",
     "COMPLIANCE_RULES",
     "DELEGATED_METHODS",
     "FOLD_FACTS",
@@ -290,6 +293,90 @@ def _word(found: AggregateState, field_name: str) -> str:
     return UI_UNKNOWN if value is None or value == "" else str(value)
 
 
+#: Every key `gui/alphaforge_ui/part6.py` reads out of a submission-board check row.
+#:
+#: Six of them it reads *without a default* — `part6.py:320` sorts on `row["order"]` and
+#: `part6.py:322` renders `threshold_source`, `rule_version`, `evidence` and `explanation` by
+#: subscript. B8's own rows are named for their tables (`step_index`, `verdict`, `report_id`), so
+#: handing them to that screen raised `KeyError: 'order'` — the live Submission Board did not
+#: render a wrong number, it failed to render at all, which is §11's acceptance item 18 (identical
+#: screen shape on fixture and real data) unmet.
+#:
+#: Shaping here rather than teaching the screen `.get()` is deliberate: the fixture provider is the
+#: published shape, this is the substitute, and a substitute that needs the caller to defend against
+#: it is not a substitute. Where B8 measures nothing the value is :data:`~.contracts.UI_UNKNOWN` —
+#: §15 rule 2's word, not a blank.
+BOARD_CHECK_FIELDS: tuple[str, ...] = (
+    "order", "name", "result", "metric", "threshold", "threshold_source",
+    "rule_version", "evidence", "explanation", "remedy",
+)
+
+
+def _explanation(row: Mapping[str, Any]) -> str:
+    """Why this verdict is what it is, as one string, or `UNKNOWN` when the row says nothing.
+
+    Three columns can hold that answer and they are tried in the order of how specific they are:
+    `not_evaluated_reason` (§5.7's third state names itself), then `prerequisite` (the gate that was
+    never reached), then `reasons_json` — decoded, because the stored value of a gate with nothing to
+    say is the *string* `"[]"`, and "[]" on a screen is worse than `UNKNOWN`: it looks like a value.
+    """
+    named = row.get("not_evaluated_reason") or row.get("prerequisite")
+    if named:
+        return str(named)
+    raw = row.get("reasons_json")
+    if isinstance(raw, str):
+        try:
+            raw = _json_loads(raw)
+        except (TypeError, ValueError):
+            return str(raw) or UI_UNKNOWN
+    if isinstance(raw, (list, tuple)):
+        joined = "; ".join(str(item) for item in raw if str(item))
+        return joined or UI_UNKNOWN
+    return str(raw) if raw else UI_UNKNOWN
+
+
+def _board_check(
+    row: Mapping[str, Any],
+    *,
+    order: int,
+    name: str,
+    metric: Any,
+    threshold: Any,
+    threshold_source: str,
+    rule_version: str,
+) -> dict[str, Any]:
+    """One B8 row as a board check row: renamed, never invented, `UNKNOWN` where nothing was measured.
+
+    `metric` and `threshold` are the caller's rather than guessed off the row, because the two kinds
+    of row measure different things: a ladder rung has an `observed` Sharpe against three graded
+    requirements, and a gate has a verdict with no single number behind it. Mapping a gate's
+    `trial_count` into "Metric" would put a number under a label that promises the thing the gate
+    measured — the reader would take 4 for a Sharpe.
+
+    `threshold_source` is the caller's for the same reason: a rung's requirement comes from B1's
+    capability profile, a gate's from the preregistration that framed it. Defaulting both to one
+    string would cite B1 for a number B1 never stated.
+
+    `evidence` is whatever hash the row was written under, so a reader can find the report or packet
+    the verdict came from. The original row is kept under `source_row` rather than merged, so a B8
+    column can never collide with one of :data:`BOARD_CHECK_FIELDS` the way `variants` collided in
+    the fold.
+    """
+    return {
+        "order": int(order),
+        "name": str(name),
+        "result": str(row.get("verdict") or UI_UNKNOWN),
+        "metric": metric if metric is not None else UI_UNKNOWN,
+        "threshold": threshold if threshold is not None else UI_UNKNOWN,
+        "threshold_source": str(threshold_source or UI_UNKNOWN),
+        "rule_version": rule_version or UI_UNKNOWN,
+        "evidence": str(row.get("report_id") or row.get("packet_hash") or UI_UNKNOWN),
+        "explanation": _explanation(row),
+        "remedy": str(row.get("remedy") or UI_UNKNOWN),
+        "source_row": dict(row),
+    }
+
+
 @dataclass(frozen=True)
 class ProviderSnapshot:
     """Everything the provider is allowed to answer from: one fold, five delegates, no connection.
@@ -490,6 +577,22 @@ class RealReadModelProvider:
         `WITHDRAWN` and `INVALIDATED` must survive), and `human_review_state` keeps the DTO's own
         "NEEDS HUMAN REVIEW" default whenever the fold has nothing — I4 again: the safe answer to "has
         a human looked at this?" is no.
+
+        Both check lists go through :func:`_board_check`, so `gui/alphaforge_ui/part6.py` finds the
+        keys it subscripts. What it will *not* find in `checks_in_order` is
+        `part6.SUBMISSION_CHECK_ORDER` — B8 evaluates five research gates and a nine-rung platform
+        ladder, and the screen's eight pre-submission checks include three ("Region-specific tests",
+        "Alpha-type-specific tests", "Pyramid impact") that no B8 row measures. So
+        `submission_checks_are_ordered` returns `False` here and the screen raises its own
+        `CHECK ORDER INVALID` banner, which blocks final approval. That is the §11.2-correct outcome
+        and it is deliberately not papered over: naming eight checks when five were evaluated is the
+        fabrication, not the banner.
+
+        `rule_version` is the caller's `rule_bundle_hash` and stays `""` when nobody supplied one.
+        Empty rather than `UNKNOWN` on purpose — `part6.approval_binding` refuses an empty field by
+        name, and a human approval bound to `rule_version="UNKNOWN"` would be consent to a rule set
+        nobody can identify (§13, I4). The refusal is the feature; wiring B1's bundle hash into the
+        composition is what clears it.
         """
         found = self.snapshot.state.state_for("candidate", candidate_id)
         checklist = self.snapshot.state.of_kind("checklist")
@@ -500,13 +603,29 @@ class RealReadModelProvider:
             if found.freshness.trustworthy else None
         )
         review = _word(found, "human_review_state")
+        supplied_rules = (
+            "" if self.snapshot.rule_bundle_hash == UI_UNKNOWN
+            else str(self.snapshot.rule_bundle_hash)
+        )
         return SubmissionBoardDTO(
             candidate_id=str(candidate_id),
             expression_hash=_word(found, "expression_hash"),
             configuration_hash=_word(found, "configuration_hash"),
+            rule_version=supplied_rules,
             evidence_packet_hash=_word(found, "packet_hash"),
             region=_word(found, "region"),
-            checks_in_order=[dict(row) for row in (gates or ())],
+            checks_in_order=[
+                _board_check(
+                    row,
+                    order=ordinal,
+                    name=str(row.get("gate") or UI_UNKNOWN),
+                    metric=None,
+                    threshold=None,
+                    threshold_source=str(row.get("preregistration_id") or UI_UNKNOWN),
+                    rule_version=supplied_rules,
+                )
+                for ordinal, row in enumerate(gates or (), start=1)
+            ],
             eligibility=_word(found, "eligibility"),
             missing_evidence=(
                 [] if gates is not None
@@ -514,7 +633,22 @@ class RealReadModelProvider:
             ),
             human_review_state=review if review != UI_UNKNOWN else "NEEDS HUMAN REVIEW",
             approval_state=_word(found, "approval_state"),
-            ladder_checks=[dict(row) for row in (ladder or ())],
+            ladder_checks=[
+                _board_check(
+                    row,
+                    order=int(row.get("step_index") or ordinal),
+                    name=str(row.get("name") or UI_UNKNOWN),
+                    metric=row.get("observed"),
+                    threshold={
+                        "0.75": row.get("required_075"),
+                        "0.85": row.get("required_085"),
+                        "1.00": row.get("required_100"),
+                    },
+                    threshold_source=PROFILE_VERSION,
+                    rule_version=supplied_rules,
+                )
+                for ordinal, row in enumerate(ladder or (), start=1)
+            ],
             tag_checklist={
                 "aggregates": [row_for(item) for item in checklist],
                 "state": _worst_word(self.snapshot.state, ("checklist",)),
@@ -777,6 +911,17 @@ class RealReadModelProvider:
         `empirical_os_prior` is empty. It is the one number on this screen that would have to be
         computed from outcomes B8 does not have, and a prior presented without its sample is the
         fabricated number §11.2 forbids.
+
+        The count is a number only while the word is `FRESH`. This is the one block in the file that
+        pairs a computed integer with a screen word — every other one carries rows and a word, which
+        is why the discipline held everywhere else by construction — and `refuse_fabricated` forbids
+        exactly that pairing outside :data:`FOLD_FACTS`. On an empty database `_worst_word` is
+        `UNKNOWN` and `len(days)` is `0`, so the honest-looking `count: 0` made
+        :func:`assert_contract` raise `FABRICATED_NUMBER` on a fresh install: §24 startup could not
+        compose a checked provider until the first submission day existed. `0` was also the wrong
+        answer to give a screen, for the reason the guard is categorical — a reader cannot tell "no
+        day has been recorded" from "the day projection is behind", and the expert gate this field
+        decides is one where those two differ. `UNKNOWN` says which it is.
         """
         state = self.snapshot.state
         alphas: list[dict[str, Any]] = []
@@ -788,13 +933,14 @@ class RealReadModelProvider:
                 row["lifecycle_state"] = _word(found, "lifecycle_state")
             alphas.append(row)
         days = state.of_kind("submission_day")
+        day_word = _worst_word(state, ("submission_day",))
         return AlphaPortfolioDTO(
             submitted_alphas=alphas,
             expert_gates=[],
             distinct_submission_days={
-                "count": len(days),
+                "count": len(days) if day_word == Freshness.FRESH.value else UI_UNKNOWN,
                 "days": [found.aggregate_id for found in days],
-                "state": _worst_word(state, ("submission_day",)),
+                "state": day_word,
             },
             empirical_os_prior={},
             mock_marker="",

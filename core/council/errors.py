@@ -22,6 +22,11 @@ that refuses.
 - `CouncilNotAssembled` — a caller reading a quorum off a council that aborted. `ABORTED` and
   `INCOMPLETE_EVIDENCE` are different facts (§8.1) and the type system is where the difference is
   kept.
+- `PacketDisagreement` — the nine seats did not all read the same packet (§31 E-4). Derived from
+  `PacketHashMismatch` because it is the same fault discovered later and at greater cost.
+- `SeatObservationRefused` and `SeatIsolationViolated` — `seat_isolation.py`'s two halves: one seat
+  caught reaching for another's result, and a plan whose seats share state before either of them
+  reaches for anything.
 
 All derive from `B8Error`, so a seam catching B8's refusals catches these and every one scrubs its
 message and details in the constructor (I7). A provider's error text is exactly the sort of string
@@ -36,9 +41,12 @@ __all__ = [
     "CouncilContractViolation",
     "CouncilError",
     "CouncilNotAssembled",
+    "PacketDisagreement",
     "PacketHashMismatch",
     "QuorumUndecidable",
     "SeatCannotBeSkipped",
+    "SeatIsolationViolated",
+    "SeatObservationRefused",
 ]
 
 
@@ -67,6 +75,49 @@ class PacketHashMismatch(CouncilError):
     """
 
     code = "PACKET_HASH_MISMATCH"
+
+
+class PacketDisagreement(PacketHashMismatch):
+    """Nine seats, more than one packet hash between them (§31 E-4).
+
+    A subclass of `PacketHashMismatch` rather than a sibling, because E-4 asks for a
+    "`PacketHashMismatch`-class refusal" and a caller already handling that family should not need a
+    second `except` clause to catch the worse version of the same fault. It is worse: a mismatch
+    between the packet and the claimed hash is caught before any seat runs, while this one is only
+    visible *after* nine opinions have been paid for and assembled into something that looks like a
+    council.
+
+    Carries the packet-to-seats mapping, not just the count. "The seats disagreed" tells an operator
+    to go read nine rows; "the Explainer read a different packet" tells them which adapter to look
+    at.
+    """
+
+    code = "SEATS_SAW_DIFFERENT_PACKETS"
+
+
+class SeatObservationRefused(CouncilError):
+    """A seat reached for something outside its own packet — another seat, or the council.
+
+    §2.2's independence is worth nothing if it is only a convention. `SeatWorker`'s signature is
+    the first line of defence and it is a weak one: a worker is handed an object, and an object with
+    an attribute named `outcomes` is one attribute access away from nine seats becoming one seat
+    with nine names. This is the refusal that makes the reach fail loudly instead of returning
+    something plausible.
+    """
+
+    code = "SEAT_OBSERVATION_REFUSED"
+
+
+class SeatIsolationViolated(CouncilError):
+    """Two seats in one plan share mutable state, or the collection barrier did not hold.
+
+    Distinct from `SeatObservationRefused`, which is one seat caught in the act. This is the
+    structural version — a shared dictionary in two closures, a cache keyed on the candidate, a
+    quorum computed from fewer than nine outcomes — and it is raised by an inspection rather than by
+    an access, because the whole failure mode is that nothing raises at the moment it matters.
+    """
+
+    code = "SEAT_ISOLATION_VIOLATED"
 
 
 class CouncilContractViolation(CouncilError):
