@@ -1,18 +1,22 @@
 # AlphaForge Backend Implementation — Part Index
 
-**Status:** B0 through B7 are built and verified. B0.5 and B8 are specification only.
+**Status:** B0 through B8 are built and verified for their code scope. B0.5 has tests and five
+half-closed rows. B8's §36 items 13–17 are human-only and open — see
+[`B8_RESULTS.md`](B8_RESULTS.md).
 Every part file below is both the build instruction it was written as and the contract the
 code is now held to.
 
 **Baseline when these specs were written:** UI Parts 1–7 complete · 585 tests passing ·
-zero backend. **Now:** 2,921 tests passing, 1 skipped.
+zero backend. **Now:** 4,237 tests passing, 1 skipped.
 
 ---
 
 ## Read order for any agent picking up a part
 
 1. `docs/development_state.md` — restart checkpoint, what actually exists now
-2. `docs/CONFIRM.md` — why the cut is shaped this way
+2. `docs/ARCHITECTURE.md` — build order and which document owns what. (`docs/CONFIRM.md`
+   held this and is now a retired pointer; `B0.md:386`'s citation of its `§1a` resolves to
+   `worldquant_knowledge/alpha/lifecycle_and_correlation.md` and `B1.md`.)
 3. `docs/worldquant_knowledge/INDEX.md` — then the specific knowledge files your part cites
 4. `docs/worldquant_knowledge/compliance/automation_rules.md` — **non-negotiable, read before designing any autonomous behaviour**
 5. `docs/FOUNDATION.md` — the parts your part implements
@@ -38,6 +42,26 @@ zero backend. **Now:** 2,921 tests passing, 1 skipped.
 
 **Total specification: ~5,300 lines across 10 files.** Give a coding agent one part file
 plus the read-order list above; nothing else is required.
+
+---
+
+## What was actually built, per part
+
+Each part file is the instruction. Each `_RESULTS.md` is what shipped against it, including
+every deviation and every item left open for a human. Read the results doc before assuming a
+part does what its spec says.
+
+| Part | Results | Evidence maps, parsed by tests | Review gate |
+|---|---|---|---|
+| B0–B5 | `B0_RESULTS.md` … `B5_RESULTS.md` | — | — |
+| B0.5 | [`B0_5_RESULTS.md`](B0_5_RESULTS.md) — eight rows closed, five half closed | — | — |
+| B6 | [`B6_RESULTS.md`](B6_RESULTS.md) | `B6_SPEC_CASE_MAP.md`, `B6_EXPANDED_COVERAGE_MAP.md` | `scripts/b6_review_gate.py` |
+| B7 | [`B7_RESULTS.md`](B7_RESULTS.md) | `B7_SPEC_CASE_MAP.md`, `B7_EXPANDED_COVERAGE_MAP.md` | `scripts/b7_review_gate.py` |
+| B8 | [`B8_RESULTS.md`](B8_RESULTS.md) | `B8_SPEC_CASE_MAP.md`, `B8_EXPANDED_COVERAGE_MAP.md` | `scripts/b8_review_gate.py` |
+
+An evidence map is not prose: a test resolves every `tests/<file>.py::<function>` citation in it
+against the cited module's AST, so a renamed test fails the gate instead of reading as green. If
+you add a test to B6, B7 or B8, add its row to the relevant map in the same change.
 
 ---
 
@@ -134,7 +158,7 @@ approximate (`labs.md:3586`). `simulation_path` is mandatory on every result.
 | `docs/FOUNDATION.md` | Canonical system specification. **Do not rewrite.** |
 | `docs/UI_DESIGN_SPECIFICATION.md` | Canonical UI specification. **Do not rewrite.** |
 | `docs/worldquant_knowledge/**` | Verified platform facts, every one with a `file:line` |
-| `docs/ARCHITECTURE.md` | Stage map |
-| `docs/CONFIRM.md` | Why the cut is shaped this way |
+| `docs/ARCHITECTURE.md` | Stage map, build order, documentation ownership |
+| `docs/CONFIRM.md` | Retired. A pointer to where the Foundation-cut findings now live |
 | `docs/backend/**` | These part files |
 | `docs/archive/**` | History. Read-only. Never import or resurrect |

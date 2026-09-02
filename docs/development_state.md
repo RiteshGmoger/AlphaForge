@@ -7,7 +7,7 @@ Future coding agents must read this file before changing the project.
 1. Read `docs/development_state.md` first.
 2. Then read `docs/ARCHITECTURE.md`.
 3. Then read `docs/FOUNDATION.md`.
-4. Then read `docs/UI_DESIGN_SPECIFICATION.md` and the relevant section of `docs/UI_IMPLEMENTATION_PARTS.md`.
+4. Then read `docs/UI_DESIGN_SPECIFICATION.md` and the relevant backend part file under `docs/backend/`.
 5. Inspect the actual repository, current tests, and current git worktree before editing anything.
 
 This file is a restart checkpoint, not a replacement for the authoritative
@@ -17,15 +17,20 @@ authoritative document wins and this file must be corrected.
 ## Current State
 
 - Current implementation track: AlphaForge backend/control plane.
-- Current stage: backend/control-plane implementation, B7 code scope complete and verified;
-  B7's human-only §36 signoff items remain open.
+- Current stage: backend/control-plane implementation, B8 code scope complete and verified;
+  B8's and B7's human-only §36 signoff items remain open.
 - Completed UI parts: Part 1, Part 2, Part 3, Part 4, Part 5, Part 6, and Part 7.
-- Current checkpoint: UI Parts 1–7 and backend B0 through B7 are complete and verified for
-  their code scope. B8 has not been started.
-- Current UI state: Tkinter shell integrated into the existing miner; all AlphaForge
-  feature data is still explicitly fixture-only. B3 ships
-  `Quartermaster.quartermaster_dto()`, which returns real SQLite-backed state with
-  `mock_marker=""`, but no UI provider consumes it yet — provider wiring is B8.
+- Current checkpoint: UI Parts 1–7 and backend B0 through B8 are complete and verified for
+  their code scope. B0.5's navigation pass has 39 tests, eight §6 rows closed and five half
+  closed — `docs/backend/B0_5_RESULTS.md`. §11's live UI substitution runs against real read
+  models.
+- Current UI state: Tkinter shell integrated into the existing miner. B8 wires
+  `gui/alphaforge_ui/provider_adapter.py`'s `LiveReadModelProvider` onto real B8 read
+  models, so the Submission Board, result rows and global state are readings rather than
+  fixtures; the screens B8's read models do not feed remain fixture-only. B3's
+  `Quartermaster.quartermaster_dto()` returns real SQLite-backed state with
+  `mock_marker=""`. Four board fields the fold cannot fill render as `UNKNOWN` or empty
+  rather than as a plausible default — see `docs/backend/B8_RESULTS.md`.
 - Backend/control-plane state: B1's deterministic capability, quota, permission, and
   compliance layer remains wired into legacy auth/simulation paths. B2 provides typed
   backend DTOs, command validation, append-only event replay, state-machine transition
@@ -35,9 +40,15 @@ authoritative document wins and this file must be corrected.
   never resubmits. B4 adds durable entities, the WAL queue, and the Agent Lessons
   Ledger. B5 adds durable preregistration freeze/fork policy, binding family/program
   trial budgets, complete attempt counting, confirmation-window protection, deterministic
-  interpretability and family adjustments, and a read-only 57-record calibration seed;
-  live UI read-model wiring remains B8. Consequential UI commands other than simulation submission remain inert and
-  visibly marked `BACKEND REQUIRED`.
+  interpretability and family adjustments, and a read-only 57-record calibration seed. B6
+  adds the field funnel and scouts; B7 the simulation/multisim engine and evidence packets.
+  B8 adds the nine-seat council and its quorum reducer, the G0–G4 gate chain and the
+  nine-rung IS ladder with `NOT_EVALUATED` as a distinct third state, the four judges and
+  the decision journal, the bounded sweep and its three caps, the strategy and submission
+  layers, post-submission tracking, the eight-watch Sentinel, the key-handle security
+  layer, the governed AI boundary, and the read models. `APPROVE_FINAL_SUBMISSION` is
+  inert and there is no `submit()` in the B8 package; consequential UI commands other than
+  simulation submission remain inert and visibly marked `BACKEND REQUIRED`.
 - Legacy Workflow: preserved and reachable from the AlphaForge navigation route.
 - Repository root has unrelated pre-existing changes. Do not revert them.
 
@@ -72,7 +83,9 @@ instead of inventing ratios. The source file remains read-only.
 Verification: focused B5 tests passed (`13 passed`); B5 compatibility tests passed
 (`34 passed`); full suite passed (`815 passed, 5 pre-existing warnings`); compileall and
 `git diff --check` passed. No file under `core/defender/` was modified. B6, B7, and B8
-remain untouched by this part. The exact next backend task is B6 Field Funnel only.
+were untouched by this part, and at the time of this checkpoint the next backend task was
+B6 Field Funnel only. All three have since been built — see the B6, B7 and B8 checkpoints
+below.
 
 ### B5 Independent Verification Pass — 2026-08-26
 
@@ -215,7 +228,8 @@ definition change, so it was recorded rather than made unilaterally.
 `register_b6_handlers` in `core/fields/service.py` remains exported but not wired by a
 runtime registrar in this checkout; this is integration plumbing, not a B6 contract gap.
 
-The exact next backend task after the human B7 signoff items is B8.
+The exact next backend task after the human B7 signoff items was B8, and B8's code scope is
+now complete — see the B8 checkpoint below. B7's six human-only items are still open.
 
 ### B7 Simulation Engine & Multisim — IMPLEMENTATION COMPLETE, HUMAN SIGNOFF OPEN, 2026-08-30
 
@@ -359,6 +373,88 @@ I3 requirement is satisfied through `BudgetGate.record_attempt(..., attempt_key=
 row per child. `LOSER_OUTCOMES` now includes the distinct `ERROR`, `TIMEOUT`, `FAIL`, and
 `CANCELLED` platform outcomes; child `UNKNOWN` remains deliberately unresolved rather than a
 success or loser.
+
+### B8 Research Council, Gate Ladder & the Governed AI Boundary — IMPLEMENTATION COMPLETE, HUMAN SIGNOFF OPEN, 2026-09-02
+
+Implementation and automated verification are complete for the B8 code scope, and §36.1's
+acceptance bar is machine-checked rather than asserted. Full results, every recorded
+deviation and every open item: **`docs/backend/B8_RESULTS.md`**.
+
+Current real numbers, measured this pass: full repository `4237 passed, 1 skipped, 5
+pre-existing warnings` in 110.76s; the focused B8 pack (19 modules, including the gate's own
+tests) `1277 passed`; the expanded pair (`tests/test_b8_spec_cases.py` +
+`tests/test_b8_determinism_and_boundaries.py`) `18 passed`; B7's packs unchanged at `1591` and
+`52`. The 5 warnings are `PytestReturnNotNoneWarning`s in `tests/test_ollama.py` and
+`tests/test_simulation_fix.py`; neither is B8's.
+
+**What now exists.** Eleven packages holding 99 files, plus three top-level modules — 102 in
+all: `core/council`,
+`core/gates`, `core/judges`, `core/sweep`, `core/strategy`, `core/submission`, `core/tracking`,
+`core/sentinel`, `core/ai_interface`, `core/readmodels`, `core/security`, plus `core/b8_store.py`,
+`core/b8_hash.py` and `core/b8_errors.py`. The store carries §7.1's tables, §7.2's seven triggers
+re-verified after every migration, no partial indexes, and a `rowcount` guard on every
+conditional UPDATE (D-1).
+
+**Rules a future agent must not break.**
+
+1. A `CouncilResult` carries nine seat outcomes or none. Eight is not a state the type can
+   hold, and a binding or deterministic seat may never name a model (I1) — asserted
+   structurally as well as behaviourally.
+2. `NOT_EVALUATED` is a distinct third state that raises on `bool()`. No path may convert it
+   to a pass, and G2 under N trials is `INSUFFICIENT_TRIALS`, verified at N−1, N and N+1.
+3. `DECIDED` and `ACTED` stay separate rungs. A decision nobody acted on must remain visible
+   rather than assumed.
+4. No writer may become reachable in the Sentinel's transitive import closure, and a watch
+   that could not measure must report that it could not measure (F-26).
+5. No credential in any surface: not a table, an event payload, a log line, a traceback, an
+   exception message, a context packet, or the sqlite file read as bytes (I7).
+6. B8 has no WorldQuant capability at all (I2), retrieved text is evidence and never
+   instruction (I5), `APPROVE_FINAL_SUBMISSION` stays inert with no button, and there is no
+   `submit()` anywhere in the package.
+7. `UNKNOWN` renders as the word, never as `0` or a blank (R-8); every number on a screen is
+   a reading (U-1).
+8. `core/defender/`, `core/queue/job_store.py` and `core/slot_manager.py` are frozen under a
+   pinned digest in `scripts/b8_review_gate.py` (R-12). When B4 legitimately changes, read the
+   diff and update `FROZEN_DIGEST` in the same commit — do not paste a new digest to go green.
+
+**The gate.** `python3 scripts/b8_review_gate.py --quick` before a milestone, without `--quick`
+before signoff. It has three steps that are not pytest runs — `inventory`, `frozen_paths`,
+`test_tree` — because §36 item 4 and N-83/N-84 describe checks that would be wrong as test
+functions. `min_passed` is a floor; raise it when the suite grows, never lower it. Evidence
+lands in `docs/backend/b8_review_last_run.json`.
+
+**The evidence index is two documents, both parsed by tests**, so a citation resolves to a real
+test function through the module's AST or the gate fails:
+`docs/backend/B8_SPEC_CASE_MAP.md` (§14's cases 1–87, §32's 88–252) and
+`docs/backend/B8_EXPANDED_COVERAGE_MAP.md` (I-01…I-32, P-1…P-8, N-01…N-84, SEC-01…SEC-24,
+A-1…A-12, §35.2). Counted by the guards: 252 spec rows, 246 with a test and 6 with a named
+owner, 273 distinct functions; 160 expanded ids, 158 with a test and 2 owned by the review
+gate, 200 distinct functions. If you add a B8 test, add its row to the relevant map in the same
+change.
+
+**Open, not closed.** §36 items 13–17 are human-only by construction: a written confirmation of
+each §1.4 row (U-4's two weight limits, U-5's three transcribed ratios), a measurement or
+explicit acceptance of every `[UNMEASURED]` §27 figure and every `thresholds.py` threshold, an
+owner for the `UNKNOWN` quarantine and the `DECIDED`-not-`ACTED` queue with a stated maximum
+time-to-look, a line-by-line read of the AI's capability set, and the timezone rule for distinct
+submission days (U-6). None has an assigned owner yet. Three §14 rows also name a human rather
+than a test — 32 (the three Expert-tier gates, not implemented), 84 and 85.
+
+**Twelve divergences between a numbered case and its test** are recorded, machine-checked, in the
+two maps' own divergence sections, and summarised in `B8_RESULTS.md`. Two are worth knowing
+before touching the code: §40 check 3 counts `sha256(` call sites in B8 and there are **none**,
+because `core/b8_hash.py` delegates to B2's `core.contracts.identifiers` (S-16); and §35 names
+twenty-four security tests of which nine of those names exist — a naming divergence, not a gap,
+kept and struck through in the map so a reviewer searching for the name they hold finds the row.
+
+**The first thing to build next is not a document.** No packet→gate-`Metrics` adapter exists in
+`core/`: B8's gates take `gates.contracts.Evidence` and a B7 packet carries the same figures in
+`facts["yearly_stats"]` under the platform's own undocumented column names. §33.2's slice runs
+the packet across the seam for real — `packet_hash` is what the council binds to and what the
+gate ledger cites — but the ladder's metrics come from §3.2's fixture. Writing that adapter
+inside the test would have hidden the gap behind a green assertion.
+
+`docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md` C0–C21 is specification with no implementation.
 
 
 ## Completed Parts
@@ -767,9 +863,12 @@ At the end of Part 6 on 2026-08-22:
 
 ## Known Limitations And Open Issues
 
-- AlphaForge remains fixture-backed and is not production-ready.
-- All AlphaForge Parts 1–6 remain fixture/read-only UI. No consequential backend
-  route is connected.
+- AlphaForge remains largely fixture-backed and is not production-ready.
+- AlphaForge Parts 1–6 remain read-only UI, and no consequential backend route is
+  connected — there is still no path from a click to an irreversible action. What changed
+  at B8 is the *read* path: `LiveReadModelProvider` feeds the Submission Board, the result
+  rows and global state from real B8 read models. Screens those read models do not cover
+  are still fixtures.
 - Part 3 draft edits are intentionally session-only and disappear when the UI
   process exits; there is no preregistration write backend.
 - Dataset decisions, provenance, rule conflicts, template approval state, and
@@ -780,20 +879,26 @@ At the end of Part 6 on 2026-08-22:
   `UNKNOWN` until the real header triple open item is resolved.
 - No UI reservation, submission, retry, cancellation, reconciliation, or queue
   pause is functional. Part 4 is not a Quartermaster implementation.
-- No real evidence store, council/model call, judge mutation, statistical
-  calculation, budget reservation, deep review, human-review write, or sweep
-  authorization exists. All consequential Part 5 commands remain inert.
-- No durable Submission Board engine, final approval record, WorldQuant submit
-  path, Quartermaster command, chat model execution, provider credential pool,
-  policy mutation, audit store, health worker, or event replay service exists.
-  Part 6 previews are intentionally `BACKEND REQUIRED`.
+- Part 5's consequential commands all remain inert, but the backends behind several of
+  them now exist. B7 built the evidence store; B8 built the nine-seat council and its
+  reducer, the four judges and the decision journal, the gate ladder, and the sweep
+  authorisation ledger with its three capped rounds. Still absent: a judge mutation
+  reachable from the UI, a deep review, and a human-review write.
+- B8 built the durable Submission Board engine, the pyramid ranking, the distinct
+  submission-day rule and post-submission tracking, and the Board reads from them. There
+  is still no WorldQuant submit path: `APPROVE_FINAL_SUBMISSION` is inert by design, has no
+  button, and produces a human checklist. No chat model execution, provider credential
+  pool, policy mutation, audit store, health worker or event replay service exists — the
+  Sentinel watches and cannot act. Part 6's other previews remain `BACKEND REQUIRED`.
 - The Knowledge screen does not perform ingestion. Rule Book content remains
   read-only and the six open questions remain unresolved.
 - The six authoritative open questions remain unresolved:
   `ace_lib.py`, a completed multisim response, the ATOM threshold conflict,
   Power Pool region/delay eligibility, real `X-Ratelimit-*` headers, and the
   first campaign bucket.
-- No durable Hypothesis/ResearchProgram/TemplateFamily backend entities exist.
+- Durable `Hypothesis`/`ResearchProgram`/`TemplateFamily` backend entities exist as of B4,
+  and B8 adds the template family factory on top of them. This bullet is kept because the
+  UI still does not create one: no Part 3 write path reaches them.
 - B0 pre-flight is complete. Shared thresholds live in
   `core/worldquant/thresholds.py`; `core/worldquant/sdk_probe.py` safely detects
   the BRAIN Labs-only SDK without importing it at module load.
@@ -885,7 +990,7 @@ Part 7 dependencies discovered: the existing ProviderStack/ConsultantChat seam w
 
 Known limitations: all non-chat screens remain fixture/read-model backed; the chat fixture fallback is used when no gateway is reachable; no real quota headers, dataset catalogue, RankSharpe, SuperUniverse, submission, approval, portfolio tracking, or compliance enforcement exists yet. These wait for backend/Foundation implementation.
 
-Exact next task: run the complete Part 1–7 test set, full regression, compilation, headless Tk/UI smoke, and route-conformance. Then begin backend Stage 0/Foundation only, following `docs/FOUNDATION_REVISION_PROPOSAL.md` and `docs/ARCHITECTURE.md`; do not add more UI behavior during that stage.
+The historical Part 7 next-task note is superseded by the B0-B8 checkpoints below. For current work, follow `docs/backend/INDEX.md`, the active B-stage checkpoint, and `docs/ARCHITECTURE.md`.
 
 ## PF-1 Pre-Foundation Capability Probe — 2026-08-22
 
@@ -894,7 +999,7 @@ PF-1 Q1–Q3 was attempted with the required disposable
 The active quant environment has no importable BrainLabs SDK (`ModuleNotFoundError:
 No module named 'brain'`), so no HTTP request, simulation, field query, or quota
 measurement occurred. Q4 was not run and no quota was spent. Evidence and
-conclusions are recorded in `docs/PROBE_RESULTS.md`:
+conclusions are preserved in `docs/archive/completed_tasks/PROBE_RESULTS.md`:
 
 - Q1 local-pipeline quota: `UNRESOLVED`; retain `quota_cost=UNKNOWN`.
 - Q2 FASTEXPR string support: `PARTIAL`; documentation shows Python function and
@@ -908,7 +1013,7 @@ No Foundation or permanent code was modified for PF-1. Required next action is
 to expose the actual BrainLabs SDK and authenticated session, then rerun only
 Q1–Q3 with the same guardrails before changing B1, B6, or B7 capability design.
 
-Part 7 authoritative references: `docs/UI_REVISION_PART7.md` (all sections), `docs/FOUNDATION_REVISION_PROPOSAL.md`, `docs/ARCHITECTURE.md`, `docs/FOUNDATION.md`, `docs/UI_DESIGN_SPECIFICATION.md`, `docs/UI_IMPLEMENTATION_PARTS.md`, and `docs/worldquant_knowledge/compliance/automation_rules.md`.
+Part 7 historical references are preserved under `docs/archive/completed_tasks/`. Current authoritative references are `docs/ARCHITECTURE.md`, `docs/FOUNDATION.md`, `docs/UI_DESIGN_SPECIFICATION.md`, `docs/backend/INDEX.md`, the relevant `docs/backend/B<n>.md`, and `docs/worldquant_knowledge/compliance/automation_rules.md`.
 
 ## Authoritative References
 
@@ -916,8 +1021,8 @@ Part 7 authoritative references: `docs/UI_REVISION_PART7.md` (all sections), `do
   9–12, 15, 16, 17, and 18.
 - Build ordering and stage dependencies: `docs/ARCHITECTURE.md`, especially
   Sections 2–5 and Stage 4.
-- Completed Part 5 and next Part 6 scope:
-  `docs/UI_IMPLEMENTATION_PARTS.md`, Parts 5 and 6.
+- Completed backend scope and next part: use the B-stage checkpoints in this file
+  and the relevant file under `docs/backend/`.
 - Preregistration: `docs/UI_DESIGN_SPECIFICATION.md`, §9.
 - Dataset Intelligence: `docs/UI_DESIGN_SPECIFICATION.md`, §10.
 - Template Lab: `docs/UI_DESIGN_SPECIFICATION.md`, §11.

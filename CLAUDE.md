@@ -110,6 +110,53 @@ Divergence 10 (the duplicate-alpha check's scope) and §30.2's fifth reconciliat
 
 If you add a B7 test, add its row to the relevant map in the same change.
 
+## B8 auto-gate (required for B8 scope)
+
+Same rule again. B8 scope is `core/council/`, `core/gates/`, `core/judges/`, `core/sweep/`,
+`core/strategy/`, `core/submission/`, `core/tracking/`, `core/sentinel/`, `core/ai_interface/`,
+`core/readmodels/`, `core/security/`, `core/b8_store.py`, `core/b8_hash.py`, `core/b8_errors.py`,
+`gui/alphaforge_ui/provider_adapter.py`, or any `tests/test_b8_*.py` / `tests/fixtures/b8_*.py`:
+
+```bash
+python3 scripts/b8_review_gate.py --quick
+```
+
+Before final B8 signoff/handoff, run the full gate:
+
+```bash
+python3 scripts/b8_review_gate.py
+```
+
+B8's gate has three steps that are **not** pytest runs, and they run on `--quick` too:
+
+- `inventory` — every `tests/test_b8_*.py` on disk is named by the focused step.
+- `frozen_paths` — a pinned sha256 over `core/defender/`, `core/queue/job_store.py` and
+  `core/slot_manager.py`. B8 wraps B4's maths and must not have been made to pass by editing
+  it (R-12). When B4 legitimately changes this fails; **read the diff, then update
+  `FROZEN_DIGEST` in the same commit that made the change**. Recompute with
+  `python3 scripts/b8_review_gate.py --print-frozen-digest`.
+- `test_tree` — `git diff tests/` shows added files only. Modifications to B8's own test
+  modules are reported and permitted; a modification anywhere else under `tests/` fails.
+
+`min_passed` is a floor, not an equality — raise it when the suite grows, never lower it to make
+a run go green. Evidence lands in `docs/backend/b8_review_last_run.json`.
+
+B8's evidence index is two documents, both parsed by tests, and every
+`tests/<file>.py::<function>` citation is resolved against the cited module's **AST**, so a
+renamed test fails the gate rather than reading as green:
+
+- `docs/backend/B8_SPEC_CASE_MAP.md` — §14's cases 1–87 and §32's cases 88–252, plus eight
+  divergences between a case's text and the test that enforces it.
+- `docs/backend/B8_EXPANDED_COVERAGE_MAP.md` — I-01…I-32, P-1…P-8, N-01…N-84, SEC-01…SEC-24,
+  A-1…A-12 and §35.2, plus four divergences. The claimed id set must equal §36.1's exactly; an
+  invented id fails too.
+
+§36 items 13–17 are human-only and **open with no assigned owner**; do not represent them as
+closed because the suite passes. `docs/backend/B8_RESULTS.md` is the results document, and
+seventeen places in `core/` and `tests/` point at it — if you add a deviation, add its row.
+
+If you add a B8 test, add its row to the relevant map in the same change.
+
 ## When you finish
 
 ```bash

@@ -13,8 +13,8 @@ The unit of work here is a specification, never a prompt. Every backend part has
 an expanded test specification with numbered acceptance cases, and a results document
 recording each place the implementation deliberately reads differently from the spec —
 with the reason and the test that pins the behaviour actually built. Across the part
-specs, expanded test specs and results documents that is ~16,500 lines under
-`docs/backend/`, and 2,922 tests holding the code to it.
+specs, expanded test specs and results documents that is ~17,800 lines under
+`docs/backend/`, and 4,237 tests holding the code to it.
 
 The agents run under `agent_coord.py`: per-file leases, role assignment, SOLO/COLLAB
 detection and shared coordination state on disk, so two agents cannot silently overwrite
@@ -82,7 +82,7 @@ Each part ships when a specific thing can be proven, not when it feels finished.
 | Part | Name | Ships when you can prove | State |
 |---|---|---|---|
 | B0 | Pre-Flight Gap Closure | Every verified platform fact is embedded in code, not just documented | done |
-| B0.5 | UI Navigation & Density Pass | The cockpit is findable: command palette, search, density, grouping | not started |
+| B0.5 | UI Navigation & Density Pass | The cockpit is findable: command palette, search, density, grouping | tests written, five rows half-closed |
 | B1 | Capability Profile & Compliance Gate | The system knows every real platform limit and refuses a prohibited action | done |
 | B2 | Contracts, Read Models & AI Tool Surface | UI DTOs are backend-typed, commands validate, events replay | done |
 | B3 | Quartermaster | No double-spend, no burnt quota, no duplicate submission after a crash | done |
@@ -90,15 +90,27 @@ Each part ships when a specific thing can be proven, not when it feels finished.
 | B5 | Statistical Governance | A budget-exhausted family is refused, `testPeriod` frozen, a local trial still costs budget | done |
 | B6 | Field Funnel & Scouts | 86,995 fields reduce to ~15 with a reason per rejection | done |
 | B7 | Simulation Engine & Multisim | A 4-child batch submits, polls, fans out, survives partial failure | done |
-| B8 | Council, Gates, Sentinel, AI Interface & Integration | End-to-end slice with the UI live on real read models | not started |
+| B8 | Council, Gates, Sentinel, AI Interface & Integration | End-to-end slice with the UI live on real read models | code done, 5 human items open |
 
-B7 is the most recent, and the most representative of how the whole thing is built. It
-packs candidates into legal multi-simulation parents, submits through the Quartermaster
-boundary, polls while honouring `Retry-After`, fans out to per-child outcomes, reads all
-19 record sets, and builds immutable deterministically hashed evidence packets. It
-survives being killed mid-flight: a write-ahead journal plus idempotent replay keys mean
-a restart reconciles rather than resubmits, and an attempt whose outcome was never
-observed is quarantined for a named human instead of retried blind.
+B8 is the most recent, and the most representative of how the whole thing is built. Nine
+council seats vote and a deterministic reducer decides; a binding seat may never name a
+model. Five research gates and a nine-rung platform ladder carry `NOT_EVALUATED` as a
+distinct third state that raises on `bool()` rather than collapsing to a fail. The
+Sentinel has eight watches and no way to act — no writer is reachable in its transitive
+import closure, and a watch that could not measure says so instead of reporting nothing
+found. The AI boundary asserts its capability wall at import, has no WorldQuant
+capability at all, and treats retrieved text as evidence rather than instruction.
+`APPROVE_FINAL_SUBMISSION` is inert, has no button, and produces a human checklist;
+there is no `submit()` anywhere in the package. Its results, deviations and open items
+are in [`docs/backend/B8_RESULTS.md`](docs/backend/B8_RESULTS.md).
+
+B7, before it, packs candidates into legal multi-simulation parents, submits through the
+Quartermaster boundary, polls while honouring `Retry-After`, fans out to per-child
+outcomes, reads all 19 record sets, and builds immutable deterministically hashed
+evidence packets. It survives being killed mid-flight: a write-ahead journal plus
+idempotent replay keys mean a restart reconciles rather than resubmits, and an attempt
+whose outcome was never observed is quarantined for a named human instead of retried
+blind.
 
 ## Review gates
 
@@ -106,8 +118,8 @@ One command per part answers "is this still green", and it writes machine-readab
 evidence rather than a claim:
 
 ```bash
-python3 scripts/b7_review_gate.py --quick   # evidence maps + the focused set
-python3 scripts/b7_review_gate.py           # + full regression
+python3 scripts/b8_review_gate.py --quick   # three non-pytest checks + evidence maps + focused set
+python3 scripts/b8_review_gate.py           # + full regression
 ```
 
 The baselines in those scripts are floors, not equalities. A floor catches the failure
@@ -116,15 +128,24 @@ broken import, or a stray `-k` — without failing every time somebody adds a te
 gate's own parser is tested too, because a miscounting gate reports green while measuring
 nothing, and that failure is invisible in its own output.
 
+B8's gate has three steps that are not pytest runs, because they describe checks that
+would be wrong as test functions: a pinned `sha256` over `core/defender/`,
+`core/queue/job_store.py` and `core/slot_manager.py`, proving B8's wrappers were not made
+to pass by editing what they wrap; `git diff tests/` showing added files only; and an
+inventory assertion that every B8 test module is in the focused set.
+
 ## Verified numbers
 
 Measured on this interpreter, not carried forward from an older run:
 
 | Step | Result |
 |---|---|
+| B8 evidence maps + determinism | 18 passed |
+| B8 focused set (19 modules including the gate's own tests) | 1,277 passed |
+| B8's three non-pytest checks | inventory, frozen digest, test tree — all pass |
 | B7 evidence maps | 52 passed |
-| B7 focused set (20 modules + the gate's own tests) | 1,591 passed, 1 skipped |
-| Full repository | 2,921 passed, 1 skipped, 5 warnings |
+| B7 focused set (20 modules + the gate's own tests) | 1,591 passed |
+| Full repository | 4,237 passed, 1 skipped, 5 warnings |
 
 The 5 warnings are pre-existing `PytestReturnNotNoneWarning`s in two legacy test files.
 The gate's ceiling is set at 5, so a sixth fails the run.
@@ -151,7 +172,7 @@ core/multiple_testing/  Deflated Sharpe, FWER control, family accounting
 core/worldquant/     capability profile, rate limits, platform facts
 storage/             trial records, clustering, retrospection
 docs/backend/        the specs, expanded test specs and results for B0 through B8
-tests/               146 test modules
+tests/               166 test modules
 agent_coord.py       the multi-agent coordination protocol
 scripts/             per-part review gates
 ```
@@ -200,11 +221,19 @@ Worth stating plainly, because the absences are design decisions rather than gap
   locally screened result is recorded, costs budget, and can never be promoted
 - **Sleep Mode is dry-run only** and refuses live unattended execution
 - **Self-evolution stops at a governance gate** until a human approves the exact diff
-- **B8 is not started.** The council, sentinel and end-to-end integration slice are
-  specified but unbuilt, and B0.5's navigation pass is deliberately untouched
+- **B0.5's navigation pass is half built.** The palette index, ranking, search, aggregated
+  queue and layout persistence are closed; the density tiers exist as constants that no
+  screen applies, and the breadcrumb is a route path rather than §2.5's entity path. The
+  five half-closed rows are named in `docs/backend/B0_5_RESULTS.md` as the absences they
+  are, and asserted as absences in `tests/test_alphaforge_ui_navigation.py`, so the day one
+  is filled the claim gets corrected rather than quietly becoming true
 
-Six acceptance items in `docs/backend/B7_RESULTS.md` are human-only by construction and
-are recorded as open rather than quietly closed. Two of them are genuine contract
+Five acceptance items in `docs/backend/B8_RESULTS.md` and six in
+`docs/backend/B7_RESULTS.md` are human-only by construction and are recorded as open
+rather than quietly closed. B8's five are a written confirmation of §1.4's transcribed
+ratios, a measurement of every `[UNMEASURED]` threshold, an owner for the `UNKNOWN`
+quarantine and the `DECIDED`-not-`ACTED` queue, a line-by-line read of the AI's capability
+set, and the timezone rule for distinct submission days. Two of B7's are genuine contract
 questions I chose to write down instead of guess at: whether the duplicate-alpha check
 should be scoped wider than one parent, and what to do about a reconciliation step that
 has no documented platform endpoint to stand on. An unresolved capability refuses; it
@@ -233,7 +262,7 @@ forked from:
 - **The evidence layer** — immutable, deterministically hashed packets carrying their own
   coverage verdict, missing-evidence list and provenance, so a promotion decision can be
   re-derived rather than remembered
-- **468 Python modules and 146 test modules**, held by specifications that the suite
+- **419 Python modules and 166 test modules**, held by specifications that the suite
   itself parses
 
 ## Where this came from

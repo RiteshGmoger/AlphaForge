@@ -429,8 +429,8 @@ Documentation only. **No source file was deleted.** Everything moved is under
 
 Archived: the three superseded `hypothesis_workspace_*` planning docs and
 `alphaforge_recommendations.md` (superseded by `FOUNDATION.md`); four July release
-docs; `development_state.md` → `archive/development_state_pre_alphaforge.md`; the
-`track0` audits; five `.bak` files moved out of `core/` and `gui/` so no coding
+docs; the pre-AlphaForge development snapshot; the `track0` audits; five `.bak`
+files moved out of `core/` and `gui/` so no coding
 agent mistakes them for live source — they were untracked in git and exist nowhere
 else, so they were **not** deleted.
 
@@ -438,9 +438,9 @@ Deleted: `project_tree.txt` (regenerable) and one stale `.pyc`.
 
 Verified after cleanup: **532 tests pass**, imports clean.
 
-`development_state.md` is intentionally **not** recreated yet. AlphaForge progress
-should start a fresh state file at Stage 0 rather than appending to the record of
-a different system.
+`development_state.md` is the current AlphaForge restart checkpoint. The older
+pre-AlphaForge state remains under `docs/archive/` for historical context; do not
+confuse it with the active checkpoint.
 
 ---
 
