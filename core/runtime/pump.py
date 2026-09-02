@@ -23,6 +23,13 @@ from typing import Any, Callable
 from ..queue.job_store import JobStore
 from ..queue.worker import QueueWorker
 
+__all__ = [
+    "COUNTED_STATES",
+    "STOP_REASONS",
+    "PumpReport",
+    "pump",
+]
+
 #: Every way the pump can come back. A reason is mandatory: a bare step count cannot
 #: distinguish "the queue is empty" from "the deadline cut the run in half", and those two
 #: call for opposite responses from the controller above.

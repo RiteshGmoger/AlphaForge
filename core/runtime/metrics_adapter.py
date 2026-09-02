@@ -423,48 +423,48 @@ def metrics_from_packet(
         else:
             table_reason = None
             row, summary_label = found
-            for column, field in YEARLY_STATS_ALIASES.items():
+            for column, metric in YEARLY_STATS_ALIASES.items():
                 if column not in properties:
-                    not_evaluated[field] = "COLUMN_ABSENT"
+                    not_evaluated[metric] = "COLUMN_ABSENT"
                     continue
                 number = _numeric(row[properties.index(column)])
                 if number is None:
-                    not_evaluated[field] = "CELL_NOT_NUMERIC"
+                    not_evaluated[metric] = "CELL_NOT_NUMERIC"
                     continue
-                values[field] = number
-                sources[field] = f"{SOURCE_YEARLY_STATS}:{summary_label}"
+                values[metric] = number
+                sources[metric] = f"{SOURCE_YEARLY_STATS}:{summary_label}"
 
     if table_reason is not None:
-        for field in YEARLY_STATS_ALIASES.values():
-            not_evaluated[field] = table_reason
+        for metric in YEARLY_STATS_ALIASES.values():
+            not_evaluated[metric] = table_reason
 
     # Everything the packet structurally cannot carry. Recorded before the caller's values
-    # are applied, so a field the caller does supply moves out of `not_evaluated` below and
+    # are applied, so a metric the caller does supply moves out of `not_evaluated` below and
     # one it does not keeps a reason that names the real problem.
-    for field in CALLER_ONLY_METRICS:
-        not_evaluated.setdefault(field, "NOT_IN_PACKET")
+    for metric in CALLER_ONLY_METRICS:
+        not_evaluated.setdefault(metric, "NOT_IN_PACKET")
 
-    for field, supplied in caller.items():
-        if field == "universe_illiquid":
+    for metric, supplied in caller.items():
+        if metric == "universe_illiquid":
             continue
         if supplied is None:
             continue
-        if field in values and values[field] != supplied:
-            conflicts.append(field)
-        values[field] = supplied
-        sources[field] = SOURCE_CALLER
-        not_evaluated.pop(field, None)
+        if metric in values and values[metric] != supplied:
+            conflicts.append(metric)
+        values[metric] = supplied
+        sources[metric] = SOURCE_CALLER
+        not_evaluated.pop(metric, None)
 
     illiquid = bool(caller.get("universe_illiquid", universe_illiquid))
     sources["universe_illiquid"] = SOURCE_CONFIGURATION
 
     # Any measurement neither read nor supplied and not already explained — which today can
-    # only be a field added to `Metrics` after this module was written. It arrives as
-    # `NOT_IN_PACKET` rather than vanishing, which is the whole reason the field list is
+    # only be a metric added to `Metrics` after this module was written. It arrives as
+    # `NOT_IN_PACKET` rather than vanishing, which is the whole reason the metric list is
     # derived from the dataclass instead of typed out here.
-    for field in MEASURED_METRIC_FIELDS:
-        if field not in sources:
-            not_evaluated.setdefault(field, "NOT_IN_PACKET")
+    for metric in MEASURED_METRIC_FIELDS:
+        if metric not in sources:
+            not_evaluated.setdefault(metric, "NOT_IN_PACKET")
 
     return MetricsMapping(
         metrics=Metrics(universe_illiquid=illiquid, **values),

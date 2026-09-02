@@ -48,6 +48,28 @@ from ..queue import job_kinds
 from ..queue.job_store import JobStore
 from ..queue.worker import QueueWorker
 
+__all__ = [
+    "B6_COLLABORATOR_KEYWORD",
+    "DB_NAMES",
+    "PACKAGE_ROOT",
+    "UNIMPLEMENTED_KINDS",
+    "Runtime",
+    "RuntimePaths",
+    "StartupOutcome",
+    "StartupRefused",
+    "WiringReport",
+    "attempt_ledger_sink",
+    "attribution_from_sim_store",
+    "bind_b6_handlers",
+    "boot",
+    "budget_reference",
+    "build_runtime",
+    "enqueue_sink",
+    "provenance_from_preregistrations",
+    "register_handlers",
+    "start",
+]
+
 #: ``generation_two/``. Three parents up from ``core/runtime/wiring.py``, and the same
 #: anchor `gui/main_window.py` uses, so the GUI and the runtime open the same files.
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
@@ -173,7 +195,7 @@ class WiringReport:
 
 @dataclass(frozen=True)
 class Runtime:
-    """The built system: seven stores, five collaborators, and what was wired.
+    """The built system: the stores, the collaborators that read them, and what was wired.
 
     Frozen because composition happens once. A caller that wants a different funnel builds a
     second `Runtime`; mutating this one would leave the registry pointing at collaborators
@@ -201,6 +223,18 @@ class Runtime:
     monitor: Any | None = None
     #: `CsvCache`, or ``None``. Absent means §24 step 6 verifies nothing and says so.
     cache: Any | None = None
+    #: B5's `PreregistrationStore`. Held on the runtime because three separate parts read the
+    #: same policy row — `core.sweep` its declared grid, `config_from_prereg` its thresholds,
+    #: `assert_round_startable` its frozen state — and a second store over the same table would
+    #: be a second answer to "what was preregistered".
+    preregistrations: Any | None = None
+    #: B5's `AttemptLedger`, the read-only union of the governance ledger and B3's
+    #: ``qm_attempt_ledger``. Two council seats need it — `experiment_statistician` reads the
+    #: search history to answer whether the evidence is interpretable, `family_historian` reads
+    #: it to size the selection-bias discount — and both must read *the same* history as
+    #: `attempt_ledger_sink` writes, or the seats would be reasoning about a different search
+    #: than the one that happened.
+    attempts: Any | None = None
 
     def worker(self, *, worker_id: str, **options: Any) -> QueueWorker:
         """A `QueueWorker` over this runtime's queue, holding this runtime's Quartermaster.
@@ -248,8 +282,86 @@ def enqueue_sink(
     return enqueue
 
 
+def provenance_from_preregistrations(
+    store: Any,
+    *,
+    on_skip: Callable[[str, Mapping[str, Any]], None] | None = None,
+) -> Callable[[str], Mapping[str, Any] | None]:
+    """Resolve the preregistration a packet cites, from ``family_id``, or refuse.
+
+    B7's `FETCH_RECORD_SETS` needs a ``prereg_id`` and a ``rule_bundle_hash`` to build a packet
+    and stores neither — `jobs.py:1302` says so and returns `PROVENANCE_UNAVAILABLE` rather than
+    citing a preregistration nobody made. Nothing was passing it this lookup, so *every* packet
+    was refused and every round reported `NO_PACKETS`: the pipeline ran to the last job and
+    produced no evidence.
+
+    The record has to be **FROZEN**. A packet cites a preregistration to say "these thresholds
+    were fixed before the numbers arrived", and a `DRAFT` can still be edited afterwards, so a
+    citation to one is a claim the store cannot back. Refusing is recoverable — the reason code
+    reaches the job result and the round says it read nothing; a packet citing a mutable document
+    is a falsified audit trail that no later step can detect.
+
+    Both refusals go through ``on_skip`` with the family id and the state, because
+    `PROVENANCE_UNAVAILABLE` alone cannot distinguish "no preregistration" from "not frozen yet",
+    and those call for opposite responses.
+    """
+
+    def report(reason: str, payload: Mapping[str, Any]) -> None:
+        if on_skip is not None:
+            try:
+                on_skip(reason, dict(payload))
+            except Exception:  # noqa: BLE001 - an observer must not fail the job it observes
+                pass
+
+    def provenance(family_id: str) -> Mapping[str, Any] | None:
+        if not family_id:
+            return None
+        try:
+            record = store.for_family(str(family_id))
+        except KeyError:
+            report("PROVENANCE_NO_PREREGISTRATION", {"family_id": str(family_id)})
+            return None
+        except Exception as failure:  # noqa: BLE001 - a store read, reported not raised
+            report(
+                "PROVENANCE_LOOKUP_FAILED",
+                {"family_id": str(family_id), "error": type(failure).__name__},
+            )
+            return None
+        state = str(getattr(record, "state", "") or "")
+        if state != "FROZEN":
+            report(
+                "PROVENANCE_NOT_FROZEN",
+                {"family_id": str(family_id), "state": state or "UNKNOWN"},
+            )
+            return None
+        return {
+            "preregistration_id": str(getattr(record, "preregistration_id", "") or ""),
+            "rule_bundle_hash": str(getattr(record, "rule_bundle_hash", "") or ""),
+        }
+
+    return provenance
+
+
+def budget_reference(hypothesis_version_id: str, attempt_ordinal: int) -> str:
+    """The one string that ties a B5 statistical reservation to a B7 submission attempt.
+
+    B5 and B7 both reserve, and they reserve different things: `BudgetGate.reserve` holds a
+    slice of the family's *trial* budget, B3's Quartermaster holds *platform* slots. Their
+    identifiers are unrelated, and `record_attempt` refuses a reservation id it did not issue
+    — "attempt requires a live matching reservation". So the join cannot be either side's key;
+    it has to be a value both sides already know, computed the same way in both places.
+
+    ``(hypothesis_version_id, attempt_ordinal)`` is that value. The controller knows it before
+    the POST, and `sim_batch` and `sim_submission_journal` both store it, so the attribution
+    below can recompute it from stored rows without the controller telling it anything.
+    """
+    return f"b5:{hypothesis_version_id}:{int(attempt_ordinal)}"
+
+
 def attribution_from_sim_store(
     store: Any,
+    *,
+    budget: Any | None = None,
 ) -> Callable[[Mapping[str, Any]], tuple[str | None, str | None]]:
     """Resolve ``(family_id, reservation_id)`` for a B7 ledger row, from stored rows only.
 
@@ -259,15 +371,32 @@ def attribution_from_sim_store(
     ``batch_id`` → `sim_batch` → ``(idempotency_key, attempt_ordinal)`` → the submission
     journal, which carries both ``family_id`` and ``reservation_id`` ``NOT NULL``.
 
-    The ``reservation_id`` matters as much as the family. `BudgetGate.record_attempt` reserves
-    a *fresh* trial when it is given none, so recording a child without it would charge a
-    second trial for a simulation whose budget was reserved before the POST — B5's correction
-    would then tighten on attempts that never happened.
+    The ``reservation_id`` it returns is **B5's, never B7's.** The journal's own
+    ``reservation_id`` is the Quartermaster's slot key, and handing that to
+    `record_attempt` raises ``ValueError: attempt requires a live matching reservation`` —
+    which the ledger sink records as a skip, so the visible effect is that no trial is ever
+    counted and B5's multiple-comparison denominator stays at zero. The lookup is
+    `reservation_for_reference` against `budget_reference`, and it is a read of the row the
+    controller wrote before the POST.
+
+    Without ``budget`` — or when that reservation has already been fully consumed — the
+    reservation comes back ``None``, which makes `record_attempt` reserve one fresh trial for
+    the child it is recording. That charges the trial late rather than not at all: a settled
+    child *is* a trial, and losing the row understates the search I3 exists to count.
 
     Returns ``(None, None)`` when any hop is missing. It never guesses: a wrong family charges
     the trial to the wrong multiple-comparison correction, which is worse than an attempt the
     caller can see was not attributed.
     """
+
+    def reservation_for(version_id: Any, ordinal: Any) -> str | None:
+        if budget is None or not version_id or ordinal is None:
+            return None
+        try:
+            held = budget.reservation_for_reference(budget_reference(str(version_id), int(ordinal)))
+        except Exception:  # noqa: BLE001 - a ledger read must never fail the job above it
+            return None
+        return str(held.reservation_id) if held is not None else None
 
     def attribution(row: Mapping[str, Any]) -> tuple[str | None, str | None]:
         correlation_id = row.get("correlation_id")
@@ -281,8 +410,11 @@ def attribution_from_sim_store(
             return (str(row["family_id"]) if row.get("family_id") else None, None)
         journal = store.journal_row(str(key), int(ordinal)) or {}
         family = journal.get("family_id") or row.get("family_id")
-        reservation = journal.get("reservation_id")
-        return (str(family) if family else None, str(reservation) if reservation else None)
+        version = journal.get("hypothesis_version_id") or (batch or {}).get("hypothesis_version_id")
+        return (
+            str(family) if family else None,
+            reservation_for(version, journal.get("attempt_ordinal", ordinal)),
+        )
 
     return attribution
 
@@ -488,7 +620,9 @@ def build_runtime(
     from ..fields.dataset_usage_monitor import DatasetUsageMonitor
     from ..fields.field_store import FieldStore
     from ..fields.funnel import Funnel
+    from ..governance.attempt_ledger import AttemptLedger
     from ..governance.budget_reservation import BudgetGate
+    from ..governance.preregistration import PreregistrationStore
     from ..scouts.provenance_auditor import ProvenanceAuditor
     from ..simulation.sim_store import SimStore
     from ..simulation.submission_journal import SubmissionJournal
@@ -510,6 +644,15 @@ def build_runtime(
     if program_trial_budget is not None:
         budget_options["program_trial_budget"] = int(program_trial_budget)
     budget = BudgetGate(where.governance, **budget_options)
+
+    if preregistrations is None:
+        # Built here rather than left to the caller because every part that reads a
+        # preregistration reads *this* one: `config_from_prereg` for B6's thresholds,
+        # `core.sweep.declared_values` for the grid, `assert_round_startable` before a round.
+        # A runtime without it can freeze no policy and start no round, and the previous default
+        # — leave it `None` and let the funnel hold `None` too — made that failure look like a
+        # missing keyword argument rather than a missing bound.
+        preregistrations = PreregistrationStore(entity_store=entities, budget_gate=budget)
 
     transport = MeteredReadTransport(quartermaster) if quartermaster is not None else None
     catalogue = FieldCatalogue(
@@ -535,6 +678,12 @@ def build_runtime(
         on_event=on_event,
     )
     auditor = ProvenanceAuditor(store=field_store, clock=clock, on_event=on_event)
+
+    # The same two databases `attempt_ledger_sink` writes through, read back the other way. Built
+    # here and not by the controller because a second ledger over the same two files would answer
+    # "how many things has this family tried" differently depending on which object you asked —
+    # and that number is the multiple-comparison correction's denominator.
+    attempts = AttemptLedger(where.governance, quartermaster_db_path=where.quartermaster)
 
     journal = SubmissionJournal(simulations, on_event=on_event)
     quarantine = Quarantine(journal, on_event=on_event)
@@ -564,7 +713,11 @@ def build_runtime(
             release=release,
             ledger=attempt_ledger_sink(
                 budget,
-                attribution=attribution_from_sim_store(simulations),
+                attribution=attribution_from_sim_store(simulations, budget=budget),
+                on_skip=(lambda reason, row: on_event(reason, row)) if on_event else None,
+            ),
+            provenance=provenance_from_preregistrations(
+                preregistrations,
                 on_skip=(lambda reason, row: on_event(reason, row)) if on_event else None,
             ),
             screener=screener,
@@ -606,6 +759,8 @@ def build_runtime(
         jobs=jobs,
         monitor=monitor,
         cache=cache,
+        preregistrations=preregistrations,
+        attempts=attempts,
     )
 
 

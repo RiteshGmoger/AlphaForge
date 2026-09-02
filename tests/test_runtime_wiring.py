@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -28,8 +29,10 @@ from core.runtime import (
     StartupRefused,
     attempt_ledger_sink,
     attribution_from_sim_store,
+    budget_reference,
     build_runtime,
     enqueue_sink,
+    provenance_from_preregistrations,
     pump,
     start,
 )
@@ -504,18 +507,179 @@ class _SimRows:
         return self._journal
 
 
+class _Reservations:
+    """`BudgetGate.reservation_for_reference`, over one dict keyed by reference string."""
+
+    def __init__(self, held=None, *, raises=False) -> None:
+        self._held = dict(held or {})
+        self._raises = raises
+        self.asked: list[str] = []
+
+    def reservation_for_reference(self, reference_id):
+        self.asked.append(reference_id)
+        if self._raises:
+            raise RuntimeError("the governance database is unreachable")
+        found = self._held.get(reference_id)
+        return SimpleNamespace(reservation_id=found) if found else None
+
+
 def test_attribution_walks_the_four_stored_hops_and_invents_nothing():
-    """`correlation_id` → child → batch → journal, and the journal has both columns.
+    """`correlation_id` → child → batch → journal, then B5 for the reservation that matches.
 
     Every hop is a row this repository already writes, which is why this resolver can exist at
-    all: B7 cannot see a family, and B5 cannot be told a guessed one.
+    all: B7 cannot see a family, and B5 cannot be told a guessed one. The reservation is looked
+    up rather than read out of the journal, because the journal's own ``reservation_id`` is the
+    *Quartermaster's* slot key — `record_attempt` refuses one it did not issue.
     """
     store = _SimRows(
         child={"batch_id": "B-1"},
         batch={"idempotency_key": "IDEM-1", "attempt_ordinal": 1},
-        journal={"family_id": "FAM-1", "reservation_id": "RES-2"},
+        journal={
+            "family_id": "FAM-1",
+            "reservation_id": "SLOT-2",
+            "hypothesis_version_id": "HV-1",
+            "attempt_ordinal": 1,
+        },
     )
-    assert attribution_from_sim_store(store)(LEDGER_ROW) == ("FAM-1", "RES-2")
+    reservations = _Reservations({budget_reference("HV-1", 1): "B5-RES-7"})
+    resolver = attribution_from_sim_store(store, budget=reservations)
+    assert resolver(LEDGER_ROW) == ("FAM-1", "B5-RES-7")
+    assert reservations.asked == ["b5:HV-1:1"]
+
+
+def test_the_platform_slot_key_in_the_journal_is_never_handed_to_b5():
+    """The defect this lookup exists to close: `SLOT-2` is B3's, and B5 raises on it.
+
+    `budget_reservation.py` refuses an attempt whose ``reservation_id`` names no live
+    `gov_budget_reservation` row — "attempt requires a live matching reservation". Returning the
+    journal's column would make *every* trial record raise, which the ledger sink records as a
+    skip, so the visible symptom is a multiple-comparison denominator that stays at zero.
+    """
+    store = _SimRows(
+        child={"batch_id": "B-1"},
+        batch={"idempotency_key": "IDEM-1", "attempt_ordinal": 1},
+        journal={
+            "family_id": "FAM-1",
+            "reservation_id": "SLOT-2",
+            "hypothesis_version_id": "HV-1",
+            "attempt_ordinal": 1,
+        },
+    )
+    family, reservation = attribution_from_sim_store(store, budget=_Reservations())(LEDGER_ROW)
+    assert (family, reservation) == ("FAM-1", None)
+    assert reservation != "SLOT-2"
+
+
+@pytest.mark.parametrize("budget", [None, _Reservations(raises=True)])
+def test_no_reachable_budget_leaves_the_reservation_unstated(budget):
+    """`None` charges the trial late; a wrong id would not charge it at all.
+
+    `record_attempt` reserves one fresh trial when it is given no reservation, so a settled child
+    is still counted. A `reservation_id` it refuses loses the row entirely, and a lost row
+    understates the search I3 exists to count.
+    """
+    store = _SimRows(
+        child={"batch_id": "B-1"},
+        batch={"idempotency_key": "IDEM-1", "attempt_ordinal": 1},
+        journal={
+            "family_id": "FAM-1",
+            "reservation_id": "SLOT-2",
+            "hypothesis_version_id": "HV-1",
+            "attempt_ordinal": 1,
+        },
+    )
+    assert attribution_from_sim_store(store, budget=budget)(LEDGER_ROW) == ("FAM-1", None)
+
+
+def test_the_budget_reference_is_the_one_string_both_sides_compute():
+    """The controller builds it before the POST; the attribution rebuilds it from stored rows.
+
+    It has to be derivable on both sides or the join cannot exist: B5's reservation id is minted
+    inside `reserve`, and B7 never sees it. ``(version, ordinal)`` is stored by `sim_batch` and
+    by the submission journal, so both callers can compute the same key without being told.
+    """
+    assert budget_reference("HV-1", 1) == "b5:HV-1:1"
+    assert budget_reference("HV-1", "2") == "b5:HV-1:2"
+    assert budget_reference("HV-1", 1) != budget_reference("HV-1", 2)
+    assert budget_reference("HV-2", 1) != budget_reference("HV-1", 1)
+
+
+# -- the provenance a packet cites ---------------------------------------------
+
+
+class _Preregs:
+    """`PreregistrationStore.for_family`, over one record, with its two failure modes."""
+
+    def __init__(self, record=None, *, missing=False, raises=False) -> None:
+        self._record, self._missing, self._raises = record, missing, raises
+
+    def for_family(self, family_id):
+        if self._raises:
+            raise RuntimeError("the governance database is unreachable")
+        if self._missing:
+            raise KeyError(family_id)
+        return self._record
+
+
+def _record(state="FROZEN"):
+    return SimpleNamespace(
+        preregistration_id="PREREG-1", rule_bundle_hash="sha256:bundle", state=state
+    )
+
+
+def test_a_frozen_preregistration_is_what_a_packet_may_cite():
+    """The two fields `PacketBuilder` needs, and nothing else from the record.
+
+    B7 stores neither a prereg id nor a rule-bundle hash, so without this lookup
+    `FETCH_RECORD_SETS` returns `PROVENANCE_UNAVAILABLE` and no packet is ever built — which is
+    exactly what happened before this seam existed: the pipeline ran every job and produced no
+    evidence.
+    """
+    skips: list[tuple[str, dict]] = []
+    lookup = provenance_from_preregistrations(
+        _Preregs(_record()), on_skip=lambda reason, row: skips.append((reason, dict(row)))
+    )
+    assert lookup("FAM-1") == {
+        "preregistration_id": "PREREG-1",
+        "rule_bundle_hash": "sha256:bundle",
+    }
+    assert skips == []
+
+
+@pytest.mark.parametrize(
+    ("store", "reason"),
+    [
+        (_Preregs(_record("DRAFT")), "PROVENANCE_NOT_FROZEN"),
+        (_Preregs(_record("SUPERSEDED")), "PROVENANCE_NOT_FROZEN"),
+        (_Preregs(missing=True), "PROVENANCE_NO_PREREGISTRATION"),
+        (_Preregs(raises=True), "PROVENANCE_LOOKUP_FAILED"),
+    ],
+)
+def test_an_uncitable_preregistration_is_refused_with_a_distinguishable_reason(store, reason):
+    """A `DRAFT` can still be edited, so a packet citing one is a claim the store cannot back.
+
+    All four refusals reach B7 as the same `PROVENANCE_UNAVAILABLE` reason code, which cannot
+    tell "no preregistration" from "not frozen yet" — and those call for opposite responses. So
+    the distinction is reported here, where it is still known.
+    """
+    skips: list[tuple[str, dict]] = []
+    lookup = provenance_from_preregistrations(
+        store, on_skip=lambda code, row: skips.append((code, dict(row)))
+    )
+    assert lookup("FAM-1") is None
+    assert [code for code, _ in skips] == [reason]
+    assert skips[0][1]["family_id"] == "FAM-1"
+
+
+def test_the_provenance_lookup_never_fails_the_job_that_reads_it():
+    """An observer that raises must not turn a packet build into a dead-lettered job."""
+
+    def explode(reason, row):
+        raise RuntimeError("the observer is broken")
+
+    lookup = provenance_from_preregistrations(_Preregs(missing=True), on_skip=explode)
+    assert lookup("FAM-1") is None
+    assert lookup("") is None
 
 
 @pytest.mark.parametrize(
