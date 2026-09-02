@@ -1,0 +1,155 @@
+{
+  "generated_at": "2026-09-02T12:25:59.780034+00:00",
+  "quick": false,
+  "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python3",
+  "all_ok": true,
+  "steps": [
+    {
+      "name": "inventory",
+      "kind": "check",
+      "command": [],
+      "returncode": 0,
+      "passed": 0,
+      "failed": 0,
+      "warnings": 0,
+      "duration_seconds": 0.000353,
+      "ok": true,
+      "reason": "19 B8 modules, all named",
+      "detail": {
+        "why": "every B8 test module is in the focused set",
+        "named": 19,
+        "on_disk": 19,
+        "never_run": [],
+        "named_but_absent": []
+      }
+    },
+    {
+      "name": "frozen_paths",
+      "kind": "check",
+      "command": [],
+      "returncode": 0,
+      "passed": 0,
+      "failed": 0,
+      "warnings": 0,
+      "duration_seconds": 0.002108,
+      "ok": true,
+      "reason": "11 files, digest matches",
+      "detail": {
+        "why": "\u00a736 item 4 / N-84 \u2014 B4's maths unmodified, by hash",
+        "files": 11,
+        "expected": "053fc967f79fbc252419bafe42be918775d58490af1172cfcb51c4e6477afbed",
+        "computed": "053fc967f79fbc252419bafe42be918775d58490af1172cfcb51c4e6477afbed",
+        "missing": []
+      }
+    },
+    {
+      "name": "test_tree",
+      "kind": "check",
+      "command": [],
+      "returncode": 0,
+      "passed": 0,
+      "failed": 0,
+      "warnings": 0,
+      "duration_seconds": 0.00427,
+      "ok": true,
+      "reason": "6 added, 2 B8 modules modified",
+      "detail": {
+        "why": "\u00a736 item 4 / N-83 \u2014 tests/ shows added files only",
+        "added": [
+          "tests/test_alphaforge_ui_navigation.py",
+          "tests/test_b8_council_isolation.py",
+          "tests/test_b8_determinism_and_boundaries.py",
+          "tests/test_b8_integration.py",
+          "tests/test_b8_review_gate.py",
+          "tests/test_b8_spec_cases.py"
+        ],
+        "b8_modules_modified": [
+          "tests/fixtures/b8_ladder.py",
+          "tests/test_b8_sentinel.py"
+        ],
+        "other_modules_changed": []
+      }
+    },
+    {
+      "name": "expanded",
+      "kind": "pytest",
+      "command": [
+        "/home/ratan/miniconda3/envs/quant/bin/python3",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_b8_spec_cases.py",
+        "tests/test_b8_determinism_and_boundaries.py"
+      ],
+      "returncode": 0,
+      "passed": 18,
+      "failed": 0,
+      "warnings": 0,
+      "duration_seconds": 1.877321,
+      "ok": true,
+      "reason": "ok",
+      "detail": {
+        "summary": "18 passed in 1.25s"
+      }
+    },
+    {
+      "name": "focused",
+      "kind": "pytest",
+      "command": [
+        "/home/ratan/miniconda3/envs/quant/bin/python3",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_b8_council.py",
+        "tests/test_b8_council_isolation.py",
+        "tests/test_b8_gates.py",
+        "tests/test_b8_gate_engine.py",
+        "tests/test_b8_gate_ledger.py",
+        "tests/test_b8_judges.py",
+        "tests/test_b8_strategy.py",
+        "tests/test_b8_submission.py",
+        "tests/test_b8_sweep.py",
+        "tests/test_b8_tracking.py",
+        "tests/test_b8_store.py",
+        "tests/test_b8_readmodels.py",
+        "tests/test_b8_sentinel.py",
+        "tests/test_b8_security.py",
+        "tests/test_b8_ai_interface.py",
+        "tests/test_b8_integration.py",
+        "tests/test_b8_determinism_and_boundaries.py",
+        "tests/test_b8_spec_cases.py",
+        "tests/test_b8_review_gate.py"
+      ],
+      "returncode": 0,
+      "passed": 1277,
+      "failed": 0,
+      "warnings": 0,
+      "duration_seconds": 10.993859,
+      "ok": true,
+      "reason": "ok",
+      "detail": {
+        "summary": "1277 passed in 10.25s"
+      }
+    },
+    {
+      "name": "full",
+      "kind": "pytest",
+      "command": [
+        "/home/ratan/miniconda3/envs/quant/bin/python3",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "returncode": 0,
+      "passed": 4237,
+      "failed": 0,
+      "warnings": 5,
+      "duration_seconds": 108.864672,
+      "ok": true,
+      "reason": "ok",
+      "detail": {
+        "summary": "4237 passed, 1 skipped, 5 warnings in 107.71s"
+      }
+    }
+  ]
+}
