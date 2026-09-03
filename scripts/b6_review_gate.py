@@ -97,7 +97,7 @@ FOCUSED = GateStep(
 FULL = GateStep(
     name="full",
     command=PYTHON + ("-m", "pytest", "-q"),
-    min_passed=4516,
+    min_passed=4571,
     max_warnings=5,
 )
 

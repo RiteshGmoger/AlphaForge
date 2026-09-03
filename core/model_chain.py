@@ -120,11 +120,21 @@ class ModelEndpoint:
     timeout: float | None = None
     min_max_tokens: int | None = None
     note: str = ""
+    #: Which *account* on this gateway supplied the key, as the name of the environment
+    #: variable it came from — never the key, and never a hash of it. Empty for the
+    #: one-account case, which keeps :attr:`key` byte-identical to what it has always been.
+    #:
+    #: This exists because two accounts on one gateway are two separate balances. Without a
+    #: discriminator they collapse: `build_endpoints` would drop the second as a duplicate,
+    #: and `EndpointBreaker` would open one account's cooldown over the other's failure — so
+    #: the second account, which is the whole point of having it, would never be tried.
+    credential_tag: str = ""
 
     @property
     def key(self) -> str:
         """Stable breaker identity. Contains no credential."""
-        return f"{self.base_url}::{self.model}"
+        base = f"{self.base_url}::{self.model}"
+        return f"{base}#{self.credential_tag}" if self.credential_tag else base
 
     def describe(self) -> dict[str, Any]:
         """Credential-free description for logs and snapshots."""
@@ -229,6 +239,183 @@ def should_escalate(error: BaseException) -> bool:
     return False
 
 
+#: One environment variable declares the whole ordered chain, so adding a gateway is three
+#: lines in `.env` rather than an edit to this module. Highest priority first: the first link
+#: that answers is the one used, and the rest exist for the moment it does not.
+#:
+#: ``ALPHAFORGE_CHAIN=justworker,agentrouter,claude_gateway,deepseek`` reads, for each name,
+#: ``<NAME>_BASE_URL``, ``<NAME>_MODELS`` (or ``<NAME>_MODEL``) and ``<NAME>_API_KEY`` plus
+#: ``_API_KEY_2`` … ``_API_KEY_9``. When it is unset, nothing changes: the configured chain in
+#: ``generation_two_config.json`` remains the mechanism, seeded from :data:`DEFAULT_CHAIN`.
+CHAIN_ENV = "ALPHAFORGE_CHAIN"
+
+#: Numbered credentials per gateway. Nine is not a capacity claim — it is where the search for
+#: ``_API_KEY_n`` stops, so a typo in ``_API_KEY_47`` fails visibly as an unused variable rather
+#: than by extending an unbounded scan over the environment.
+MAX_ACCOUNTS_PER_GATEWAY = 9
+
+
+def _env_prefix(name: str) -> str:
+    """``justworker`` → ``JUSTWORKER``, ``agent-router`` → ``AGENT_ROUTER``."""
+    cleaned = "".join(char if char.isalnum() else "_" for char in name.strip().upper())
+    while "__" in cleaned:
+        cleaned = cleaned.replace("__", "_")
+    return cleaned.strip("_")
+
+
+def _split_list(raw: str) -> list[str]:
+    """A comma- or semicolon-separated environment value, in the order written."""
+    return [item.strip() for item in raw.replace(";", ",").split(",") if item.strip()]
+
+
+def _declared_timeout(environment: Any, variable: str) -> float | None:
+    """A per-link timeout from the environment, or ``None`` with the reason logged.
+
+    The parsing has to happen here rather than in :func:`_optional_float`, which takes config
+    values and correctly refuses a string: an environment value is *always* a string, so leaving
+    it to that function means every ``_TIMEOUT`` an operator sets is silently ignored and the
+    link waits the default instead. A value that is not a number is named and dropped, because
+    the alternative — a link with no ceiling, or one that raises at call time — is worse than a
+    documented default.
+    """
+    raw = str(environment.get(variable) or "").strip()
+    if not raw:
+        return None
+    try:
+        seconds = float(raw)
+    except ValueError:
+        logger.warning("model chain: %s is not a number (%r); using the default", variable, raw)
+        return None
+    if seconds <= 0:
+        logger.warning("model chain: %s must be positive (%r); using the default", variable, raw)
+        return None
+    return seconds
+
+
+def discover_chain(source: Any = None) -> tuple[dict[str, Any], ...]:
+    """The chain declared by :data:`CHAIN_ENV`, as rows :func:`build_endpoints` already accepts.
+
+    Rows are produced, not endpoints, so every declared gateway goes through the same
+    validation, the same duplicate collapse and the same credential-never-in-config rule as a
+    configured one. There is one resolution path, not two.
+
+    Two orderings matter and both are the caller's, never a heuristic of mine:
+
+    * **Gateways** are tried in the order written in :data:`CHAIN_ENV`. A site listed last is
+      the site reached last, which is how "use that one only if the others are down" is said.
+    * **Accounts** within a gateway come before models: this account's models, then the next
+      account's. A gateway that is out of credit fails on its first call and
+      :class:`EndpointBreaker` skips its remaining links, so the cost of an exhausted account
+      is one refusal rather than one per model.
+
+    A model is never guessed. A gateway with a URL and a key but no ``_MODELS`` is skipped and
+    says so, because inventing an identifier here would send a real request to a real account
+    for a model that does not exist.
+    """
+    environment = os.environ if source is None else source
+    declared = _split_list(str(environment.get(CHAIN_ENV) or ""))
+    if not declared:
+        return ()
+
+    rows: list[dict[str, Any]] = []
+    for name in declared:
+        prefix = _env_prefix(name)
+        if not prefix:
+            logger.warning("model chain: %s names an empty link; skipping", CHAIN_ENV)
+            continue
+        base_url = str(environment.get(f"{prefix}_BASE_URL") or "").strip()
+        models = _split_list(
+            str(environment.get(f"{prefix}_MODELS") or environment.get(f"{prefix}_MODEL") or "")
+        )
+        accounts = [
+            variable
+            for variable in (
+                f"{prefix}_API_KEY",
+                *(f"{prefix}_API_KEY_{n}" for n in range(2, MAX_ACCOUNTS_PER_GATEWAY + 1)),
+            )
+            if str(environment.get(variable) or "").strip()
+        ]
+        missing = [
+            label
+            for label, present in (
+                (f"{prefix}_BASE_URL", base_url),
+                (f"{prefix}_API_KEY", accounts),
+                (f"{prefix}_MODELS", models),
+            )
+            if not present
+        ]
+        if missing:
+            # INFO, not debug: a link the user believes they configured, silently absent, is the
+            # single most expensive way for this mechanism to fail.
+            logger.info(
+                "model chain: link %r not configured (%s unset); skipping",
+                name,
+                ", ".join(missing),
+            )
+            continue
+        provider = str(environment.get(f"{prefix}_PROVIDER") or name).strip()
+        timeout = _declared_timeout(environment, f"{prefix}_TIMEOUT")
+        for account in accounts:
+            # The tag names the account slot, never the secret in it. `credential_tag` is what
+            # keeps a second account from being collapsed into the first.
+            tag = "" if account == f"{prefix}_API_KEY" else account
+            for model in models:
+                rows.append(
+                    {
+                        "name": f"{name}:{model}" + (f"#{tag}" if tag else ""),
+                        "provider": provider,
+                        "model": model,
+                        "base_url_env": f"{prefix}_BASE_URL",
+                        "api_key_env": account,
+                        "credential_tag": tag,
+                        "optional": True,
+                        "timeout": timeout,
+                        "note": f"declared by {CHAIN_ENV}",
+                    }
+                )
+    if not rows:
+        logger.warning(
+            "model chain: %s named %d link(s) and none resolved; falling back to the "
+            "configured chain",
+            CHAIN_ENV,
+            len(declared),
+        )
+    return tuple(rows)
+
+
+#: The per-gateway variables :func:`discover_chain` reads, as suffixes on the gateway's prefix.
+#: Named once so a diagnostic, a guardrail and the resolver cannot disagree about the set.
+_LINK_ENV_SUFFIXES: tuple[str, ...] = (
+    "_BASE_URL",
+    "_MODELS",
+    "_MODEL",
+    "_PROVIDER",
+    "_TIMEOUT",
+)
+
+
+def chain_env_names(source: Any = None) -> tuple[str, ...]:
+    """Every environment variable the declared chain would read, in order, including the key.
+
+    For diagnostics and for test isolation: the variables that carry a credential here are not
+    a fixed list — they are whatever :data:`CHAIN_ENV` names — so anything that needs to reason
+    about them (a "what did you actually look at" line, a fixture stripping live keys before a
+    suite runs) has to ask rather than hard-code. Returns names only, never values.
+    """
+    environment = os.environ if source is None else source
+    names: list[str] = [CHAIN_ENV]
+    for name in _split_list(str(environment.get(CHAIN_ENV) or "")):
+        prefix = _env_prefix(name)
+        if not prefix:
+            continue
+        names.extend(f"{prefix}{suffix}" for suffix in _LINK_ENV_SUFFIXES)
+        names.append(f"{prefix}_API_KEY")
+        names.extend(
+            f"{prefix}_API_KEY_{n}" for n in range(2, MAX_ACCOUNTS_PER_GATEWAY + 1)
+        )
+    return tuple(names)
+
+
 def build_endpoints(
     config: ConfigManager | None = None,
     *,
@@ -238,6 +425,12 @@ def build_endpoints(
 
     Links whose credentials are absent are dropped when marked ``optional`` and
     kept (so their explicit "not configured" error is visible) otherwise.
+
+    :data:`CHAIN_ENV` takes precedence when it resolves at least one link: an operator who has
+    declared their gateways in `.env` has said which ones and in what order, and a configured
+    default silently overriding that would be a routing decision nobody made. When it resolves
+    nothing — unset, or every named link short of a URL, a key or a model — the configured chain
+    is used unchanged, so the fallback is the behaviour that existed before it.
     """
     manager = config or ConfigManager()
     if manager.get_section(SECTION) is None:
@@ -252,11 +445,12 @@ def build_endpoints(
             "Ordered cloud-model chain. Credentials are referenced by "
             "environment-variable name and never stored here.",
         )
-    raw = manager.get(SECTION, "chain", [])
+    source = env if env is not None else os.environ
+    declared = discover_chain(source)
+    raw: Any = list(declared) if declared else manager.get(SECTION, "chain", [])
     if not isinstance(raw, list) or not raw:
         raise ValueError("model_chain.chain must be a non-empty list")
 
-    source = env if env is not None else os.environ
     endpoints: list[ModelEndpoint] = []
     seen: set[str] = set()
     for index, entry in enumerate(raw):
@@ -299,6 +493,7 @@ def build_endpoints(
             timeout=_optional_float(entry.get("timeout")),
             min_max_tokens=_optional_int(entry.get("min_max_tokens")),
             note=str(entry.get("note") or ""),
+            credential_tag=str(entry.get("credential_tag") or ""),
         )
         if endpoint.key in seen:
             continue  # same gateway+model twice adds latency, never resilience
