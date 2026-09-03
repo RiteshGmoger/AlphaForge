@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-03T08:56:47.185966+00:00",
+  "generated_at": "2026-09-03T09:23:35.484180+00:00",
   "quick": false,
   "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python3",
   "all_ok": true,
@@ -12,7 +12,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.00032,
+      "duration_seconds": 0.000344,
       "ok": true,
       "reason": "19 B8 modules, all named",
       "detail": {
@@ -31,7 +31,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.002359,
+      "duration_seconds": 0.002265,
       "ok": true,
       "reason": "11 files, digest matches",
       "detail": {
@@ -50,13 +50,13 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.004012,
+      "duration_seconds": 0.004099,
       "ok": true,
       "reason": "1 added, 0 B8 modules modified",
       "detail": {
         "why": "\u00a736 item 4 / N-83 \u2014 tests/ shows added files only",
         "added": [
-          "tests/test_model_chain_discovery.py"
+          "tests/test_runtime_show_providers.py"
         ],
         "b8_modules_modified": [],
         "other_modules_changed": []
@@ -77,7 +77,7 @@
       "passed": 18,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 1.827644,
+      "duration_seconds": 1.822331,
       "ok": true,
       "reason": "ok",
       "detail": {
@@ -116,11 +116,11 @@
       "passed": 1277,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 10.789131,
+      "duration_seconds": 10.945792,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "1277 passed in 10.07s"
+        "summary": "1277 passed in 10.23s"
       }
     },
     {
@@ -133,14 +133,14 @@
         "-q"
       ],
       "returncode": 0,
-      "passed": 4571,
+      "passed": 4580,
       "failed": 0,
       "warnings": 5,
-      "duration_seconds": 155.947622,
+      "duration_seconds": 148.327215,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "4571 passed, 1 skipped, 5 warnings in 154.65s"
+        "summary": "4580 passed, 1 skipped, 5 warnings in 147.10s"
       }
     }
   ]

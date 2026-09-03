@@ -142,13 +142,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--research",
-        required=True,
+        default=None,
         metavar="FILE|TEXT",
         help="the hypothesis: a path to a file, or the text itself",
     )
     parser.add_argument(
         "--author",
-        required=True,
+        default=None,
         metavar="NAME",
         help="the named human who owns this preregistration; an agent: or bot: prefix is refused",
     )
@@ -234,7 +234,10 @@ def _add_bounds(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     models.add_argument(
         "--show-providers",
         action="store_true",
-        help="print each configured link as gateway/model/fingerprint and exit",
+        help=(
+            "print each configured link as gateway/model/fingerprint and exit;"
+            " the one flag that needs neither --research nor --author"
+        ),
     )
 
     out = parser.add_argument_group("output")
@@ -508,6 +511,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 
+    if args.credentials:
+        # The existing override, not a new mechanism: `load_project_env` reads this variable and
+        # uses `setdefault`, so a real shell environment still wins over any file.
+        os.environ["ALPHAFORGE_ENV_FILE"] = str(Path(args.credentials).expanduser())
+
+    # Before the run flags are validated, because this flag exists to answer "did my gateways
+    # resolve" and that question comes *before* there is a hypothesis to ask it about. Argparse
+    # requiring --research here meant the only way to check a credential file was to invent a
+    # research string and an author for a command that runs nothing.
+    if args.show_providers:
+        return _show_providers(sys.stdout)
+
+    if args.research is None or args.author is None:
+        print(
+            "refused: --research and --author are both required for a run."
+            " --show-providers is the only flag that needs neither.",
+            file=sys.stderr,
+        )
+        return USAGE_EXIT
+
     try:
         seat_models = seat_model_map(args.seat_model)
         disable_seats = _disabled_seats(args.disable_seat)
@@ -515,14 +538,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as refusal:  # IntakeRefused is one of these, deliberately
         print(f"refused: {refusal}", file=sys.stderr)
         return USAGE_EXIT
-
-    if args.credentials:
-        # The existing override, not a new mechanism: `load_project_env` reads this variable and
-        # uses `setdefault`, so a real shell environment still wins over any file.
-        os.environ["ALPHAFORGE_ENV_FILE"] = str(Path(args.credentials).expanduser())
-
-    if args.show_providers:
-        return _show_providers(sys.stdout)
 
     if not args.dry_run and not str(args.expression).strip():
         print(
