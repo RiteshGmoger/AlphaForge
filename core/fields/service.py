@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Mapping, Sequence
 
 from .cache_integrity import CsvCache
+from .contracts import FieldScope
 from .dataset_usage_monitor import DatasetUsageMonitor
 from .errors import ForeignKeysDisabled
 from .field_store import FieldStore
@@ -45,6 +46,32 @@ CITATION = "B6_EXPANDED.md:24"
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def scope_from(value: Any) -> Any:
+    """A `FieldScope`, or the mapping a queue row's JSON turned one into.
+
+    ``JobStore.enqueue`` JSON-dumps the payload, so a `FieldScope` enqueued as a dataclass comes
+    back as a ``dict`` and `_require_scope` refuses it — which made both scope-carrying kinds
+    callable directly and unenqueueable, the opposite of what B4 declares them to be. Rehydrating
+    here is a strict widening: a `FieldScope` is returned untouched, anything else is left alone
+    for the callee to refuse, and only a mapping with all four components is rebuilt. No default
+    is supplied for a missing component — §9.4's whole point is that a partial scope is refused
+    rather than completed.
+    """
+    if value is None or isinstance(value, FieldScope):
+        return value
+    if isinstance(value, Mapping):
+        wanted = ("instrument_type", "region", "delay", "universe")
+        if not all(key in value for key in wanted):
+            return value
+        return FieldScope(
+            instrument_type=str(value["instrument_type"]),
+            region=str(value["region"]),
+            delay=int(value["delay"]),
+            universe=str(value["universe"]),
+        )
+    return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,7 +274,7 @@ def refresh_catalogue_snapshot_handler(
     board = catalogue if catalogue is not None else payload.get("catalogue")
     if board is None:
         raise ValueError("REFRESH_CATALOGUE_SNAPSHOT requires a catalogue")
-    scope = payload.get("scope")
+    scope = scope_from(payload.get("scope"))
     if scope is None:
         raise ValueError("REFRESH_CATALOGUE_SNAPSHOT requires a full FieldScope")
     budget = payload.get("request_budget")
@@ -290,7 +317,7 @@ def run_field_funnel_handler(
     keeper = checkpoint if checkpoint is not None else _NullCheckpoint()
     keeper.save(1, {"phase": "STAGES"})
     run = engine.run(
-        snapshot_id=payload["snapshot_id"], scope=payload["scope"],
+        snapshot_id=payload["snapshot_id"], scope=scope_from(payload["scope"]),
         prereg_id=payload["prereg_id"],
         cancelled=_cancel_probe(token),
     )
@@ -363,5 +390,5 @@ def register_b6_handlers(register: Callable[..., None]) -> tuple[str, ...]:
 __all__ = [
     "B6_HANDLERS", "B6_JOB_KINDS", "CITATION", "QUARTERMASTER_KINDS", "StartupReport",
     "audit_provenance_handler", "refresh_catalogue_snapshot_handler",
-    "register_b6_handlers", "run_field_funnel_handler", "startup_reconcile",
+    "register_b6_handlers", "run_field_funnel_handler", "scope_from", "startup_reconcile",
 ]

@@ -86,13 +86,15 @@ from ..simulation.contracts import UNKNOWN_QUOTA, EvidencePacket, SimulationConf
 from ..simulation.errors import DeterminismViolation
 from ..simulation.jobs import SUBMIT_BATCH
 from ..sweep.contracts import VariantSet
-from ..sweep.enumerator import enumerate_sweep, sweepable
+from ..sweep.enumerator import GRID_KEYS, enumerate_sweep, sweepable
 from ..sweep.errors import ReauthorisationRequired, SweepError
 from ..sweep.sweep_ledger import counts_for
 from ..sweep.sweep_ledger import sweep as record_sweep
 from .council_plan import AdvisoryBrief, CouncilFacts, build_council_plan
-from .intake import Intake, ResearchInput, admit
+from .discovery import Discovery, narrow, pin_catalogue
+from .intake import Intake, IntakeRefused, ResearchInput, admit
 from .metrics_adapter import evidence_from_packet, trial_count_for
+from .proposer import ProposalAttempt, proposer_for
 from .pump import PumpReport, pump
 from .result import (
     BEST_AVAILABLE_RESULT,
@@ -436,7 +438,6 @@ def packet_from_row(
         config_hash=str(row["config_hash"]),
         rule_bundle_hash=str(row["rule_bundle_hash"]),
         prereg_id=str(row["prereg_id"]),
-        # PLACEHOLDER_PACKET_TAIL
         record_sets=tuple(
             RecordSetRef.from_mapping({**dict(item), "name": item.get("set_name", "")})
             for item in record_sets
@@ -484,6 +485,7 @@ class Controller:
     skeptic_envelope: Any = None
     caller_metrics: Mapping[str, Any] = field(default_factory=dict)
     attempts: Any = None
+    discovery: Discovery | None = None
     on_event: Callable[[str, Mapping[str, Any]], None] | None = None
     cancelled: Callable[[], bool] | None = None
     monotonic: Callable[[], float] = time.monotonic
@@ -496,7 +498,6 @@ class Controller:
             )
         if not isinstance(self.request, ResearchInput):
             raise ControllerRefused("request must be a ResearchInput; see core.runtime.intake")
-        # PLACEHOLDER_CONTROLLER_INIT
         self._events: list[str] = []
         self._warnings: list[str] = []
         self._stop: list[str] = []
@@ -640,6 +641,28 @@ class Controller:
 
     # -- the sweep vocabulary, which comes from the declaration ---------------
 
+    def declared_grid(self) -> Mapping[str, Any]:
+        """The grid the **frozen preregistration** declares, which is the only authority on it.
+
+        Read from the record rather than from `request.sweep_grid`, and that is a correctness fix
+        rather than a preference. `intake.preregistration_fields` defaults an empty grid to `decay`
+        over `CANONICAL_LOOKBACKS` before freezing it — so a run started without a grid *does* have
+        a declaration, and a controller reading the request instead saw nothing and stopped with
+        `NO_VARIANTS` while the frozen row said otherwise. `declared_values` reads the record too,
+        so this is now the same source both halves of the sweep consult.
+
+        `GRID_KEYS` is `core.sweep`'s own precedence order, imported rather than re-spelled: B0's
+        `Preregistration.fields` is free-form and three parts write into it, so the accepted
+        spellings have to be the enumerator's.
+        """
+        fields = getattr(self.intake.preregistration_record, "fields", None)
+        if isinstance(fields, Mapping):
+            for key in GRID_KEYS:
+                found = fields.get(key)
+                if isinstance(found, Mapping) and found:
+                    return dict(found)
+        return dict(self.request.sweep_grid or {})
+
     def declared_dimensions(self) -> tuple[str, ...]:
         """The grid's sweepable dimensions, in the order they were declared.
 
@@ -650,7 +673,7 @@ class Controller:
         """
         if self._dimensions:
             return tuple(self._dimensions)
-        for raw in dict(self.request.sweep_grid or {}):
+        for raw in self.declared_grid():
             try:
                 name = sweepable(raw).value
             except (SweepError, ValueError) as failure:
@@ -1517,6 +1540,56 @@ class Controller:
             self.limits.improvement_epsilon
         )
 
+    def _narrow_fields(self) -> None:
+        """``RUN_FIELD_FUNNEL`` against the pinned snapshot: B6's seven stages, inside `SCOUTING`.
+
+        This is what the state means. `SCOUTING` is *"the fields are being chosen"*, and until this
+        call existed a production run entered it and chose nothing — `fld_funnel_run` stayed empty in
+        every real run while B6's most complete subsystem sat behind a registered handler nothing
+        enqueued.
+
+        It runs here rather than before the freeze because `config_from_prereg` refuses a `DRAFT`
+        row: the funnel's stage bounds are read out of the frozen preregistration, so narrowing
+        earlier would mean narrowing against thresholds nobody had declared yet.
+
+        The verdict is **recorded, not enforced.** The proposal was already composed from the whole
+        pin and folded into the frozen `config_hash`; substituting a different field here would mean
+        simulating something the declaration never named. So a field the funnel dropped becomes a
+        warning that names it and the shortlist it is missing from, which is the honest form of the
+        finding and the one a human can act on.
+        """
+        if self.discovery is None or not getattr(self.discovery, "pinned", False):
+            return
+        if self._is_cancelled():
+            return
+        narrowed = narrow(
+            self.runtime,
+            self.discovery,
+            intake=self.intake,
+            request=self.request,
+            deadline_seconds=max(60.0, self._seconds_left()),
+            cancelled=self.cancelled,
+            on_event=self.on_event,
+        )
+        self.discovery = narrowed
+        self._emit("RUNTIME_FIELDS_NARROWED", narrowed.to_dict())
+        if narrowed.reason:
+            self._warn(
+                f"B6's funnel produced no shortlist ({narrowed.reason}): {narrowed.detail}."
+                " The run continues on the pinned snapshot, and no field was screened"
+            )
+            return
+        declared = tuple(str(name) for name in self.request.allowed_fields)
+        dropped = tuple(name for name in declared if name not in narrowed.shortlist)
+        if dropped:
+            self._warn(
+                "the frozen expression names "
+                + ", ".join(dropped)
+                + f", which B6's funnel run {narrowed.funnel_run_id} did not shortlist out of"
+                f" {len(narrowed.shortlist)} field(s); the declaration is what runs, so this is"
+                " recorded rather than substituted"
+            )
+
     def run(self) -> RunResult:
         """One hypothesis to one of six terminal states, in at most `max_rounds` rounds.
 
@@ -1537,6 +1610,7 @@ class Controller:
             return self._terminal()
 
         self._walk(("SCOUTING",))
+        self._narrow_fields()
         if not self._expression:
             self._expression = str(self.intake.base_config.expression)
         self._walk(("PLAN_READY", "TEMPLATE_REVIEW"))
@@ -1796,6 +1870,121 @@ def _with_proposal(request: ResearchInput, proposal: Proposal) -> tuple[Research
     )
 
 
+def _with_defaults(request: ResearchInput) -> tuple[ResearchInput, tuple[str, ...]]:
+    """Fill the two settings the repository states a default for, and only those two.
+
+    `admit` refuses a blank ``region`` *or* ``universe`` because "neither has a repository-stated
+    default to fall back on". That is right about one of them. `core/region_config.py` publishes
+    `REGION_DEFAULT_UNIVERSE` and `REGION_DEFAULT_NEUTRALIZATION` — six regions each, with the
+    platform's own names — so a universe is derivable from a region with a citation, while a region
+    is derivable from nothing and stays the one setting a human must state.
+
+    Filling it *here* rather than inside `admit` keeps the derivation visible: the value lands in the
+    request before the freeze, so the frozen row records the universe that actually ran and the note
+    records where the value came from.
+    """
+    from ..region_config import get_default_neutralization, get_default_universe
+
+    notes: list[str] = []
+    changes: dict[str, Any] = {}
+    region = str(request.region or "").strip().upper()
+    if region and not str(request.universe or "").strip():
+        derived = get_default_universe(region)
+        changes["universe"] = derived
+        notes.append(
+            f"no universe was declared, so {region}'s documented default {derived} was used"
+            " (core/region_config.py REGION_DEFAULT_UNIVERSE); the frozen row records the derived"
+            " value, not a blank"
+        )
+    if region and not str(request.neutralization or "").strip():
+        derived = get_default_neutralization(region)
+        changes["neutralization"] = derived
+        notes.append(
+            f"no neutralization was declared, so {region}'s documented default {derived} was used"
+            " (core/region_config.py REGION_DEFAULT_NEUTRALIZATION)"
+        )
+    if region and region != request.region:
+        changes["region"] = region
+    if not changes:
+        return request, ()
+    return replace(request, **changes), tuple(notes)
+
+
+def _with_datasets(request: ResearchInput, found: Discovery) -> tuple[ResearchInput, tuple[str, ...]]:
+    """``allowed_datasets`` from the fields the expression actually names, read off the pin.
+
+    Intake warns when this tuple is empty — *"the preregistration bounds the search to nothing
+    nameable"* — and until the catalogue was pinned there was no non-manual way to fill it, because
+    nothing in the runtime had ever read a dataset name off a real platform field.
+
+    The narrow source is deliberate. `Discovery.datasets()` would give every dataset in the snapshot,
+    which is a bound in name only; resolving the *proposal's own* field ids to their datasets gives
+    the set the frozen expression can be checked against. A declared value is never overwritten: the
+    human's declaration outranks anything derived from a snapshot.
+    """
+    if request.datasets:
+        return request, ()
+    wanted = {str(name) for name in request.allowed_fields}
+    if not wanted:
+        return request, ()
+    seen: dict[str, None] = {}
+    for record in found.fields:
+        if str(getattr(record, "field_id", "")) in wanted:
+            name = str(getattr(record, "dataset", "") or "")
+            if name:
+                seen.setdefault(name, None)
+    if not seen:
+        return request, ()
+    return (
+        replace(request, datasets=tuple(seen)),
+        (
+            "allowed_datasets was empty and is now "
+            + ", ".join(seen)
+            + f", read off snapshot {found.snapshot_id} for the fields the expression names",
+        ),
+    )
+
+
+def _proposal_request(request: ResearchInput, *, round_index: int = 0) -> ProposalRequest:
+    return ProposalRequest(
+        hypothesis_text=request.hypothesis_text,
+        round_index=int(round_index),
+        region=str(request.region),
+        universe=str(request.universe),
+        delay=int(request.delay),
+        allowed_fields=tuple(request.allowed_fields),
+        allowed_operators=tuple(request.allowed_operators),
+        allowed_datasets=tuple(request.datasets),
+        declared_dimensions=tuple(dict(request.sweep_grid or {})),
+        economic_rationale=request.economic_rationale,
+    )
+
+
+def _blocked_result(request: ResearchInput, found: Discovery) -> RunResult:
+    """A run that could not get real field names, reported as the boundary it could not cross.
+
+    Two outcomes, and the difference matters to whoever reads it. `NO_PLATFORM_BOUNDARY`, `NO_QUEUE`
+    and `NOT_ENQUEUABLE` are `SYSTEM_BLOCKED`: something about this process is wrong and fixing it is
+    a configuration change. An empty or failed snapshot is `INCONCLUSIVE`: the wiring worked and the
+    platform had nothing to give, which is a research outcome rather than a defect.
+    """
+    blocked = found.reason in ("NO_PLATFORM_BOUNDARY", "NO_QUEUE", "NOT_ENQUEUABLE")
+    stop = "NO_PLATFORM_BOUNDARY" if blocked else "NO_PROPOSAL"
+    return RunResult(
+        state=SYSTEM_BLOCKED if blocked else INCONCLUSIVE,
+        reason=(
+            "no expression was supplied and the field catalogue could not be pinned"
+            f" ({found.reason or 'UNKNOWN'}): {found.detail or 'no detail recorded'}."
+            " Composing an expression from field names nobody fetched would produce a simulation"
+            " that fails at the platform for a reason no gate here can explain"
+        ),
+        author=request.author,
+        stop_reasons=(stop,),
+        warnings=(found.detail,) if found.detail else (),
+        open_human_items=OPEN_HUMAN_ITEMS,
+    )
+
+
 def run(
     request: ResearchInput,
     *,
@@ -1803,6 +1992,8 @@ def run(
     startup: Any = None,
     limits: RunLimits | None = None,
     proposer: Proposer | None = None,
+    discover: bool = True,
+    discovery: Discovery | None = None,
     chain_factory: Callable[[], Any] | None = None,
     seat_models: Mapping[str, str] | None = None,
     disable_seats: Mapping[str, str] | None = None,
@@ -1821,31 +2012,61 @@ def run(
     one place where a round is authorised and one place where a verdict is reached. Two entry points
     that each drove the machine would be two answers to "what does this system do".
 
-    Order matters and is fixed here: the proposal is resolved, *then* the declaration is written and
-    frozen, *then* rounds run. `admit` freezes the preregistration around `request.expression`'s
-    `config_hash`, so consulting a proposer any later would simulate something the frozen
-    declaration never named.
+    Order matters and is fixed here, by the stores rather than by preference:
+
+    1. **Defaults.** The universe and neutralization a region documents are filled in, so the frozen
+       row records what ran.
+    2. **The catalogue.** `pin_catalogue` needs a session and *no* preregistration, which is the only
+       reason a proposer can be handed real platform field names instead of guessing them.
+    3. **The proposal.** Composed from the pin, then folded into the request.
+    4. **The declaration.** `admit` builds the base `SimulationConfig` from `request.expression` and
+       freezes the preregistration around that `config_hash`, so consulting a proposer any later
+       would simulate something the frozen declaration never named.
+    5. **The funnel**, from inside `SCOUTING` — `config_from_prereg` refuses a `DRAFT` row, so B6's
+       stages cannot run until step 4 has happened.
+
+    ``discover=False`` skips step 2, which is what a caller with its own expression and no session
+    wants; an already-pinned `Discovery` can be passed in instead, and then no second sweep is spent.
 
     `IntakeRefused` is allowed to propagate. A malformed research input is not a run that reached a
     terminal state — there is no hypothesis, no family and no budget to report against — and
     manufacturing one of the six states for it would put a reason in the record for work nobody did.
     """
-    notes: tuple[str, ...] = ()
-    if proposer is not None:
-        proposal = proposer(
-            ProposalRequest(
-                hypothesis_text=request.hypothesis_text,
-                round_index=0,
-                region=str(request.region),
-                universe=str(request.universe),
-                delay=int(request.delay),
-                allowed_fields=tuple(request.allowed_fields),
-                allowed_operators=tuple(request.allowed_operators),
-                allowed_datasets=tuple(request.datasets),
-                declared_dimensions=tuple(dict(request.sweep_grid or {})),
-                economic_rationale=request.economic_rationale,
-            )
+    notes: list[str] = []
+    if not str(request.region or "").strip():
+        # Refused here rather than three queue attempts later. Without a region B6's `scope_for`
+        # cannot build a scope, so `REFRESH_CATALOGUE_SNAPSHOT` dead-lettered with `ScopeRequired`
+        # and the run reported `INCONCLUSIVE` — a research verdict for a missing declaration, after
+        # spending two retries discovering something knowable before any work started.
+        raise IntakeRefused(
+            "a region is the one setting this repository states no default for, and the settings"
+            " that do have defaults are published per region: `core/region_config.py` maps"
+            " USA/GLB/EUR/ASI/CHN/JPN to a universe and a neutralisation, and the IS ladder's"
+            " thresholds are read per region and delay. Name one and the universe follows"
         )
+    request, filled = _with_defaults(request)
+    notes.extend(filled)
+
+    #: An injected proposer is always consulted, which is the contract this function has had since
+    #: it was written and the one the integration test relies on. One is *built* only when the run
+    #: genuinely cannot start without it — no caller-supplied proposer and no expression — so a
+    #: caller that passed its own expression never spends a catalogue sweep on a proposal it did not
+    #: ask for.
+    injected = proposer is not None
+    need_fields = not injected and not str(request.expression or "").strip()
+
+    found = discovery if discovery is not None else Discovery()
+    if discover and not found.pinned and (need_fields or not request.datasets):
+        found = pin_catalogue(runtime, request, cancelled=cancelled, on_event=on_event)
+        if found.reason:
+            notes.append(f"the field catalogue was not pinned ({found.reason}): {found.detail}")
+    if need_fields and not found.pinned:
+        return _blocked_result(request, found)
+
+    if need_fields:
+        proposer = proposer_for(found.fields, chain_factory=chain_factory)
+    if proposer is not None and (injected or need_fields):
+        proposal = proposer(_proposal_request(request))
         if proposal is None:
             return RunResult(
                 state=INCONCLUSIVE,
@@ -1858,7 +2079,13 @@ def run(
                 stop_reasons=("NO_PROPOSAL",),
                 open_human_items=OPEN_HUMAN_ITEMS,
             )
-        request, notes = _with_proposal(request, proposal)
+        request, proposal_notes = _with_proposal(request, proposal)
+        notes.extend(proposal_notes)
+
+    if found.pinned:
+        request, dataset_notes = _with_datasets(request, found)
+        notes.extend(dataset_notes)
+
     intake = admit(runtime, request, freeze=freeze, on_event=on_event)
     controller = Controller(
         runtime=runtime,
@@ -1872,6 +2099,7 @@ def run(
         skeptic_envelope=skeptic_envelope,
         caller_metrics=dict(caller_metrics or {}),
         attempts=attempts,
+        discovery=found if found.pinned else None,
         on_event=on_event,
         cancelled=cancelled,
         monotonic=monotonic,

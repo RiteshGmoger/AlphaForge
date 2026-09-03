@@ -574,6 +574,32 @@ def register_handlers(
 # -- the composition root ------------------------------------------------------
 
 
+def _catalogue_fetcher(fetcher: Any | None, transport: Any | None) -> Any | None:
+    """The object whose ``page_data_fields`` B6 calls, built when — and only when — there is a
+    metered transport for it to call through.
+
+    This closes a defect rather than adding a feature. `FieldCatalogue._live_fetch` calls
+    ``fetcher.page_data_fields(..., transport=self._transport)``, and `_snapshot_live` refuses with
+    *"no live catalogue transport is configured"* when ``self._fetcher`` is `None`. `build_runtime`
+    passed ``transport=`` and never ``fetcher=`` — so a runtime built with a real session held a
+    metered transport, a `FieldCatalogue` that could not use it, and a `REFRESH_CATALOGUE_SNAPSHOT`
+    handler that pinned an `UNAVAILABLE` snapshot with zero fields. Every B6 test supplied its own
+    double, which is exactly why nothing caught it.
+
+    `DataFieldFetcher` is imported lazily and built with ``session=None`` on purpose: the credential
+    stays inside the Quartermaster, `page_data_fields` prefers the ``transport`` it is handed over
+    its own session, and a fetcher holding a second copy of the session would be a second
+    unmetered path to the same endpoint.
+    """
+    if fetcher is not None:
+        return fetcher
+    if transport is None:
+        return None
+    from data_fetcher.data_field_fetcher import DataFieldFetcher
+
+    return DataFieldFetcher(session=None, cache_dir=str(PACKAGE_ROOT / "constants"))
+
+
 def build_runtime(
     *,
     root: str | Path | None = None,
@@ -584,6 +610,7 @@ def build_runtime(
     handle: Any | None = None,
     release: Callable[[str, str], None] | None = None,
     screener: Any | None = None,
+    fetcher: Any | None = None,
     preregistrations: Any | None = None,
     at_risk_threshold: float | None = None,
     cache: Any | None = None,
@@ -607,6 +634,10 @@ def build_runtime(
     has no live source. That is the ordinary CI shape and it is reported, not simulated.
     Passing ``gateway`` directly is how a test drives the full pipeline against scripted
     platform responses without a session existing at all.
+
+    ``fetcher`` is the ``/data-fields`` pager. Left alone it is built for you whenever a metered
+    transport exists — see :func:`_catalogue_fetcher`, which documents the defect that made this
+    argument necessary — and a test passes its own to script the catalogue without a network.
 
     ``program_trial_budget`` is forwarded only when given, so the number lives in exactly one
     place — `BudgetGate.__init__`'s own default. The `BudgetGate` is always built with
@@ -652,11 +683,32 @@ def build_runtime(
         # A runtime without it can freeze no policy and start no round, and the previous default
         # — leave it `None` and let the funnel hold `None` too — made that failure look like a
         # missing keyword argument rather than a missing bound.
-        preregistrations = PreregistrationStore(entity_store=entities, budget_gate=budget)
+        #
+        # ``db_path=where.fields`` and not the BudgetGate's own file, and that is a correctness
+        # fix rather than a preference. `fld_funnel_run` carries
+        # ``FOREIGN KEY(preregistration_id) REFERENCES gov_preregistration(preregistration_id)``,
+        # and `FieldStore.insert_run` documents it as *the* mechanism behind "no run without a
+        # frozen preregistration": *"if B5's table is not in this database the insert cannot
+        # succeed"*. Defaulting to `budget_gate.db_path` put the policy row in
+        # `generation_two_governance.db` and the funnel run in `generation_two_fields.db`, so every
+        # `RUN_FIELD_FUNNEL` in a composed runtime raised `PreregistrationNotFrozen("no
+        # preregistration table in this database")` and dead-lettered after three attempts — while
+        # the preregistration was, in fact, `FROZEN`. B6's own harnesses share one file for exactly
+        # this reason (`tests/test_field_funnel.py:115`), and nothing else joins
+        # ``gov_preregistration`` in SQL: the BudgetGate is reached through
+        # `register_family`, a Python call, so its tables stay where they are.
+        preregistrations = PreregistrationStore(
+            entity_store=entities, budget_gate=budget, db_path=where.fields
+        )
 
     transport = MeteredReadTransport(quartermaster) if quartermaster is not None else None
     catalogue = FieldCatalogue(
-        field_store, transport=transport, cache=cache, clock=clock, on_event=on_event
+        field_store,
+        fetcher=_catalogue_fetcher(fetcher, transport),
+        transport=transport,
+        cache=cache,
+        clock=clock,
+        on_event=on_event,
     )
     monitor = (
         DatasetUsageMonitor(

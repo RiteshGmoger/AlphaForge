@@ -208,6 +208,17 @@ class Intake:
         return str(getattr(self.preregistration_record, "state", "")) == "FROZEN"
 
 
+def _declared_or_none(value: Any) -> str | None:
+    """`NOT_DECLARED` for a human reader, `None` for a threshold reader.
+
+    One sentinel, two audiences. A reader looking at the row wants to see that nobody chose;
+    a deterministic filter reading the same key wants a bucket name or nothing at all, and
+    `NOT_DECLARED` is not a bucket name. Anything actually declared passes through unchanged.
+    """
+    text = str(value)
+    return None if text == NOT_DECLARED or not text.strip() else text
+
+
 def preregistration_fields(request: ResearchInput, *, base: SimulationConfig) -> dict[str, Any]:
     """The stored declaration: B5's thirteen, B6's seven, the base config and the sweep grid.
 
@@ -238,7 +249,19 @@ def preregistration_fields(request: ResearchInput, *, base: SimulationConfig) ->
         "brainlabs_start_date": str(request.brainlabs_start_date),
         "brainlabs_end_date": str(request.brainlabs_end_date),
         "target_alpha_type": str(request.target_alpha_type),
-        "target_pyramid_bucket": str(request.target_pyramid_bucket),
+        # `NOT_DECLARED` is written as `None` here and at no other key, because this is the one
+        # undeclared choice a deterministic filter *reads*. `config_from_prereg` maps this key to
+        # `FunnelConfig.target_bucket`, whose docstring gives `None` exactly one meaning — "the
+        # preregistration did not say", so stage 5 rejects nobody for being in the wrong bucket —
+        # and B6's own harnesses spell that `target_pyramid_bucket=None`
+        # (`tests/test_field_funnel.py:58`). Written as the literal string it became a bucket name
+        # no field can be in: `stage5_pyramid` compared every field's categories against
+        # "NOT_DECLARED" and rejected all of them `WRONG_PYRAMID_CATEGORY`, so a run that declared
+        # no bucket got an empty shortlist out of a full snapshot and stages 6 and 7 saw zero
+        # fields. Relaxing the comparison would have been the wrong fix: the threshold is right,
+        # the value handed to it was not a threshold. Which choices were left undeclared stays on
+        # the record under `undeclared_research_choices` below, so the marker is not lost.
+        "target_pyramid_bucket": _declared_or_none(request.target_pyramid_bucket),
         # B6's thresholds, read by `config_from_prereg`.
         "coverage_min": float(request.coverage_min),
         "max_categories": int(request.max_categories),
@@ -265,6 +288,10 @@ def preregistration_fields(request: ResearchInput, *, base: SimulationConfig) ->
             else "the named operators only"
         ),
         "hypothesis_text": str(request.hypothesis_text),
+        # The visible non-values, in the frozen row itself. `Intake.warnings` names them too, but
+        # only the run that started sees those; a reader opening the preregistration months later
+        # needs to tell "nobody declared a bucket" from "this key was written empty by mistake".
+        "undeclared_research_choices": list(request.undeclared),
         "schema_version": 1,
     }
 
