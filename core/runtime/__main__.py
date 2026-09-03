@@ -17,6 +17,9 @@ It will not read a credential. ``--credentials`` sets ``ALPHAFORGE_ENV_FILE``, w
 override `provider_config.load_project_env` already honours; the values are resolved inside the
 model chain and this module never holds one. `--show-providers` prints
 `providers.link_description` — a gateway, a model, and six hex characters of fingerprint.
+``--check-providers`` goes one step further and actually asks each link a question, printing
+`provider_probe.LinkProbe.line` — which names the account by its *environment-variable name* and
+carries no key, no URL and no response body.
 
 It will not write to the production databases on a ``--dry-run``. The dry run boots against a
 temporary root and calls `admit(freeze=False)`, which `intake` documents as existing for exactly
@@ -236,8 +239,24 @@ def _add_bounds(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "print each configured link as gateway/model/fingerprint and exit;"
-            " the one flag that needs neither --research nor --author"
+            " needs neither --research nor --author"
         ),
+    )
+    models.add_argument(
+        "--check-providers",
+        action="store_true",
+        help=(
+            "ask each configured link one bounded question and classify the answer, then exit."
+            " Makes one real request per link and reports what happened at whose layer; it never"
+            " says 'working' without a reply. Needs neither --research nor --author."
+        ),
+    )
+    models.add_argument(
+        "--probe-timeout",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help="per-link ceiling for --check-providers (default 30s)",
     )
 
     out = parser.add_argument_group("output")
@@ -506,6 +525,75 @@ def _show_providers(stream: Any) -> int:
     return 0
 
 
+def _check_providers(stream: Any, *, timeout: float | None = None) -> int:
+    """Ask every configured link one question and print what came back, classified.
+
+    The difference from `_show_providers` is the whole point: that function reads a file and says
+    which links resolved, which is a claim about configuration. This one makes one bounded request
+    per link, so the report is evidence. It is not a health *verdict* — `provider_probe` refuses to
+    print the word "working" for anything but a link that actually returned text, and a `401` is
+    printed as a client rejection at the account rather than as a failure of the five models
+    behind it.
+
+    Exit code is `0` when at least one link answered and :data:`REFUSED_EXIT` when none did. Not
+    "the number that failed": a chain exists so that one live link is enough, and a non-zero exit
+    for a resting spare would make a healthy configuration look broken in CI.
+
+    One footer exists so a reader does not over-read a row: a `NETWORK_TIMEOUT` here was measured
+    against this report's shorter ceiling, not the one a run allows, and saying so is the difference
+    between "slow" and "dead". A per-link configuration note stays on its own row, where
+    `LinkProbe.line` already puts it, rather than being repeated in an aggregate nobody asked for.
+    """
+    from ..model_chain import DEFAULT_LINK_TIMEOUT_SECONDS, build_chain
+    from ..provider_config import load_project_env
+    from .provider_probe import PROBE_TIMEOUT_SECONDS, probe_chain, probe_summary
+
+    load_project_env()
+    try:
+        chain = build_chain()
+    except Exception as failure:  # noqa: BLE001 - a missing configuration is an answer, not a crash
+        print(f"no model chain resolved: {type(failure).__name__}: {failure}", file=stream)
+        return REFUSED_EXIT
+    seconds = PROBE_TIMEOUT_SECONDS if timeout is None else float(timeout)
+    print(
+        f"asking {len(chain.endpoints)} configured link(s) one question each,"
+        f" {seconds:.0f}s ceiling per link, one at a time:",
+        file=stream,
+    )
+    probes = probe_chain(chain.endpoints, timeout=seconds)
+    for index, probe in enumerate(probes, start=1):
+        print(f"  {index}. {probe.line()}", file=stream)
+    summary = probe_summary(probes)
+    print("", file=stream)
+    print(
+        f"{summary['answered']} of {summary['links']} link(s) returned a model reply."
+        " A link that did not answer is not necessarily a broken model — see its class.",
+        file=stream,
+    )
+    for outcome, count in summary["by_outcome"].items():
+        print(f"  {outcome}: {count}", file=stream)
+    for line in summary["substituted"]:
+        print(
+            f"  substitution: {line} — the requested model is NOT the one that answered",
+            file=stream,
+        )
+    for account in summary["accounts_rejected"]:
+        print(
+            f"  account-level refusal: {account} — this is a fact about the credential,"
+            " not about the models behind it",
+            file=stream,
+        )
+    timed_out = sum(1 for probe in probes if probe.outcome == "NETWORK_TIMEOUT")
+    if timed_out:
+        print(
+            f"  {timed_out} link(s) hit this report's {seconds:.0f}s ceiling. A real run allows"
+            f" {DEFAULT_LINK_TIMEOUT_SECONDS:.0f}s per link, so that is a ceiling reached here and"
+            " not a model that cannot answer at all.",
+            file=stream,
+        )
+    return 0 if summary["answered"] else REFUSED_EXIT
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse, boot, run, render, return an exit code. The only function a shell reaches."""
     parser = build_parser()
@@ -516,17 +604,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         # uses `setdefault`, so a real shell environment still wins over any file.
         os.environ["ALPHAFORGE_ENV_FILE"] = str(Path(args.credentials).expanduser())
 
-    # Before the run flags are validated, because this flag exists to answer "did my gateways
-    # resolve" and that question comes *before* there is a hypothesis to ask it about. Argparse
-    # requiring --research here meant the only way to check a credential file was to invent a
-    # research string and an author for a command that runs nothing.
+    # Before the run flags are validated, because these flags exist to answer "did my gateways
+    # resolve" and "does each one answer", and both questions come *before* there is a hypothesis
+    # to ask them about. Argparse requiring --research here meant the only way to check a
+    # credential file was to invent a research string and an author for a command that runs nothing.
     if args.show_providers:
         return _show_providers(sys.stdout)
+
+    if args.check_providers:
+        return _check_providers(sys.stdout, timeout=args.probe_timeout)
 
     if args.research is None or args.author is None:
         print(
             "refused: --research and --author are both required for a run."
-            " --show-providers is the only flag that needs neither.",
+            " --show-providers and --check-providers are the two flags that need neither.",
             file=sys.stderr,
         )
         return USAGE_EXIT
