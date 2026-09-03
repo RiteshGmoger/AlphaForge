@@ -28,6 +28,36 @@ class FamilyAdjustment:
     decay_source: str = "none"
 
 
+def empirical_decay(prior) -> tuple[float, str]:
+    """The decay multiplier a `CalibrationPrior` supports, and which of its figures supplied it.
+
+    Public and module-level so a composition root can report the factor it is about to hand this
+    seat *without* recomputing the choice beside it. Two implementations of "which median wins"
+    would be two answers to a question with one correct answer, and the one a reviewer reads would
+    be whichever module they happened to open.
+
+    Order is deliberate. `os_is_ratio_median` is the platform's own out-of-sample ratio and is
+    preferred whenever the corpus exposes it. `annual_sharpe_decay_median` is a within-IS
+    later/earlier proxy — `calibration_seed.annual_sharpe_decay` says so in its own docstring —
+    and is used only because the export carries the OS/IS column as a header with no numbers.
+    Neither is invented: an absent figure falls through to ``(1.0, "none")``, which applies no
+    discount at all rather than a guessed one.
+
+    Clamped to ``[0, 1]``: a "decay" above 1.0 would *raise* a reported Sharpe, and a selection
+    adjustment that can flatter a candidate is not an adjustment.
+    """
+    if prior is None:
+        return 1.0, "none"
+    for attribute, source in (
+        ("os_is_ratio_median", "empirical OS/IS median"),
+        ("annual_sharpe_decay_median", "empirical annual-Sharpe decay median"),
+    ):
+        value = getattr(prior, attribute, None)
+        if value is not None:
+            return max(0.0, min(1.0, float(value))), source
+    return 1.0, "none"
+
+
 class FamilyHistorian:
     def __init__(self, attempt_ledger, *, reference_count: int = 100, calibration_prior=None):
         self.attempt_ledger = attempt_ledger
@@ -66,14 +96,5 @@ class FamilyHistorian:
         )
 
     def _decay(self) -> tuple[float, str]:
-        prior = self.calibration_prior
-        if prior is None:
-            return 1.0, "none"
-        for attribute, source in (
-            ("os_is_ratio_median", "empirical OS/IS median"),
-            ("annual_sharpe_decay_median", "empirical annual-Sharpe decay median"),
-        ):
-            value = getattr(prior, attribute, None)
-            if value is not None:
-                return max(0.0, min(1.0, float(value))), source
-        return 1.0, "none"
+        """This seat's decay multiplier. Delegated so there is one implementation of the choice."""
+        return empirical_decay(self.calibration_prior)

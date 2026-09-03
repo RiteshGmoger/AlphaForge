@@ -386,6 +386,12 @@ def historian_worker(adjustment: Any, ladder: Any) -> Callable[..., SeatOpinion]
     grade at all, so there is no rung for a discount to threaten and the honest answer is `CONCERN`
     with the figures — G4 is what fails such a candidate, not this seat speaking outside its remit.
     A missing `selection_adjusted_sharpe` is `UNDECIDED` for the same reason as everywhere else.
+
+    The findings name ``decay_factor`` and ``decay_source`` unconditionally, including when the
+    source is ``"none"`` and the factor is exactly ``1.0``. Two runs over the same candidate report
+    different adjusted Sharpes depending on whether an empirical prior was loaded, and a reviewer
+    reading the smaller number has to be able to see *which* multiplier produced it — a
+    family-size penalty alone, or that penalty times a within-sample proxy.
     """
     from ..gates.is_ladder import graded_requirements
 
@@ -399,6 +405,8 @@ def historian_worker(adjustment: Any, ladder: Any) -> Callable[..., SeatOpinion]
             f"best_observed_sharpe: {raw}",
             f"selection_adjusted_sharpe: {adjusted}",
             f"method: {getattr(adjustment, 'method', 'UNKNOWN')}",
+            f"decay_factor: {getattr(adjustment, 'decay_factor', 'UNKNOWN')}",
+            f"decay_source: {getattr(adjustment, 'decay_source', 'UNKNOWN')}",
         ]
         narration = getattr(adjustment, "narration", "")
         if narration:

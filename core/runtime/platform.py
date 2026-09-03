@@ -189,7 +189,12 @@ def resolve_session(
 
     mgr = manager if manager is not None else CredentialManager(base_path=_credential_root(root))
     found = _try(lambda: mgr.find_credential_file())
-    if not _try(lambda: mgr.load_from_file(), default=False):
+    # A manager that already holds a pair is not re-read from disk. The GUI's user may have typed
+    # their credentials into the login dialog, in which case there is no file to load and
+    # `load_from_file()` returns `False` — which would report `NO_CREDENTIALS` about a manager that
+    # has just authenticated successfully. Worse, a *stale* file would overwrite the pair that
+    # worked. Only a manager with nothing in hand reads the disk, which is every CLI invocation.
+    if not _held_credentials(mgr) and not _try(lambda: mgr.load_from_file(), default=False):
         return PlatformLink(
             state="NO_CREDENTIALS",
             credential_file=str(found or ""),
@@ -328,6 +333,20 @@ def _username_of(session: Any) -> str:
     if isinstance(auth, (tuple, list)) and auth:
         return str(auth[0])
     return ""
+
+
+def _held_credentials(manager: Any) -> bool:
+    """Whether this manager already has a usable pair, without reading either value out.
+
+    Truthiness only — the two strings are never returned, compared, logged or put in a
+    `PlatformLink`. The one thing a caller needs to know here is whether going to the disk would
+    add anything, and that question is answerable without holding a password.
+    """
+    credentials = getattr(manager, "credentials", None)
+    return bool(
+        str(getattr(credentials, "username", "") or "").strip()
+        and str(getattr(credentials, "password", "") or "").strip()
+    )
 
 
 def _try(call: Any, *, default: Any = None) -> Any:

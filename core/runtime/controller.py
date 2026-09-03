@@ -1151,13 +1151,29 @@ class Controller:
             )
         else:
             try:
-                adjustment = FamilyHistorian(ledger).adjust(
-                    self.intake.family_id, best_observed_sharpe=float(sharpe)
-                )
+                # The prior comes from the composed runtime, never from a read this method does
+                # itself. `Runtime.calibration` is always a `CalibrationReport`, and its `prior` is
+                # `None` unless the operator asked for it with `--empirical-decay` — so the default
+                # multiplier stays exactly 1.0 and `decay_source` stays "none". This seat is
+                # binding: the difference between those two states can cost a candidate a grade,
+                # which is why the choice is the account owner's and is reported either way.
+                adjustment = FamilyHistorian(
+                    ledger, calibration_prior=self._calibration_prior()
+                ).adjust(self.intake.family_id, best_observed_sharpe=float(sharpe))
                 family_size = int(adjustment.family_size)
             except Exception as failure:
                 self._warn(f"no selection-bias discount for {self.intake.family_id}: {failure}")
         return interpretability, adjustment, family_size
+
+    def _calibration_prior(self) -> Any:
+        """The `CalibrationPrior` this run is entitled to hand a binding seat, or ``None``.
+
+        Reads `Runtime.calibration.prior` and nothing else. It does not parse a corpus, does not
+        choose between the prior's two medians and does not substitute a figure when the report
+        carries none — `core.runtime.calibration` states why all three would be defects.
+        """
+        report = getattr(self.runtime, "calibration", None)
+        return getattr(report, "prior", None)
 
     def _council(
         self,

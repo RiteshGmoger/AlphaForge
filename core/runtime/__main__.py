@@ -21,6 +21,21 @@ model chain and this module never holds one. `--show-providers` prints
 `provider_probe.LinkProbe.line` — which names the account by its *environment-variable name* and
 carries no key, no URL and no response body.
 
+It will not reach the platform unless told to. ``--connect`` is what calls
+`platform.resolve_session`, and without it a real run is offline: B7's six job kinds stay
+unregistered, so the run stops at `NO_PLATFORM_BOUNDARY`. That is the default because a login is
+a real request against a real account, and a command that authenticated because someone forgot a
+flag is the wrong way round. ``--offline`` states the default out loud, ``--check-platform``
+answers "do my credentials work" without starting anything, and every one of them prints
+`platform.link_note` — a state and a scrubbed sentence, never the Persona inquiry location.
+
+It will not silently choose how strict a binding seat is. `family_historian` can multiply every
+candidate's Sharpe by an empirical decay prior, and until ``--empirical-decay`` says so it does
+not: `core.runtime.calibration` argues why the available figure is a proxy and why applying a
+proxy to a binding seat is the account owner's decision. Both ways round are printed —
+`calibration_note` names the factor and its source on every run — and asking for the prior when
+the corpus supports none is refused rather than quietly downgraded to no discount at all.
+
 It will not write to the production databases on a ``--dry-run``. The dry run boots against a
 temporary root and calls `admit(freeze=False)`, which `intake` documents as existing for exactly
 this caller: it shows the declaration a real run *would* freeze and stops before the freeze and
@@ -41,15 +56,18 @@ import tempfile
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from .calibration import calibration_note
 from .controller import ControllerRefused, RunLimits, run
 from .council_plan import SEAT_ROLES
 from .intake import IntakeRefused, ResearchInput, admit
+from .platform import PlatformLink, link_note, resolve_session
 from .providers import chain_factory_for, link_description
 from .result import RunResult
 from .wiring import StartupRefused, boot
 
 __all__ = [
     "EXIT_CODES",
+    "LINK_EXIT_CODES",
     "REFUSED_EXIT",
     "USAGE_EXIT",
     "build_parser",
@@ -84,6 +102,26 @@ USAGE_EXIT = 64
 #: after boot. Distinct from `SYSTEM_BLOCKED`, which is a run that started and reached a terminal
 #: state, and from `USAGE_EXIT`, which is a command line that never got as far as booting.
 REFUSED_EXIT = 70
+
+#: What a link state means to a shell when the link is all that was asked for — `--check-platform`,
+#: or a `--connect` that never got as far as a round.
+#:
+#: The three `HUMAN_STATES` map to the same `4` a run reaches through `HUMAN_DECISION_REQUIRED`, and
+#: that is deliberate rather than a shortcut. A missing credential file, a refused password and a
+#: Persona check are all "a person has to do something", and the next action does not change
+#: depending on whether the system found out before the first round or during the third; a shell
+#: made to tell those apart would be caring about a distinction with no consequence. What *does*
+#: differ is `NETWORK_UNAVAILABLE`, which resolves itself on a retry and therefore must not be
+#: reported as a human step — it is `REFUSED_EXIT`, the same as any other "started and then could
+#: not continue".
+LINK_EXIT_CODES: Mapping[str, int] = {
+    "AUTHENTICATED": 0,
+    "OFFLINE": 0,
+    "NO_CREDENTIALS": EXIT_CODES["HUMAN_DECISION_REQUIRED"],
+    "REJECTED": EXIT_CODES["HUMAN_DECISION_REQUIRED"],
+    "HUMAN_VERIFICATION_REQUIRED": EXIT_CODES["HUMAN_DECISION_REQUIRED"],
+    "NETWORK_UNAVAILABLE": REFUSED_EXIT,
+}
 
 
 def research_text(value: str) -> str:
@@ -209,6 +247,27 @@ def _add_bounds(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         help="skip the per-round Sentinel sweep (findings will not be recorded)",
     )
 
+    governance = parser.add_argument_group(
+        "governance",
+        "Choices that change what a binding seat reports. Off by default, printed either way.",
+    )
+    governance.add_argument(
+        "--empirical-decay",
+        action="store_true",
+        help=(
+            "load the empirical decay prior for the family historian, a BINDING seat. The figure"
+            " available is a within-sample later/earlier Sharpe proxy, not the platform's OS/IS"
+            " ratio, and applying it lowers every candidate's selection-adjusted Sharpe — which"
+            " can cost a grade. Off unless asked for; the prior's own limitations are printed"
+        ),
+    )
+    governance.add_argument(
+        "--calibration-source",
+        default=None,
+        metavar="PATH",
+        help="a decay corpus other than the packaged one (implies nothing on its own)",
+    )
+
     models = parser.add_argument_group(
         "advisory models",
         "Three of the nine council seats may be model-backed (critic, explainer,"
@@ -262,6 +321,48 @@ def _add_bounds(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         default=None,
         metavar="SECONDS",
         help="per-link ceiling for --check-providers (default 30s)",
+    )
+
+    return _add_platform(parser)
+
+
+def _add_platform(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
+    """The three flags that decide whether this process reaches WorldQuant, and the output flags.
+
+    ``--connect`` and ``--offline`` are mutually exclusive because they are answers to one
+    question, and argparse saying so is better than this module picking a winner. Neither one is
+    the same as ``--check-platform``, which asks the question and then stops: a human who wants to
+    know whether their credential file still works should not have to invent a hypothesis, an
+    author and an expression for a command that will run no research.
+    """
+    link = parser.add_argument_group(
+        "platform link",
+        "A real run needs an authenticated WorldQuant session for B7's six job kinds to be"
+        " registered at all. None of these flags reads, writes or prints a credential; the"
+        " mechanism is core/credential_manager.py, unchanged.",
+    )
+    exclusive = link.add_mutually_exclusive_group()
+    exclusive.add_argument(
+        "--connect",
+        action="store_true",
+        help=(
+            "authenticate against the platform and give the run a live session. Makes one real"
+            " login request. Without it a run is offline and stops at NO_PLATFORM_BOUNDARY."
+        ),
+    )
+    exclusive.add_argument(
+        "--offline",
+        action="store_true",
+        help="state the default out loud: attempt no login, register no submission handler",
+    )
+    link.add_argument(
+        "--check-platform",
+        action="store_true",
+        help=(
+            "attempt one login, print the classified result and exit. Exits 4 when a person has"
+            " to do something (no credential file, refused password, identity check) and 70 when"
+            " the request itself did not complete. Needs neither --research nor --author."
+        ),
     )
 
     out = parser.add_argument_group("output")
@@ -599,6 +700,35 @@ def _check_providers(stream: Any, *, timeout: float | None = None) -> int:
     return 0 if summary["answered"] else REFUSED_EXIT
 
 
+def _check_platform(stream: Any, *, root: Any = None) -> int:
+    """One login attempt, classified, printed, and nothing else. No run, no database, no store.
+
+    The platform's counterpart to ``--check-providers``, and it exists for the same reason: "is my
+    configuration right" and "does the thing actually answer" are different questions, and only the
+    second one is evidence. The distinction that matters most here is the one
+    `CredentialManager.validate_credentials` collapses — it catches `RequestException` and returns
+    ``False``, which makes a down network indistinguishable from a wrong password.
+    `platform.resolve_session` is called instead precisely because it keeps them apart, and this
+    command is where a human sees which of the two they have.
+
+    What is printed is `platform.link_note`: a state and a scrubbed sentence. Never the Persona
+    inquiry location — that URL authorises whoever holds it to complete somebody's identity check,
+    so it is withheld from a terminal for the same reason a key is.
+    """
+    link = resolve_session(root=root)
+    print(link_note(link), file=stream)
+    if link.username:
+        print(f"account: {link.username}", file=stream)
+    if link.credential_file:
+        print(f"credential file: {link.credential_file}", file=stream)
+    if link.human_required:
+        print(
+            "this is a human step. Nothing here retries it, and no flag skips it.",
+            file=stream,
+        )
+    return LINK_EXIT_CODES.get(link.state, REFUSED_EXIT)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse, boot, run, render, return an exit code. The only function a shell reaches."""
     parser = build_parser()
@@ -610,19 +740,46 @@ def main(argv: Sequence[str] | None = None) -> int:
         os.environ["ALPHAFORGE_ENV_FILE"] = str(Path(args.credentials).expanduser())
 
     # Before the run flags are validated, because these flags exist to answer "did my gateways
-    # resolve" and "does each one answer", and both questions come *before* there is a hypothesis
-    # to ask them about. Argparse requiring --research here meant the only way to check a
-    # credential file was to invent a research string and an author for a command that runs nothing.
+    # resolve", "does each one answer" and "does my platform credential still work", and all three
+    # questions come *before* there is a hypothesis to ask them about. Argparse requiring
+    # --research here meant the only way to check a credential file was to invent a research string
+    # and an author for a command that runs nothing.
     if args.show_providers:
         return _show_providers(sys.stdout)
 
     if args.check_providers:
         return _check_providers(sys.stdout, timeout=args.probe_timeout)
 
+    if args.check_platform:
+        return _check_platform(sys.stdout, root=args.root)
+
     if args.research is None or args.author is None:
         print(
             "refused: --research and --author are both required for a run."
-            " --show-providers and --check-providers are the two flags that need neither.",
+            " --show-providers, --check-providers and --check-platform need neither.",
+            file=sys.stderr,
+        )
+        return USAGE_EXIT
+
+    if args.connect and args.dry_run:
+        # Not "ignored": a flag that silently does nothing is how a human comes to believe a dry
+        # run proved their credentials. A dry run posts nothing and turns no pump, so the session it
+        # authenticated would be used for exactly nothing — `--check-platform` is the command that
+        # answers the question `--connect --dry-run` looks like it is asking.
+        print(
+            "refused: --dry-run makes no platform request, so --connect has nothing to do."
+            " Use --check-platform to test the credential, or drop --dry-run for a real run.",
+            file=sys.stderr,
+        )
+        return USAGE_EXIT
+
+    if args.calibration_source is not None and not args.empirical_decay:
+        # Same rule as above. `build_runtime` reads no corpus without the request flag, so this
+        # path would name a file nobody opened and report `decay_source="none"` beside it.
+        print(
+            "refused: --calibration-source names a decay corpus and --empirical-decay is what"
+            " loads one. Without the flag no corpus is read at all, so this would name a file"
+            " that was never opened.",
             file=sys.stderr,
         )
         return USAGE_EXIT
@@ -671,6 +828,18 @@ def _root_for(args: argparse.Namespace) -> Any:
         yield None
 
 
+def _platform_link(args: argparse.Namespace) -> PlatformLink:
+    """The link this invocation asked for: a real login only under ``--connect``.
+
+    A dry run never attempts one — it posts nothing, so a login would be a request made for an
+    operation that will not happen — and `main` has already refused ``--connect --dry-run`` by name
+    rather than letting this function quietly drop the flag.
+    """
+    if args.dry_run or not args.connect:
+        return resolve_session(offline=True)
+    return resolve_session(root=args.root)
+
+
 def _execute(
     args: argparse.Namespace,
     *,
@@ -687,6 +856,23 @@ def _execute(
         if args.verbose:
             print(f"[{name}]", file=sys.stderr)
 
+    # Resolved before `boot`, because `session=` is what builds the Quartermaster and therefore
+    # what decides which job kinds exist. Reported on stderr rather than stdout so `--json` stays a
+    # parseable document, and reported *always*: "this run is offline" is the single fact that most
+    # changes what the result below can mean, and leaving it to be inferred from a
+    # `NO_PLATFORM_BOUNDARY` four stages later is how the missing session stayed invisible for the
+    # whole of B0–B8.
+    link = _platform_link(args)
+    print(link_note(link), file=sys.stderr)
+    if args.connect and not link.connected:
+        print(
+            "refused: --connect was asked for and no session was established, so this run would be"
+            " offline while looking connected. Nothing here falls back — a silent degradation is"
+            f" the defect, not the recovery. Next step: {'a person' if link.human_required else 'a retry'}.",
+            file=sys.stderr,
+        )
+        return LINK_EXIT_CODES.get(link.state, REFUSED_EXIT)
+
     # A CLI run owns a queue pump, so it is a process that can monitor itself: `sweeps=True`
     # registers `SENTINEL_SWEEP` and the controller enqueues one per round for that pump to run.
     #
@@ -696,6 +882,12 @@ def _execute(
     # `--no-sweeps` is for a real run that wants nothing in the round but the research.
     sweeping = not args.no_sweeps and not args.dry_run
     options: dict[str, Any] = {"on_event": on_event, "sweeps": sweeping}
+    if link.connected:
+        options["session"] = link.session
+    if args.empirical_decay:
+        options["empirical_decay"] = True
+    if args.calibration_source is not None:
+        options["calibration_source"] = args.calibration_source
     if root is not None:
         options["root"] = root
     if args.dry_run:
@@ -706,6 +898,33 @@ def _execute(
         runtime, startup = boot(**options)
     except StartupRefused as refusal:
         print(f"startup refused: {refusal}", file=sys.stderr)
+        return REFUSED_EXIT
+
+    # Always printed, exactly like the link note and for the same reason: the family historian is
+    # binding, so which multiplier it holds changes the grade this run reports, and a reviewer
+    # reading a rung has to be told whether an empirical proxy was in it.
+    #
+    # Read with `getattr` because `boot` is a seam a test substitutes, and a renderer that raised
+    # `AttributeError` on a stub runtime would make this line a requirement of every caller rather
+    # than a report about the one that exists.
+    report = getattr(runtime, "calibration", None)
+    if report is not None:
+        print(calibration_note(report), file=sys.stderr)
+        for limitation in report.limitations:
+            print(f"  limitation: {limitation}", file=sys.stderr)
+    if args.empirical_decay and not (report is not None and report.applied):
+        # The same refusal as `--connect` with no session, for the same reason. An operator who
+        # asked for a stricter discount and silently got none would read a grade computed under
+        # rules they did not choose — and the looser number is the one that flatters a candidate.
+        state = report.state if report is not None else "NO REPORT"
+        detail = report.detail if report is not None else "this runtime carries no calibration"
+        print(
+            f"refused: --empirical-decay was asked for and no discount is in force ({state})."
+            f" {detail}."
+            " Nothing substitutes a median here; drop the flag to run with the family-size"
+            " penalty alone, which is what every previous run used.",
+            file=sys.stderr,
+        )
         return REFUSED_EXIT
 
     if args.dry_run:

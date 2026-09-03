@@ -47,7 +47,7 @@ from .experiment_statistician import (
     InterpretabilityVerdict,
     independent_evidence_checks,
 )
-from .family_historian import FamilyAdjustment, FamilyHistorian
+from .family_historian import FamilyAdjustment, FamilyHistorian, empirical_decay
 from .labels import EvidenceLabel, validate_label
 from .preregistration import FROZEN_FIELDS, PreregistrationRecord, PreregistrationStore
 
@@ -61,7 +61,7 @@ __all__ = [
     "untrusted_seed_packet",
     "ConfirmationFirewall", "ConfirmationViolation",
     "ExperimentStatistician", "InterpretabilityVerdict", "independent_evidence_checks",
-    "FamilyAdjustment", "FamilyHistorian",
+    "FamilyAdjustment", "FamilyHistorian", "empirical_decay",
     "EvidenceLabel", "validate_label",
     "FROZEN_FIELDS", "PreregistrationRecord", "PreregistrationStore",
     "B5_EVENT_TYPES", "SYSTEM_ACTORS", "GovernanceCommand", "HumanCommand",

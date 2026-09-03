@@ -39,7 +39,7 @@ process share one registry and the last writer wins.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -47,6 +47,7 @@ from typing import Any, Callable, Mapping
 from ..queue import job_kinds
 from ..queue.job_store import JobStore
 from ..queue.worker import QueueWorker
+from .calibration import CalibrationReport, load_calibration
 
 __all__ = [
     "B6_COLLABORATOR_KEYWORD",
@@ -253,6 +254,13 @@ class Runtime:
     #: `attempt_ledger_sink` writes, or the seats would be reasoning about a different search
     #: than the one that happened.
     attempts: Any | None = None
+    #: The empirical decay prior and its provenance, from `core.runtime.calibration`. Never
+    #: ``None`` and never a bare number: the default is a real `CalibrationReport` in state
+    #: ``NOT_REQUESTED``, which reads no file and applies no discount. It is held on the runtime
+    #: rather than passed at the call site because `family_historian` is a **binding** seat — the
+    #: multiplier it uses changes a grade, so which prior was in force has to be a property of the
+    #: composed system a status panel can print, not an argument one function happened to receive.
+    calibration: CalibrationReport = field(default_factory=load_calibration)
 
     def worker(self, *, worker_id: str, **options: Any) -> QueueWorker:
         """A `QueueWorker` over this runtime's queue, holding this runtime's Quartermaster.
@@ -651,6 +659,8 @@ def build_runtime(
     b7_kinds: tuple[str, ...] | None = None,
     register: bool = True,
     sweeps: bool = False,
+    empirical_decay: bool = False,
+    calibration_source: str | Path | None = None,
 ) -> Runtime:
     """Build the seven stores and the five collaborators, and bind the handlers.
 
@@ -682,6 +692,12 @@ def build_runtime(
     and a builder documented as *"nothing here runs"* should not hand every caller a capability
     that writes on the next queue turn. A process that means to monitor says so, and then also
     owns the interval.
+
+    ``empirical_decay`` loads the decay prior for `family_historian` — off by default because that
+    seat is **binding** and the figure available is a within-sample proxy;
+    `core.runtime.calibration` argues the whole choice and this line does not repeat it.
+    ``calibration_source`` names a corpus other than the packaged one. Either way
+    :attr:`Runtime.calibration` is a report, so a run can always state which prior it used.
     """
     from ..b8_store import B8Store
     from ..entities.store import EntityStore
@@ -776,6 +792,12 @@ def build_runtime(
     # and that number is the multiple-comparison correction's denominator.
     attempts = AttemptLedger(where.governance, quartermaster_db_path=where.quartermaster)
 
+    # Anchored at `PACKAGE_ROOT` and deliberately *not* at ``where`` — the corpus is a
+    # checked-in document, not durable state, so a runtime pointed at a temporary directory for
+    # its databases still reads the real one rather than reporting `SOURCE_ABSENT` about a file
+    # that exists. `load_calibration` reads no disk at all when `empirical_decay` is false.
+    calibration = load_calibration(requested=bool(empirical_decay), source=calibration_source)
+
     journal = SubmissionJournal(simulations, on_event=on_event)
     quarantine = Quarantine(journal, on_event=on_event)
     if gateway is None and quartermaster is not None:
@@ -863,6 +885,7 @@ def build_runtime(
         cache=cache,
         preregistrations=preregistrations,
         attempts=attempts,
+        calibration=calibration,
     )
 
 
