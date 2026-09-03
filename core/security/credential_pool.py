@@ -97,6 +97,14 @@ COOLDOWN_SECONDS: dict[str, tuple[float, ThresholdSource, str]] = {
         "measured how long the Claude gateway's 'abusive or non-compliant use' lasts, and U-2 "
         "forbids probing for it",
     ),
+    CooldownReason.HTTP402.value: (
+        300.0,
+        ThresholdSource.UNMEASURED,
+        "the longest wait here and still bounded: a drained budget is refilled by a billing "
+        "action or a provider-side reset, neither of which this process can observe, so a "
+        "shorter number would only buy another 402 - and it cools rather than disables because "
+        "a spent balance is not a revoked credential",
+    ),
     CooldownReason.HTTP429.value: (
         60.0,
         ThresholdSource.UNMEASURED,

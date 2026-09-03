@@ -56,11 +56,25 @@ __all__ = [
 #: being wrong rather than the credential being in trouble, and gets no cooldown at all —
 #: taking a healthy key out of the pool because a model returned bad JSON is a self-inflicted
 #: outage.
+#:
+#: `402` is here because a drained budget *is* a fact about the credential — the one credential
+#: failure that used to fall through to `None` and be re-presented on the very next request.
 COOLDOWN_FOR_STATUS: Mapping[int, CooldownReason] = {
     401: CooldownReason.HTTP401,
+    402: CooldownReason.HTTP402,
     403: CooldownReason.HTTP403,
     429: CooldownReason.HTTP429,
 }
+
+#: Which classification each remaining reason follows from. `MODEL_UNAVAILABLE` and
+#: `UNCLASSIFIED` are deliberately absent: a gateway declining one model — a 404, or the `503`
+#: with "No available channel for model …" observed live — says nothing about the key, and
+#: resting it there would take a working credential out of the pool over a routing decision.
+_REASON_BY_OUTCOME: Mapping[str, CooldownReason] = {
+    "SERVER_ERROR": CooldownReason.HTTP5XX,
+    "NETWORK_TIMEOUT": CooldownReason.TIMEOUT,
+}
+
 
 
 def _utc_now() -> str:
@@ -70,12 +84,13 @@ def _utc_now() -> str:
 def _status_of(failure: BaseException) -> int | None:
     """The HTTP status a provider exception carries, or `None` if it carries none.
 
-    Read off ``failure.response.status_code`` — the same place `model_chain.should_escalate`
-    reads it — so the two agree about what kind of failure this was. A second way of deciding
-    would eventually disagree with the escalation it is supposed to accompany.
+    Delegates to `model_chain.status_of` — the same place `model_chain.classify_failure` reads
+    it — so the two agree about what kind of failure this was. A second way of deciding would
+    eventually disagree with the escalation it is supposed to accompany.
     """
-    status = getattr(getattr(failure, "response", None), "status_code", None)
-    return int(status) if isinstance(status, int) else None
+    from ..model_chain import status_of
+
+    return status_of(failure)
 
 
 def cooldown_reason_for(failure: BaseException) -> CooldownReason | None:
@@ -86,18 +101,22 @@ def cooldown_reason_for(failure: BaseException) -> CooldownReason | None:
     credential, and cooling on them removes a working key from the pool every time a model has
     a bad day. §6.8's vocabulary is closed for the same reason: a response body cannot arrive
     here even by accident.
+
+    The decision is `model_chain.classify_failure`'s, not a second opinion about the same
+    exception. That function reads the status the chain escalates on, so "was this the
+    credential's fault" and "was this the model's fault" cannot answer differently — and a
+    `503` that names a missing model reaches `MODEL_UNAVAILABLE` here, which cools nothing.
     """
-    status = _status_of(failure)
-    if status is not None:
-        if status in COOLDOWN_FOR_STATUS:
-            return COOLDOWN_FOR_STATUS[status]
-        if 500 <= status < 600:
-            return CooldownReason.HTTP5XX
+    from ..model_chain import ACCOUNT_SCOPE_OUTCOMES, classify_failure
+
+    outcome = classify_failure(failure)
+    if outcome is None:
         return None
-    name = type(failure).__name__.lower()
-    if "timeout" in name or "connection" in name:
-        return CooldownReason.TIMEOUT
-    return None
+    if outcome in ACCOUNT_SCOPE_OUTCOMES:
+        status = _status_of(failure)
+        return COOLDOWN_FOR_STATUS.get(status) if status is not None else None
+    return _REASON_BY_OUTCOME.get(outcome.value)
+
 
 
 def retry_after_seconds(failure: BaseException) -> float | None:

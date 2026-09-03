@@ -28,7 +28,8 @@ import os
 import threading
 import time
 from dataclasses import dataclass, field, replace
-from typing import Any, Iterable, Sequence
+from enum import Enum
+from typing import Any, Iterable, Mapping, Sequence
 
 import requests
 
@@ -87,8 +88,90 @@ DEFAULT_CHAIN: tuple[dict[str, Any], ...] = (
 #: purpose is independent judgement. It pins this single link.
 PINNED_SINGLE_MODEL_ROLES: frozenset[str] = frozenset({"second_opinion_ensemble"})
 
-#: Failure classes that justify moving to the next model.
-_ESCALATE_STATUS = frozenset({401, 402, 403, 404, 408, 409, 429})
+class LinkOutcome(str, Enum):
+    """What happened on one link, in the smallest vocabulary that separates the causes.
+
+    A single boolean ("did this escalate?") was enough while the only question was *whether* to
+    try the next model. It stopped being enough the moment a gateway answered `402 Budget pool
+    quota has been exhausted`: escalating is still right, but the reason a five-model gateway
+    just failed five times is one drained account, not five broken models. These names exist so
+    that difference is recorded rather than inferred.
+
+    ``SUCCESS`` is never returned by :func:`classify_failure` — it is the value a caller that
+    actually received a model's answer uses, and it is deliberately not something this module
+    can conclude from the absence of an exception in someone else's code path.
+
+    ``UNCLASSIFIED`` is the honest answer for a provider fault whose status this table has no
+    argument about. It escalates, like everything else here, and it cools nothing: the same
+    reasoning as `Metrics`' `NOT_EVALUATED`, where a plausible-looking default would be a
+    fabricated measurement wearing a type annotation.
+    """
+
+    SUCCESS = "SUCCESS"
+    AUTH_REJECTED = "AUTH_REJECTED"
+    QUOTA_EXHAUSTED = "QUOTA_EXHAUSTED"
+    RATE_LIMITED = "RATE_LIMITED"
+    MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
+    NETWORK_TIMEOUT = "NETWORK_TIMEOUT"
+    SERVER_ERROR = "SERVER_ERROR"
+    UNCLASSIFIED = "UNCLASSIFIED"
+
+
+#: What each observed status says, and nothing more than it says.
+#:
+#: `401`/`403` are `AUTH_REJECTED` and not `MODEL_UNAVAILABLE` for a reason with teeth: a gateway
+#: that refuses the client before the model runs has said nothing whatsoever about the model, and
+#: recording it as a model failure is how a live smoke test ends up "proving" five working models
+#: are broken. `404` is the opposite case — the gateway accepted the client and denied the model.
+_OUTCOME_BY_STATUS: Mapping[int, LinkOutcome] = {
+    401: LinkOutcome.AUTH_REJECTED,
+    402: LinkOutcome.QUOTA_EXHAUSTED,
+    403: LinkOutcome.AUTH_REJECTED,
+    404: LinkOutcome.MODEL_UNAVAILABLE,
+    408: LinkOutcome.NETWORK_TIMEOUT,
+    409: LinkOutcome.UNCLASSIFIED,
+    429: LinkOutcome.RATE_LIMITED,
+}
+
+#: Failure classes that justify moving to the next model. Derived from the table above so the
+#: two cannot drift: a status this module has a word for is a status it escalates on.
+_ESCALATE_STATUS = frozenset(_OUTCOME_BY_STATUS)
+
+#: Which failures are facts about the *account* — this credential on this gateway — rather than
+#: about one model. §10.1 rule 3 already says a 403/429 cools that key only; this is the same
+#: statement one layer up, where the breaker lives.
+ACCOUNT_SCOPE_OUTCOMES: frozenset[LinkOutcome] = frozenset(
+    {LinkOutcome.AUTH_REJECTED, LinkOutcome.QUOTA_EXHAUSTED, LinkOutcome.RATE_LIMITED}
+)
+
+#: The one class that also stops the *current* escalation walk on that account.
+#:
+#: A drained budget cannot be model-specific: there is no reading of `402` under which the second
+#: model on the same account succeeds, so trying the other four is four requests whose outcome is
+#: already known. `401`/`403` are not in this set on purpose — gateways do scope entitlement per
+#: model, so the next model on the same account has earned exactly one attempt.
+IN_WALK_ACCOUNT_STOP: frozenset[LinkOutcome] = frozenset({LinkOutcome.QUOTA_EXHAUSTED})
+
+#: Body markers that turn a 5xx into a statement about the model. Observed live: a gateway
+#: answering `503` with "No available channel for model claude-opus-4-8" is not having an outage,
+#: it is declining one model — and cooling the credential for it would take a healthy key out of
+#: the pool over a routing decision.
+_MODEL_MISSING_MARKERS: tuple[str, ...] = (
+    "model_not_found",
+    "model_not_supported",
+    "no available channel",
+    "unsupported model",
+    "unknown model",
+    "invalid model",
+    "does not exist",
+    "no such model",
+)
+
+#: How much of a provider's reply is scanned for those markers. Bounded because the reply is
+#: untrusted text of unknown size, and it is scanned rather than kept: a provider error body can
+#: echo the credential that was presented, so the only thing that leaves `_names_a_missing_model`
+#: is a boolean.
+_BODY_SCAN_CHARS = 2000
 
 #: Whole-request wall-clock ceiling across every link. Without this, a gateway
 #: that hangs on several models multiplies its own timeout by the chain length
@@ -148,11 +231,32 @@ class ModelEndpoint:
         }
 
 
+#: Prefix that keeps the account namespace from ever colliding with :attr:`ModelEndpoint.key`.
+_ACCOUNT_PREFIX = "account:"
+
+
+def account_key(endpoint: Any) -> str:
+    """Breaker identity for *this credential on this gateway*, across every model it serves.
+
+    Two accounts on one gateway are two balances, so the discriminator is `credential_tag` — the
+    name of the environment variable the key came from, never the key and never a hash of it. The
+    primary account has no tag, and it gets the literal ``primary`` rather than an empty suffix:
+    without it the primary account's row would be the bare base URL, and one account's 402 would
+    rest the other account, which is the failover this whole mechanism exists to keep.
+
+    The ``account:`` prefix guarantees the namespace cannot meet a model key, which always
+    contains ``::``.
+    """
+    tag = str(getattr(endpoint, "credential_tag", "") or "") or "primary"
+    return f"{_ACCOUNT_PREFIX}{getattr(endpoint, 'base_url', '')}#{tag}"
+
+
 @dataclass
 class _BreakerState:
     opened_at: float
     reason: str
     failures: int = 1
+    outcome: str = ""
 
 
 class EndpointBreaker:
@@ -196,12 +300,84 @@ class EndpointBreaker:
         with self._lock:
             self._open.pop(key, None)
 
+    # -- scope-aware surface ------------------------------------------------
+    # `is_open`/`record_failure`/`record_success` above stay exactly as they are: they are the
+    # primitive, they take a key, and callers that already hold one keep working. What follows
+    # adds the only thing they could not express — that some failures are facts about the
+    # credential rather than about the model — by writing the same rows under the account key.
+
+    def record_outcome(
+        self,
+        endpoint: Any,
+        outcome: "LinkOutcome",
+        reason: str,
+        *,
+        now: float | None = None,
+    ) -> str:
+        """Record one failure at the scope its evidence actually covers. Returns the key used.
+
+        A 402 across a five-model gateway writes *one* row on the account, not five rows on five
+        models. That is the whole point: five rows read as five broken models, and the next
+        request would then skip five models for a reason none of them caused.
+        """
+        key = (
+            account_key(endpoint)
+            if outcome in ACCOUNT_SCOPE_OUTCOMES
+            else str(getattr(endpoint, "key", endpoint))
+        )
+        moment = now if now is not None else time.monotonic()
+        with self._lock:
+            state = self._open.get(key)
+            if state is None:
+                self._open[key] = _BreakerState(moment, reason, outcome=outcome.value)
+            else:
+                state.opened_at = moment
+                state.reason = reason
+                state.outcome = outcome.value
+                state.failures += 1
+        return key
+
+    def record_recovery(self, endpoint: Any) -> None:
+        """An answer clears this link *and* its account: the credential provably works."""
+        with self._lock:
+            self._open.pop(str(getattr(endpoint, "key", endpoint)), None)
+            self._open.pop(account_key(endpoint), None)
+
+    def resting_accounts(self, *, now: float | None = None) -> frozenset[str]:
+        """Account keys currently cooling, as one snapshot.
+
+        A snapshot, because :class:`ChainedChatClient` takes it *before* it starts escalating.
+        Reading the live rows inside the walk would mean a 401 on the first model silently
+        cancelled every other model on that account in the same request — a whole gateway
+        abandoned on one sample, when gateways really do scope entitlement per model.
+        """
+        moment = now if now is not None else time.monotonic()
+        with self._lock:
+            expired = [
+                key
+                for key, state in self._open.items()
+                if key.startswith(_ACCOUNT_PREFIX)
+                and moment - state.opened_at >= self.cooldown_seconds
+            ]
+            for key in expired:
+                del self._open[key]
+            return frozenset(
+                key for key in self._open if key.startswith(_ACCOUNT_PREFIX)
+            )
+
+    def reason_for(self, key: str) -> str:
+        """The recorded reason for an open row, or `""`. Never a credential — see `record_outcome`."""
+        with self._lock:
+            state = self._open.get(key)
+            return "" if state is None else state.reason
+
     def snapshot(self, *, now: float | None = None) -> dict[str, Any]:
         moment = now if now is not None else time.monotonic()
         with self._lock:
             return {
                 key: {
                     "reason": state.reason,
+                    "outcome": state.outcome,
                     "failures": state.failures,
                     "cooldown_remaining_s": round(
                         max(0.0, self.cooldown_seconds - (moment - state.opened_at)), 1
@@ -215,28 +391,102 @@ class EndpointBreaker:
 SHARED_BREAKER = EndpointBreaker()
 
 
+def status_of(error: BaseException) -> int | None:
+    """The HTTP status an exception carries, or `None`. One reader, so nothing disagrees."""
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    return int(status) if isinstance(status, int) else None
+
+
+def _is_transport_fault_name(class_name: str) -> bool:
+    """Is this exception *class name* a transport fault, whatever library it came from?
+
+    `TimeoutError`, `socket.timeout` and `httpx.ConnectError` are the same event as
+    `requests.Timeout` and must classify the same. Matching the class name is how
+    `providers.cooldown_reason_for` has always recognised them.
+    """
+    name = class_name.lower()
+    return "timeout" in name or "connection" in name
+
+
+def _names_a_missing_model(error: BaseException) -> bool:
+    """Does this failure's own text say the *model* is the thing that was unavailable?
+
+    Returns a boolean and nothing else. The text scanned here is untrusted provider output that
+    can echo the credential it rejected, so it is never returned, logged or stored — SEC-12's
+    reasoning applied at the one place that has to look at a body at all.
+    """
+    parts: list[str] = [str(error)]
+    response = getattr(error, "response", None)
+    if response is not None:
+        text = getattr(response, "text", None)
+        if isinstance(text, str):
+            parts.append(text)
+        else:
+            reader = getattr(response, "json", None)
+            if callable(reader):
+                try:
+                    parts.append(str(reader()))
+                except Exception:  # noqa: BLE001 - an unreadable body simply says nothing
+                    pass
+    blob = " ".join(parts)[:_BODY_SCAN_CHARS].lower()
+    return any(marker in blob for marker in _MODEL_MISSING_MARKERS)
+
+
+def classify_failure(error: BaseException) -> LinkOutcome | None:
+    """Which :class:`LinkOutcome` this failure is, or `None` when it is not a provider fault.
+
+    `None` is the same judgement :func:`should_escalate` has always made about content: a
+    parseable-but-wrong answer, or the caller's own validation refusing it, is not fixed by
+    changing models and must not make the system cycle through the chain.
+
+    The status is read first and the type second, because the status is the provider's own
+    statement and the type is only how it reached us. A status this table has no word for is not
+    guessed at — it falls through to the type checks and lands on `UNCLASSIFIED`, which is what a
+    `400` has always been: it escalates, because `requests.HTTPError` is a `RequestException`, and
+    it cools no credential, because `providers._REASON_BY_OUTCOME` has no row for it.
+    """
+    status = status_of(error)
+    if status is not None:
+        outcome = _OUTCOME_BY_STATUS.get(status)
+        if outcome is not None:
+            return outcome
+        if 500 <= status < 600:
+            return (
+                LinkOutcome.MODEL_UNAVAILABLE
+                if _names_a_missing_model(error)
+                else LinkOutcome.SERVER_ERROR
+            )
+    if isinstance(error, (requests.Timeout, requests.ConnectionError)):
+        return LinkOutcome.NETWORK_TIMEOUT
+    if _is_transport_fault_name(type(error).__name__):
+        # `socket.timeout`, `TimeoutError`, `httpx.ConnectError`: the same fault arriving in a
+        # class that does not inherit from `requests`. `cooldown_reason_for` has always read the
+        # class name for this, and the two must not disagree about the same exception.
+        return LinkOutcome.NETWORK_TIMEOUT
+    if isinstance(error, requests.RequestException):
+        return LinkOutcome.UNCLASSIFIED
+    if isinstance(error, ProviderResponseError):
+        # Empty body, truncated reply, or an unusable envelope: the gateway did not deliver a
+        # complete answer, and requirement is that this never reads as a working model.
+        return LinkOutcome.MODEL_UNAVAILABLE
+    if isinstance(error, RuntimeError):
+        # DeepSeekChatClient raises this for an unconfigured key. It is a configuration fact
+        # rather than a provider verdict, so it names no account and cools no credential.
+        return LinkOutcome.UNCLASSIFIED
+    return None
+
+
 def should_escalate(error: BaseException) -> bool:
     """True when ``error`` is a provider/model fault another model could survive.
 
     Deliberately excludes content-level problems -- a parseable-but-wrong answer,
     or a caller's own validation failure. Those are not fixed by changing models
     and must not make the system cycle through the whole chain.
+
+    One expression over :func:`classify_failure` rather than a second truth table, so "does this
+    escalate" and "what was it" can never answer differently about the same exception.
     """
-    if isinstance(error, (requests.Timeout, requests.ConnectionError)):
-        return True
-    status = getattr(getattr(error, "response", None), "status_code", None)
-    if isinstance(status, int) and (status in _ESCALATE_STATUS or 500 <= status < 600):
-        return True
-    if isinstance(error, requests.RequestException):
-        return True
-    if isinstance(error, ProviderResponseError):
-        # Empty body, truncated reply, or an unusable envelope: the gateway did
-        # not deliver a complete answer.
-        return True
-    if isinstance(error, RuntimeError):
-        # DeepSeekChatClient raises this for an unconfigured key.
-        return True
-    return False
+    return classify_failure(error) is not None
 
 
 #: One environment variable declares the whole ordered chain, so adding a gateway is three
@@ -588,12 +838,26 @@ class ChainedChatClient:
         escalations: list[str] = []
         attempted = 0
         tried_gateways: set[str] = set()
+        # Taken once, before the walk. Accounts already resting from an *earlier* request are
+        # skipped; a row this walk opens is honoured on the next request, not retroactively
+        # against models this walk has not tried yet.
+        resting = self.breaker.resting_accounts()
+        # Grown during the walk, and only by the one class that cannot be model-specific: a
+        # drained budget. This is what turns five doomed requests into one.
+        out_of_quota: set[str] = set()
         deadline = (
             time.monotonic() + self.request_budget_seconds
             if self.request_budget_seconds
             else None
         )
         for endpoint in order:
+            account = account_key(endpoint)
+            if account in out_of_quota:
+                errors.append(f"{endpoint.model}: skipped (account out of quota this request)")
+                continue
+            if account in resting:
+                errors.append(f"{endpoint.model}: skipped (account cooling down)")
+                continue
             if self.breaker.is_open(endpoint.key):
                 errors.append(f"{endpoint.model}: skipped (cooling down)")
                 continue
@@ -631,19 +895,23 @@ class ChainedChatClient:
                 )
             except Exception as exc:
                 reason = f"{type(exc).__name__}: {exc}"
-                errors.append(f"{endpoint.model}: {reason}")
-                if not should_escalate(exc):
+                outcome = classify_failure(exc)
+                if outcome is None:
                     # Content-level problem: the caller decides, and no other
                     # model is tried. Surface it unchanged.
-                    self.breaker.record_success(endpoint.key)
+                    errors.append(f"{endpoint.model}: {reason}")
+                    self.breaker.record_recovery(endpoint)
                     raise
-                self.breaker.record_failure(endpoint.key, reason[:200])
+                errors.append(f"{endpoint.model}: {outcome.value}: {reason}")
+                if outcome in IN_WALK_ACCOUNT_STOP:
+                    out_of_quota.add(account)
+                self.breaker.record_outcome(endpoint, outcome, reason[:200])
                 logger.warning(
-                    "model chain: %s (%s) failed -> %s",
-                    endpoint.model, endpoint.name, reason[:200],
+                    "model chain: %s (%s) failed -> %s [%s]",
+                    endpoint.model, endpoint.name, reason[:200], outcome.value,
                 )
                 continue
-            self.breaker.record_success(endpoint.key)
+            self.breaker.record_recovery(endpoint)
             self.last_endpoint = endpoint
             self.last_escalations = tuple(escalations)
             if escalations:

@@ -106,6 +106,12 @@ class DeepSeekChatClient:
         )
         self.session = session or requests.Session()
         self.usage_writer = usage_writer
+        #: The model name the *gateway* said it served, from the last parseable reply. Set
+        #: because a gateway may quietly substitute one: `claude-opus-5-thinking` was requested
+        #: and `claude-opus-5` came back, and a health check that reported the requested name as
+        #: confirmed working would be reporting a model nobody had reached. Empty until a reply
+        #: parses; never part of auth, routing or escalation.
+        self.last_served_model = ""
         self.min_max_tokens = (
             min_max_tokens
             if min_max_tokens is not None
@@ -197,6 +203,9 @@ class DeepSeekChatClient:
             raise ProviderResponseError(
                 "model gateway returned a non-JSON body"
             ) from exc
+        self.last_served_model = (
+            str(payload.get("model") or "") if isinstance(payload, dict) else ""
+        )
         try:
             choice = payload["choices"][0]
             content = choice["message"]["content"]

@@ -92,9 +92,19 @@ class CooldownReason(str, Enum):
     §6.8 is explicit — `cooldown_reason` is "`HTTP403` / `HTTP429` — never a response body" — and
     §19 rule 8 gives the reason: "`requests`/`httpx` exceptions can embed headers." A closed
     vocabulary means a body cannot arrive here even by accident.
+
+    `HTTP402` is the one member B8.md §6.8 does not list, and it is here because the alternative
+    was worse in both directions. A gateway answering `402 Budget pool quota has been exhausted`
+    used to fall through `cooldown_reason_for` to `None`, so a drained account was the one
+    credential failure this ledger never recorded and every worker re-presented on the next
+    request. Spending it as `HTTP429` instead would have been a fabricated record — "too fast"
+    is not "out of budget", and the two have different remedies. It is a status code, which is
+    all §6.8 asks of a member, and it does not disable: see `DISABLING_REASONS`. Recorded in
+    `docs/backend/B8_RESULTS.md`, with the reason it is not `HTTP429` and the reason it cools.
     """
 
     HTTP401 = "HTTP401"
+    HTTP402 = "HTTP402"
     HTTP403 = "HTTP403"
     HTTP429 = "HTTP429"
     HTTP5XX = "HTTP5XX"

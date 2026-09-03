@@ -165,8 +165,15 @@ KEY_HEALTH: tuple[str, ...] = ("HEALTHY", "COOLDOWN", "DISABLED")
 #: §6.8's `cooldown_reason`, closed on purpose. A response body must never reach this column —
 #: a `403` body from a gateway is exactly the kind of text that carries a key fragment or an
 #: account identifier, and a free-text column is how it gets stored forever.
+#:
+#: `HTTP402` is the one member §6.8 does not list. It is here because a gateway answering
+#: `402 Budget pool quota has been exhausted` is a fact about the credential that this ledger
+#: had no word for, so it was recorded as nothing at all and re-presented on the next request;
+#: and because the alternative of spending `HTTP429` on it would have written a reason that is
+#: not what happened. Order matches `security.contracts.CooldownReason` exactly — an import-time
+#: guard in that module raises when the two drift. Recorded in `docs/backend/B8_RESULTS.md`.
 COOLDOWN_REASONS: tuple[str, ...] = (
-    "HTTP401", "HTTP403", "HTTP429", "HTTP5XX", "TIMEOUT", "MANUAL",
+    "HTTP401", "HTTP402", "HTTP403", "HTTP429", "HTTP5XX", "TIMEOUT", "MANUAL",
 )
 
 #: The three security events that are their own record, and the only ones
@@ -1625,6 +1632,38 @@ class B8Store:
                 missing_triggers=",".join(triggers) or "-",
                 missing_indexes=",".join(indexes) or "-",
             )
+
+    def stale_cooldown_vocabulary(self) -> tuple[str, ...]:
+        """Reasons this code knows about that an *existing* database's CHECK would refuse.
+
+        The one thing SQLite's additive-DDL rule (§4.3) cannot do is widen a `CHECK`. Every table
+        here is `CREATE TABLE IF NOT EXISTS`, so a database created before a member joined
+        :data:`COOLDOWN_REASONS` keeps the narrower constraint forever, and the symptom is an
+        `IntegrityError` from `cool_down` at the moment a gateway is already in trouble — three
+        frames from the enum that caused it.
+
+        So it is reported instead of discovered. Empty for a database this code created, and for
+        an older one it names the reasons that would be refused, which is what an operator needs
+        to decide between rebuilding the file and living without those rows. Written in the shape
+        `partial_indexes` and `secret_columns` already use: read `sqlite_master`, return names, let
+        the caller decide. Recorded in `docs/backend/B8_RESULTS.md`, including why it reports
+        rather than migrates.
+        """
+        wanted = ("sec_key_usage", "sec_backoff")
+        with self.reading() as connection:
+            ddl = {
+                str(row["name"]): str(row["sql"] or "")
+                for row in connection.execute(
+                    "SELECT name, sql FROM sqlite_master WHERE type='table'"
+                )
+                if str(row["name"]) in wanted
+            }
+        stale: list[str] = []
+        for table, sql in sorted(ddl.items()):
+            for reason in COOLDOWN_REASONS:
+                if f"'{reason}'" not in sql:
+                    stale.append(f"{table}.{reason}")
+        return tuple(stale)
 
     def partial_indexes(self) -> tuple[str, ...]:
         """Any index with a `WHERE` clause — §7.3 and D-4 forbid all of them.
