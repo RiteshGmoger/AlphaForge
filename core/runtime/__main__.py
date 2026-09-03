@@ -1,0 +1,670 @@
+"""``python3 -m core.runtime`` — one research input, one terminal state, one exit code.
+
+The repository's only entry point today is `gui/run_gui.py`, so this is additive: a terminal
+that wants to start a run has had nowhere to type it. What it deliberately is *not* is a second
+orchestration path. Everything below `main` is argument handling and rendering; the run itself is
+`controller.run`, the same function the GUI's START control and `tests/test_runtime_integration`
+call, so there is one place where a round is authorised and one place where a verdict is reached.
+
+Three things this module refuses to do, each because the alternative would misreport.
+
+It will not invent an expression. B4 declares `WRITE_TEMPLATES` and nothing implements it, so
+there is no template writer in this repository; a run given no ``--expression`` would sweep
+variants of an empty string and post them. ``--expression`` is therefore required for a real run
+and the refusal says why, rather than a run failing four stages later inside B7.
+
+It will not read a credential. ``--credentials`` sets ``ALPHAFORGE_ENV_FILE``, which is the
+override `provider_config.load_project_env` already honours; the values are resolved inside the
+model chain and this module never holds one. `--show-providers` prints
+`providers.link_description` — a gateway, a model, and six hex characters of fingerprint.
+
+It will not write to the production databases on a ``--dry-run``. The dry run boots against a
+temporary root and calls `admit(freeze=False)`, which `intake` documents as existing for exactly
+this caller: it shows the declaration a real run *would* freeze and stops before the freeze and
+before any POST. That is a deviation from the approved plan's wording — the plan said "a real
+end-to-end pass with the external boundary stubbed", and a stubbed platform living inside `core/`
+is a fake fixture in production code. The scripted-platform end-to-end proof lives in
+`tests/test_runtime_integration.py`, where a double belongs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from .controller import ControllerRefused, RunLimits, run
+from .council_plan import SEAT_ROLES
+from .intake import IntakeRefused, ResearchInput, admit
+from .providers import chain_factory_for, link_description
+from .result import RunResult
+from .wiring import StartupRefused, boot
+
+__all__ = [
+    "EXIT_CODES",
+    "REFUSED_EXIT",
+    "USAGE_EXIT",
+    "build_parser",
+    "limits_from_args",
+    "main",
+    "render",
+    "render_dry_run",
+    "request_from_args",
+    "research_text",
+    "seat_model_map",
+]
+
+#: A shell reads the exit code, so the six terminal states have to survive the trip. `0` for the
+#: two that produced something, distinct non-zero codes for the four that did not — one code for
+#: all failures would make "the budget ran out" indistinguishable from "the process is blocked",
+#: which is the difference between waiting and fixing something.
+EXIT_CODES: Mapping[str, int] = {
+    "QUALIFIED_RESULT": 0,
+    "BEST_AVAILABLE_RESULT": 0,
+    "INCONCLUSIVE": 2,
+    "BUDGET_EXHAUSTED": 3,
+    "HUMAN_DECISION_REQUIRED": 4,
+    "SYSTEM_BLOCKED": 5,
+}
+
+#: `argparse`'s own convention for a bad command line, kept rather than replaced. It also covers an
+#: input that is well-formed but refused by a contract — an empty hypothesis, an ``agent:`` author —
+#: because `IntakeRefused` subclasses `ValueError` and `human_author` raises a bare one, so the two
+#: are not distinguishable by type and both are fixed the same way: by editing the command.
+USAGE_EXIT = 64
+#: The process started and *then* refused: startup found itself unhealthy, or `admit`/`run` refused
+#: after boot. Distinct from `SYSTEM_BLOCKED`, which is a run that started and reached a terminal
+#: state, and from `USAGE_EXIT`, which is a command line that never got as far as booting.
+REFUSED_EXIT = 70
+
+
+def research_text(value: str) -> str:
+    """The hypothesis, read from a file when the argument names one and taken literally otherwise.
+
+    A path is tried first and a failure to *read* an existing path is raised rather than silently
+    treated as prose: a typo'd filename that became the hypothesis text would be preregistered,
+    frozen and simulated, and the frozen declaration is the one thing a run cannot go back and fix.
+    """
+    candidate = str(value)
+    try:
+        path = Path(candidate)
+        is_file = path.is_file()
+    except OSError:  # a value too long or malformed to be a path is prose
+        return candidate
+    if not is_file:
+        return candidate
+    return path.read_text(encoding="utf-8")
+
+
+def seat_model_map(pairs: Sequence[str] | None) -> dict[str, str]:
+    """``SEAT=MODEL`` arguments, refused unless the seat is one a model may sit in.
+
+    The four binding seats — `defender`, `experiment_statistician`, `family_historian`,
+    `skeptic` — are deterministic under I1 and `Seat.__post_init__` raises on a binding seat that
+    is not. Refusing here as well means the refusal names the flag the human typed instead of
+    surfacing as a `CouncilContractViolation` from three frames down, and `prosecutor` and
+    `devils_advocate` are refused for the same reason: both are deterministic in this repository.
+    """
+    mapping: dict[str, str] = {}
+    for raw in pairs or ():
+        text = str(raw)
+        if "=" not in text:
+            raise ValueError(f"--seat-model wants SEAT=MODEL, got {text!r}")
+        seat, model = text.split("=", 1)
+        seat, model = seat.strip(), model.strip()
+        if seat not in SEAT_ROLES:
+            allowed = ", ".join(sorted(SEAT_ROLES))
+            raise ValueError(
+                f"{seat!r} is not a model-backed seat; a model may sit in one of: {allowed}"
+            )
+        if not model:
+            raise ValueError(f"--seat-model {seat}= names no model")
+        mapping[seat] = model
+    return mapping
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command line. Every default here is either the repository's or a visible non-value."""
+    parser = argparse.ArgumentParser(
+        prog="python3 -m core.runtime",
+        description="Run one research hypothesis through AlphaForge to a terminal state.",
+        epilog=(
+            "Exit codes: 0 qualified or best-available, 2 inconclusive, 3 budget exhausted,"
+            " 4 human decision required, 5 system blocked, 64 bad usage, 70 refused before"
+            " starting. A qualified result is not an approved one: APPROVE_FINAL_SUBMISSION is"
+            " inert by design and stays a human step."
+        ),
+    )
+    parser.add_argument(
+        "--research",
+        required=True,
+        metavar="FILE|TEXT",
+        help="the hypothesis: a path to a file, or the text itself",
+    )
+    parser.add_argument(
+        "--author",
+        required=True,
+        metavar="NAME",
+        help="the named human who owns this preregistration; an agent: or bot: prefix is refused",
+    )
+    parser.add_argument(
+        "--expression",
+        default="",
+        metavar="EXPR",
+        help="the base alpha expression (required unless --dry-run; no template writer exists)",
+    )
+    parser.add_argument("--region", default="", metavar="REGION")
+    parser.add_argument("--universe", default="", metavar="UNIVERSE")
+    parser.add_argument("--delay", type=int, default=1)
+    parser.add_argument("--neutralization", default="SUBINDUSTRY")
+    parser.add_argument("--truncation", type=float, default=0.08)
+    parser.add_argument("--decay", type=int, default=0)
+    parser.add_argument("--rationale", default="", metavar="TEXT", help="economic rationale")
+    parser.add_argument(
+        "--dataset", action="append", default=[], metavar="ID", help="repeatable"
+    )
+    parser.add_argument("--field", action="append", default=[], metavar="ID", help="repeatable")
+    parser.add_argument(
+        "--operator", action="append", default=[], metavar="NAME", help="repeatable"
+    )
+    parser.add_argument(
+        "--sweep",
+        action="append",
+        default=[],
+        metavar="DIM=V1,V2",
+        help="one declared sweep dimension; repeatable. Variants come only from this grid.",
+    )
+    return _add_bounds(parser)
+
+
+def _add_bounds(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
+    """The bounds, the provider flags and the output flags, kept out of `build_parser`'s body."""
+    bounds = parser.add_argument_group(
+        "bounds",
+        "Every one of these is a ceiling. There is no unbounded mode and no 'perfect alpha'"
+        " criterion — the repository defines none, so none is offered here.",
+    )
+    bounds.add_argument("--max-rounds", type=int, default=None, metavar="N")
+    bounds.add_argument("--max-variants", type=int, default=None, metavar="N")
+    bounds.add_argument("--max-steps-per-round", type=int, default=None, metavar="N")
+    bounds.add_argument("--trial-budget", type=int, default=None, metavar="N")
+    bounds.add_argument("--round-deadline", type=float, default=None, metavar="SECONDS")
+    bounds.add_argument("--run-deadline", type=float, default=None, metavar="SECONDS")
+    bounds.add_argument(
+        "--coverage-min", type=float, default=None, metavar="FRACTION",
+        help="preregistered minimum field coverage",
+    )
+    bounds.add_argument("--shortlist-target", type=int, default=None, metavar="N")
+
+    models = parser.add_argument_group(
+        "advisory models",
+        "Three of the nine council seats may be model-backed (critic, explainer,"
+        " second_opinion). The other six are deterministic and no flag can put a model in one.",
+    )
+    models.add_argument(
+        "--models",
+        action="store_true",
+        help="enable the model-backed advisory seats through the configured chain",
+    )
+    models.add_argument(
+        "--credentials",
+        default=None,
+        metavar="PATH",
+        help="an env file to read instead of generation_two/.env (sets ALPHAFORGE_ENV_FILE)",
+    )
+    models.add_argument(
+        "--seat-model",
+        action="append",
+        default=[],
+        metavar="SEAT=MODEL",
+        help="pin one advisory seat to one configured model; repeatable",
+    )
+    models.add_argument(
+        "--disable-seat",
+        action="append",
+        default=[],
+        metavar="SEAT=REASON",
+        help="disable a seat with a recorded reason; repeatable",
+    )
+    models.add_argument(
+        "--show-providers",
+        action="store_true",
+        help="print each configured link as gateway/model/fingerprint and exit",
+    )
+
+    out = parser.add_argument_group("output")
+    out.add_argument("--root", default=None, metavar="DIR", help="database root; default in-repo")
+    out.add_argument("--dry-run", action="store_true", help="show the declaration, freeze nothing")
+    out.add_argument("--json", action="store_true", help="print the full result as JSON")
+    out.add_argument("--verbose", action="store_true", help="stream runtime event names to stderr")
+    return parser
+
+
+def _sweep_grid(pairs: Sequence[str]) -> dict[str, list[str]]:
+    """``DIM=V1,V2`` arguments as a declared grid. Values stay strings; nothing is coerced.
+
+    `core.sweep.declared_values` raises rather than inventing a vocabulary for a dimension the
+    grid omits, so guessing a type here — 5 the integer versus "5" the universe name — would put
+    a value in the frozen declaration that the researcher never typed.
+    """
+    grid: dict[str, list[str]] = {}
+    for raw in pairs or ():
+        text = str(raw)
+        if "=" not in text:
+            raise ValueError(f"--sweep wants DIM=V1,V2, got {text!r}")
+        dimension, values = text.split("=", 1)
+        dimension = dimension.strip()
+        items = [item.strip() for item in values.split(",") if item.strip()]
+        if not dimension or not items:
+            raise ValueError(f"--sweep {text!r} declares no dimension or no values")
+        grid[dimension] = items
+    return grid
+
+
+def _disabled_seats(pairs: Sequence[str]) -> dict[str, str]:
+    """``SEAT=REASON``. The reason is mandatory: `SeatOutcome` refuses a silent non-completion."""
+    disabled: dict[str, str] = {}
+    for raw in pairs or ():
+        text = str(raw)
+        if "=" not in text:
+            raise ValueError(f"--disable-seat wants SEAT=REASON, got {text!r}")
+        seat, reason = text.split("=", 1)
+        if not seat.strip() or not reason.strip():
+            raise ValueError(f"--disable-seat {text!r} needs both a seat and a stated reason")
+        disabled[seat.strip()] = reason.strip()
+    return disabled
+
+
+def request_from_args(args: argparse.Namespace) -> ResearchInput:
+    """One `ResearchInput`. Unsupplied bounds keep `ResearchInput`'s own repository-stated values."""
+    optional: dict[str, Any] = {}
+    for flag, field_name in (
+        ("max_variants", "max_variants"),
+        ("max_rounds", "max_rounds"),
+        ("trial_budget", "trial_budget"),
+        ("coverage_min", "coverage_min"),
+        ("shortlist_target", "shortlist_target"),
+    ):
+        value = getattr(args, flag, None)
+        if value is not None:
+            optional[field_name] = value
+    return ResearchInput(
+        hypothesis_text=research_text(args.research),
+        author=str(args.author),
+        economic_rationale=str(args.rationale or ""),
+        region=str(args.region or ""),
+        universe=str(args.universe or ""),
+        delay=int(args.delay),
+        neutralization=str(args.neutralization),
+        truncation=float(args.truncation),
+        decay=int(args.decay),
+        expression=str(args.expression or ""),
+        datasets=tuple(args.dataset or ()),
+        allowed_fields=tuple(args.field or ()),
+        allowed_operators=tuple(args.operator or ()),
+        sweep_grid=_sweep_grid(args.sweep),
+        **optional,
+    )
+
+
+def limits_from_args(args: argparse.Namespace) -> RunLimits | None:
+    """A `RunLimits` only when a bound was actually typed, and `None` otherwise.
+
+    `None` matters: `run` clamps `max_rounds` down to the preregistration's own figure and never
+    up, so passing a constructed default here would silently assert a bound the human did not
+    state and hide the declaration's.
+    """
+    supplied: dict[str, Any] = {}
+    for flag, field_name in (
+        ("max_rounds", "max_rounds"),
+        ("max_variants", "max_variants"),
+        ("max_steps_per_round", "max_steps_per_round"),
+        ("round_deadline", "round_deadline_seconds"),
+        ("run_deadline", "run_deadline_seconds"),
+    ):
+        value = getattr(args, flag, None)
+        if value is not None:
+            supplied[field_name] = value
+    return RunLimits(**supplied) if supplied else None
+
+
+def render(result: RunResult, *, as_json: bool = False) -> str:
+    """The result, for a terminal. The state is the first word and the human step is never dropped."""
+    if as_json:
+        return json.dumps(result.to_dict(), indent=2, sort_keys=True, default=str)
+    lines = [result.summary(), ""]
+    if result.stop_reasons:
+        lines.append(f"stopped because: {', '.join(result.stop_reasons)}")
+    lines.append(
+        f"rounds: {result.rounds_run}"
+        + (f" of at most {result.max_rounds}" if result.max_rounds is not None else "")
+    )
+    if result.hypothesis_id:
+        lines.append(f"hypothesis: {result.hypothesis_id}  family: {result.family_id}")
+    lines.extend(_candidate_lines(result))
+    if result.unhandled_job_kinds:
+        lines.append("")
+        lines.append(
+            f"job kinds with no handler in this process ({len(result.unhandled_job_kinds)}):"
+            f" {', '.join(result.unhandled_job_kinds)}"
+        )
+    for warning in result.warnings:
+        lines.append(f"warning: {warning}")
+    if result.open_human_items:
+        lines.append("")
+        lines.append("open human-only items (a green run closes none of them):")
+        lines.extend(f"  - {item}" for item in result.open_human_items)
+    return "\n".join(lines)
+
+
+def _candidate_lines(result: RunResult) -> list[str]:
+    """Each candidate, its gates, and — when a gate was not evaluated — which column was missing.
+
+    `NOT_EVALUATED` is printed as itself and never as a failure or a blank. A reader who cannot
+    tell "this gate said no" from "this gate never ran" has been given a number to trust rather
+    than a measurement to check, which is the one thing the third verdict exists to prevent.
+    """
+    if not result.candidates:
+        return ["", "candidates: none reached a gate"]
+    lines = ["", f"candidates ({len(result.candidates)}):"]
+    for item in result.candidates:
+        mark = "PASS" if item.qualified else (item.blocked_at or "not cleared")
+        lines.append(f"  {item.candidate_id}  [{mark}]  path={item.simulation_path or '?'}")
+        if item.expression:
+            lines.append(f"    expression: {item.expression}")
+        if item.packet_hash:
+            lines.append(f"    packet: {item.packet_hash[:16]}…")
+        for gate in item.gates:
+            detail = gate.reason_code or (gate.reasons[0] if gate.reasons else "")
+            lines.append(
+                f"    {gate.gate:<4} {gate.verdict:<14}"
+                + (f" {detail}" if detail else "")
+                + (f"  [{gate.citation}]" if gate.citation else "")
+            )
+        if item.unmapped_metrics:
+            lines.append(
+                f"    platform columns no alias claims: {', '.join(item.unmapped_metrics)}"
+            )
+        for name, why in sorted(dict(item.not_evaluated_metrics).items()):
+            lines.append(f"    {name}: NOT_EVALUATED — {why}")
+        if item.council_disagreement:
+            lines.append(f"    council disagreement: {', '.join(item.council_disagreement)}")
+        if item.seats:
+            for seat in item.seats:
+                lines.append(
+                    f"    seat {seat.seat:<24} {seat.status:<16} {seat.verdict or ''}"
+                    + (f"  ({seat.reason})" if seat.reason else "")
+                )
+        if item.awaiting:
+            lines.append(f"    awaiting: {item.awaiting}")
+        for note in item.notes:
+            lines.append(f"    note: {note}")
+    return lines
+
+
+def render_dry_run(
+    intake: Any, *, wiring: Any, startup: Any, request: ResearchInput, as_json: bool = False
+) -> str:
+    """The declaration a real run would freeze, plus what this process can and cannot do.
+
+    Nothing here is a prediction. Every line is read off an object that already exists: the
+    entities `admit` wrote, `WiringReport`'s registry, and the two startup sequences' findings.
+    """
+    payload = {
+        "dry_run": True,
+        "frozen": bool(intake.frozen),
+        "program_id": intake.program_id,
+        "hypothesis_id": intake.hypothesis_id,
+        "hypothesis_version_id": intake.hypothesis_version_id,
+        "preregistration_id": intake.preregistration_id,
+        "family_id": intake.family_id,
+        "author": intake.author,
+        "config_hash": intake.config_hash,
+        "rule_bundle_hash": intake.rule_bundle_hash,
+        "settings": dict(intake.base_config.settings),
+        "undeclared": list(request.undeclared),
+        "wiring": wiring.to_dict(),
+        "startup": startup.to_dict(),
+        "intake_warnings": list(intake.warnings),
+    }
+    if as_json:
+        return json.dumps(payload, indent=2, sort_keys=True, default=str)
+    report = wiring.to_dict()
+    lines = [
+        "DRY RUN — nothing was frozen, nothing was posted, no production database was written.",
+        "",
+        f"author: {intake.author}",
+        f"config_hash: {intake.config_hash}",
+        f"rule_bundle_hash: {intake.rule_bundle_hash}",
+        f"family: {intake.family_id}",
+        "",
+        "the configuration this would preregister:",
+    ]
+    lines.extend(
+        f"  {name}: {value}" for name, value in sorted(intake.base_config.settings.items())
+    )
+    lines.extend(
+        [
+            "",
+            f"startup healthy: {startup.healthy}"
+            f"  (commands_enabled={startup.commands_enabled},"
+            f" fields_healthy={startup.fields_healthy})",
+            f"platform boundary: {report['platform_boundary']}"
+            f"  submission handle: {report['submission_handle']}"
+            f"  attempt ledger: {report['attempt_ledger_wired']}",
+            f"handlers registered ({len(report['registered'])}):"
+            f" {', '.join(report['registered']) or 'none'}",
+            f"job kinds with no handler ({len(report['unhandled'])}):"
+            f" {', '.join(report['unhandled']) or 'none'}",
+        ]
+    )
+    if request.undeclared:
+        lines.append("")
+        lines.append(
+            "left at NOT_DECLARED, in the order to fix them: "
+            + ", ".join(request.undeclared)
+        )
+    for warning in intake.warnings:
+        lines.append(f"warning: {warning}")
+    return "\n".join(lines)
+
+
+def _show_providers(stream: Any) -> int:
+    """Print each configured link as gateway/model/fingerprint. Never a key, never a URL.
+
+    No store and no pool: this describes the configuration, it does not claim a credential, so
+    there is nothing to register or cool. `build_chain` is called for its endpoint resolution
+    only — the links it builds are never asked anything.
+    """
+    from ..model_chain import build_chain
+    from ..provider_config import load_project_env
+
+    load_project_env()
+    try:
+        chain = build_chain()
+    except Exception as failure:  # noqa: BLE001 - a missing configuration is an answer, not a crash
+        print(f"no model chain resolved: {type(failure).__name__}: {failure}", file=stream)
+        return REFUSED_EXIT
+    print(f"{len(chain.endpoints)} configured link(s), in escalation order:", file=stream)
+    for index, endpoint in enumerate(chain.endpoints, start=1):
+        described = link_description(endpoint)
+        print(
+            f"  {index}. {described['gateway']}/{described['model']}"
+            f"  configured={described['configured']}"
+            f"  fingerprint={described['fingerprint'] or '(none)'}",
+            file=stream,
+        )
+    print(f"chain available: {chain.available}", file=stream)
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Parse, boot, run, render, return an exit code. The only function a shell reaches."""
+    parser = build_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    try:
+        seat_models = seat_model_map(args.seat_model)
+        disable_seats = _disabled_seats(args.disable_seat)
+        request = request_from_args(args)
+    except ValueError as refusal:  # IntakeRefused is one of these, deliberately
+        print(f"refused: {refusal}", file=sys.stderr)
+        return USAGE_EXIT
+
+    if args.credentials:
+        # The existing override, not a new mechanism: `load_project_env` reads this variable and
+        # uses `setdefault`, so a real shell environment still wins over any file.
+        os.environ["ALPHAFORGE_ENV_FILE"] = str(Path(args.credentials).expanduser())
+
+    if args.show_providers:
+        return _show_providers(sys.stdout)
+
+    if not args.dry_run and not str(args.expression).strip():
+        print(
+            "refused: --expression is required. B4 declares WRITE_TEMPLATES and nothing in this"
+            " repository implements it, so there is no template writer to invent one; a run"
+            " without an expression would sweep variants of an empty string.",
+            file=sys.stderr,
+        )
+        return USAGE_EXIT
+
+    with _root_for(args) as root:
+        return _execute(
+            args,
+            request=request,
+            root=root,
+            seat_models=seat_models,
+            disable_seats=disable_seats,
+        )
+
+
+@contextlib.contextmanager
+def _root_for(args: argparse.Namespace) -> Any:
+    """The database root: what ``--root`` names, a temporary directory on a dry run, or the repo's.
+
+    A dry run gets a temporary root and deletes it, because `admit` writes four real entities
+    before there is anything to show and writing them into the production databases would leave a
+    `ResearchProgram` behind for every ``--dry-run`` anyone ever typed.
+    """
+    if args.root:
+        yield Path(args.root).expanduser()
+    elif args.dry_run:
+        with tempfile.TemporaryDirectory(prefix="alphaforge-dry-run-") as tmp:
+            yield Path(tmp)
+    else:
+        yield None
+
+
+def _execute(
+    args: argparse.Namespace,
+    *,
+    request: ResearchInput,
+    root: Path | None,
+    seat_models: Mapping[str, str],
+    disable_seats: Mapping[str, str],
+) -> int:
+    """Boot, then either show the declaration or drive the run. One `boot` either way."""
+    events: list[str] = []
+
+    def on_event(name: str, payload: Mapping[str, Any]) -> None:
+        events.append(str(name))
+        if args.verbose:
+            print(f"[{name}]", file=sys.stderr)
+
+    options: dict[str, Any] = {"on_event": on_event}
+    if root is not None:
+        options["root"] = root
+    if args.dry_run:
+        # A dry run must survive an unhealthy startup: reporting *that* is one of the things it
+        # is for. A real run must not, which is `require_healthy`'s default.
+        options["require_healthy"] = False
+    try:
+        runtime, startup = boot(**options)
+    except StartupRefused as refusal:
+        print(f"startup refused: {refusal}", file=sys.stderr)
+        return REFUSED_EXIT
+
+    if args.dry_run:
+        try:
+            intake = admit(runtime, request, freeze=False, on_event=on_event)
+        except IntakeRefused as refusal:
+            print(f"refused: {refusal}", file=sys.stderr)
+            return REFUSED_EXIT
+        print(
+            render_dry_run(
+                intake,
+                wiring=runtime.report,
+                startup=startup,
+                request=request,
+                as_json=args.json,
+            )
+        )
+        return 0
+    return _drive(
+        args,
+        request=request,
+        runtime=runtime,
+        startup=startup,
+        seat_models=seat_models,
+        disable_seats=disable_seats,
+        on_event=on_event,
+    )
+
+
+def _drive(
+    args: argparse.Namespace,
+    *,
+    request: ResearchInput,
+    runtime: Any,
+    startup: Any,
+    seat_models: Mapping[str, str],
+    disable_seats: Mapping[str, str],
+    on_event: Any,
+) -> int:
+    """`controller.run`, and the exit code its terminal state maps to.
+
+    The advisory chain is built only when ``--models`` is passed. Without it `chain_factory` stays
+    `None` and the three model-backed seats are `disabled` with a stated reason — which is a fact
+    about the invocation, not about the candidate, and is why it is recorded rather than silent.
+    """
+    chain_factory = None
+    if args.models:
+        chain_factory = chain_factory_for(
+            runtime.b8, worker="cli", on_event=on_event
+        )
+    try:
+        result = run(
+            request,
+            runtime=runtime,
+            startup=startup,
+            limits=limits_from_args(args),
+            chain_factory=chain_factory,
+            seat_models=seat_models or None,
+            disable_seats=disable_seats or None,
+            attempts=runtime.attempts,
+            on_event=on_event,
+        )
+    except (IntakeRefused, ControllerRefused) as refusal:
+        print(f"refused: {refusal}", file=sys.stderr)
+        return REFUSED_EXIT
+    print(render(result, as_json=args.json))
+    return EXIT_CODES.get(result.state, REFUSED_EXIT)
+
+
+if __name__ == "__main__":  # pragma: no cover - exercised as a subprocess, not imported
+    raise SystemExit(main())
+
+
+
+
+
+
+
+
+
+

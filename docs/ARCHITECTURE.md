@@ -43,15 +43,22 @@ are **new**.
 ## 2. Final architecture
 
 ```
-                        ┌─────────────────────────────┐
-                        │   COCKPIT UI (Stage 4/8)    │
-                        │  read models · typed cmds   │
-                        └──────────────┬──────────────┘
-                            queries ↕ │ commands
-                        ┌──────────────┴──────────────┐
-                        │  CONTRACTS LAYER (Stage 2)  │
-                        │  DTOs · events · commands   │
-                        └──────────────┬──────────────┘
+        ┌────────────────────────────┐    ┌────────────────────────────┐
+        │  CLI — one command (§8)    │    │  COCKPIT UI (Stage 4/8)    │
+        │  python -m core.runtime    │    │  read models · typed cmds  │
+        │  --research … --author …   │    │  START RESEARCH ▶ (§8)     │
+        └─────────────┬──────────────┘    └─────────────┬──────────────┘
+                      │   one function, two callers     │
+        ┌─────────────┴─────────────────────────────────┴─────────────┐
+        │            RUNTIME LAYER (§8 · core/runtime/)                │
+        │  wiring · intake · controller · pump · council · result      │
+        │  ── bounded by construction: rounds, deadlines, budget ──    │
+        └──────────────────────────────┬──────────────────────────────┘
+                             queries ↕ │ commands
+        ┌──────────────────────────────┴──────────────────────────────┐
+        │                CONTRACTS LAYER (Stage 2)                     │
+        │                DTOs · events · commands                      │
+        └──────────────────────────────┬──────────────────────────────┘
                                        │
         ╔══════════════════════════════╧═══════════════════════════════╗
         ║              CONTROL PLANE (Stages 3, 5)                     ║
@@ -456,3 +463,64 @@ From `FOUNDATION.md` Part 18. Six items; none blocks Stages 0–2, 4.
 | One captured completed multisim parent + child | Stage 6 multisim adapter |
 | ATOM 2-year Sharpe conflict; Power Pool region eligibility | Stage 6 Submission Board thresholds |
 | First campaign bucket choice | Stage 9 first real run |
+
+---
+
+## 8. The runtime layer — what drives the stages
+
+B0–B8 were each built to a spec and each verified against it. None of them was
+given a caller. The runtime layer is that caller, and nothing else: it is the
+composition root plus the controller that walks one research input through the
+parts in `core/entities/store.py`'s own `PARENT_TYPES` order.
+
+**It is not a new B-part.** `docs/backend/INDEX.md` has no B9 and no
+"orchestration" entry, and inventing a subsystem to hold a wiring job would add a
+part the build never asked for. It is named `core/runtime/` rather than
+`core/orchestration/` because the latter is taken: generation-one's
+`ResearchOrchestrator` (764 lines of post-simulation analysis over `TrialRecord`)
+lives there and is untouched.
+
+### Nine modules
+
+| Module | What it does |
+|---|---|
+| `wiring.py` | Composition root. Builds every store at one anchored root, registers the handlers that exist, runs both startup reconciles, and reports what has no handler |
+| `intake.py` | Research text → `ResearchProgram → Hypothesis → HypothesisVersion → Preregistration`, with real hashes and a named human author for the freeze |
+| `metrics_adapter.py` | B7 packet → `gates.contracts.Evidence`. A declared alias table; an unrecognised platform column stays `NOT_EVALUATED` and is named in `unmapped` |
+| `pump.py` | Bounded queue pump over `QueueWorker.run_once()`. A `for` over `max_steps` with a monotonic deadline — no `while True`, no thread, no daemon |
+| `council_plan.py` | The nine seats. Four binding seats are deterministic by invariant I1; three advisory seats may be model-backed through the existing model chain |
+| `providers.py` | The model seam: `PooledLink` over B8's key-rotation pool, so a rate-limited key cools and the next is claimed instead of a retry storm |
+| `controller.py` | The research controller. One stage per `HypothesisState` transition, `for round_index in range(max_rounds)`, stop conditions read from the frozen preregistration |
+| `result.py` | The terminal report. Six terminal states, per-gate verdicts, trials split local vs remote, the unmapped-metric list |
+| `status.py` | The live installation's account of itself, for the runtime status view. Read-only; fingerprints, never credentials |
+
+### The two entry points are one function
+
+`python3 -m core.runtime` and the GUI's START RESEARCH control both call
+`controller.run(...)`. There is no second orchestration path, so the integration
+test drives the same code the button does.
+
+### Terminal states
+
+`QUALIFIED_RESULT`, `BEST_AVAILABLE_RESULT`, `INCONCLUSIVE`, `BUDGET_EXHAUSTED`,
+`HUMAN_DECISION_REQUIRED`, `SYSTEM_BLOCKED`. A run ends in exactly one of them.
+There is no "perfect alpha" criterion, because the repository defines none.
+
+### What the layer does not do
+
+- **It does not stub a missing handler.** Nine of B4's eighteen declared job kinds
+  have no handler anywhere; `ensure_enqueuable` refuses them and
+  `WiringReport.unhandled` names them. A composition built without a platform
+  boundary registers only B6's three, so its report names fifteen — that figure
+  describes the composition, not the repository.
+- **`WRITE_TEMPLATES` is one of the nine**, so the CLI requires `--expression`
+  rather than inventing a template it cannot generate.
+- **It does not make a human-only action automatic.** Preregistration freeze
+  needs a named author, `REAUTHORISE_FAMILY_BUDGET` calls `require_human_actor`,
+  and `APPROVE_FINAL_SUBMISSION` stays inert with no button. The controller
+  reaches `HUMAN_DECISION_REQUIRED` and stops.
+- **It adds no state machine and no second queue.** Transitions go through
+  `EntityStore.transition_hypothesis` against B2's `TRANSITIONS` table; work goes
+  through B4's WAL queue.
+- **It adds no retry logic.** The model chain's bounded escalation and B8's key
+  cooldown pool are the only two, and both already existed.

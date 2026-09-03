@@ -52,6 +52,15 @@ from .metrics_adapter import (
     trial_count_for,
 )
 from .pump import COUNTED_STATES, STOP_REASONS as PUMP_STOP_REASONS, PumpReport, pump
+from .providers import (
+    COOLDOWN_FOR_STATUS,
+    PooledLink,
+    chain_factory_for,
+    cooldown_reason_for,
+    link_description,
+    pooled_client_factory,
+    retry_after_seconds,
+)
 from .result import (
     TERMINAL_STATES,
     CandidateReport,
@@ -61,6 +70,17 @@ from .result import (
     SeatReport,
     TrialAccounting,
     Waiting,
+)
+from .status import (
+    BACKOFF_FIELDS,
+    FINDING_FIELDS,
+    KEY_FIELDS,
+    PENDING_FIELDS,
+    PROJECTION_FIELDS,
+    RuntimeStatus,
+    candidate_choices,
+    latest_candidate_id,
+    runtime_status,
 )
 from .wiring import (
     DB_NAMES,
@@ -85,12 +105,18 @@ from .wiring import (
 
 __all__ = [
     "ADAPTER_REASONS",
+    "BACKOFF_FIELDS",
     "CALLER_ONLY_METRICS",
+    "COOLDOWN_FOR_STATUS",
     "COUNTED_STATES",
     "DB_NAMES",
+    "FINDING_FIELDS",
+    "KEY_FIELDS",
     "MEASURED_METRIC_FIELDS",
     "OPEN_HUMAN_ITEMS",
     "PACKAGE_ROOT",
+    "PENDING_FIELDS",
+    "PROJECTION_FIELDS",
     "PUMP_STOP_REASONS",
     "RESEARCH_CYCLE",
     "RUN_STOP_REASONS",
@@ -106,6 +132,7 @@ __all__ = [
     "Intake",
     "IntakeRefused",
     "MetricsMapping",
+    "PooledLink",
     "Proposal",
     "ProposalRequest",
     "Proposer",
@@ -117,6 +144,7 @@ __all__ = [
     "RunResult",
     "Runtime",
     "RuntimePaths",
+    "RuntimeStatus",
     "SeatReport",
     "StartupOutcome",
     "StartupRefused",
@@ -130,14 +158,22 @@ __all__ = [
     "boot",
     "budget_reference",
     "build_runtime",
+    "candidate_choices",
+    "chain_factory_for",
+    "cooldown_reason_for",
     "enqueue_sink",
     "evidence_from_packet",
     "human_author",
+    "latest_candidate_id",
+    "link_description",
     "metrics_from_packet",
+    "pooled_client_factory",
     "provenance_from_preregistrations",
     "pump",
     "register_handlers",
+    "retry_after_seconds",
     "run",
+    "runtime_status",
     "start",
     "trial_count_for",
 ]

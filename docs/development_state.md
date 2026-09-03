@@ -17,13 +17,15 @@ authoritative document wins and this file must be corrected.
 ## Current State
 
 - Current implementation track: AlphaForge backend/control plane.
-- Current stage: backend/control-plane implementation, B8 code scope complete and verified;
-  B8's and B7's human-only §36 signoff items remain open.
+- Current stage: the runtime layer is implemented and verified; B0–B8 code scope is complete
+  and verified; B8's and B7's human-only §36 signoff items remain open.
 - Completed UI parts: Part 1, Part 2, Part 3, Part 4, Part 5, Part 6, and Part 7.
-- Current checkpoint: UI Parts 1–7 and backend B0 through B8 are complete and verified for
-  their code scope. B0.5's navigation pass has 39 tests, eight §6 rows closed and five half
-  closed — `docs/backend/B0_5_RESULTS.md`. §11's live UI substitution runs against real read
-  models.
+- Current checkpoint: UI Parts 1–7, backend B0 through B8, and the runtime layer that calls
+  them are complete and verified for their code scope. One research input now enters the
+  application through `python3 -m core.runtime` or the GUI's START RESEARCH control and comes
+  out as one of six terminal states — see the Runtime Layer checkpoint below. B0.5's
+  navigation pass has 39 tests, eight §6 rows closed and five half closed —
+  `docs/backend/B0_5_RESULTS.md`. §11's live UI substitution runs against real read models.
 - Current UI state: Tkinter shell integrated into the existing miner. B8 wires
   `gui/alphaforge_ui/provider_adapter.py`'s `LiveReadModelProvider` onto real B8 read
   models, so the Submission Board, result rows and global state are readings rather than
@@ -49,8 +51,106 @@ authoritative document wins and this file must be corrected.
   layer, the governed AI boundary, and the read models. `APPROVE_FINAL_SUBMISSION` is
   inert and there is no `submit()` in the B8 package; consequential UI commands other than
   simulation submission remain inert and visibly marked `BACKEND REQUIRED`.
+- Runtime-layer state: `core/runtime/` composes every store at one anchored root, registers
+  the nine job handlers that exist — B6's three unconditionally, B7's six once a platform
+  boundary is supplied — runs both startup reconciles, and drives one hypothesis through
+  B5→B6→B7→B8 to a terminal report. The other nine declared job kinds have no handler
+  anywhere and are refused rather than stubbed. Human-only actions stay human-only.
 - Legacy Workflow: preserved and reachable from the AlphaForge navigation route.
 - Repository root has unrelated pre-existing changes. Do not revert them.
+
+## Runtime Layer Checkpoint — 2026-09-03
+
+The runtime layer is implemented and verified. Before it, B0–B8 were each built to a spec and
+each verified against it, and **none of them had a caller**: one research input could not enter
+the application and come out as a qualified candidate. Inspection found three causes, all read
+out of code rather than docs. The queue never turned — `core/queue/worker.py` exposed only
+`run_once()` and nothing outside tests called it. The handlers that existed were never
+registered — `register_b6_handlers()` and `register_all()` had test callers only. And one
+adapter was genuinely missing: B8's gates take `gates.contracts.Evidence`, a B7 packet carries
+those figures under the platform's own undocumented column names, and nothing mapped one to the
+other. So this was a wiring job, and it is recorded as a layer rather than as a B9:
+`docs/backend/INDEX.md` has no B9 and no "orchestration" entry, and inventing a subsystem to
+hold a wiring job would add a part the build never asked for.
+
+Nine modules under `core/runtime/`, named that rather than `core/orchestration/` because the
+latter is occupied by generation-one's `ResearchOrchestrator` (764 lines, still called from
+`enhanced_template_generator_v3.py`, `simulator_tester.py` and `sleep_mode.py`, untouched
+here). `wiring.py` is the composition root: every store anchored at one root regardless of
+CWD, the handlers registered in order, `readmodel_ledger.startup()` and
+`fields.service.startup_reconcile()` both called, and a `WiringReport` that names what has no
+handler. `intake.py` writes the entity chain in `PARENT_TYPES` order with real
+`config_hash`/`rule_bundle_hash` values and a named human author for the freeze.
+`metrics_adapter.py` is the missing piece: a declared alias table only, where an unrecognised
+platform column stays `None` — which `Metrics` already defines as `NOT_EVALUATED` — and is
+returned in `unmapped` alongside, so an absent measurement is reported rather than defaulted.
+`pump.py` bounds the queue with a `for` over `max_steps` plus a monotonic deadline; there is no
+`while True`, no thread and no daemon anywhere in the layer. `controller.py` drives
+`HypothesisState` through `EntityStore.transition_hypothesis` on the existing legal cycle
+`ANALYZING → SWEEP_PENDING → RUNNING`, one stage per transition, with stop conditions read from
+the frozen preregistration and B8's own caps — no "perfect alpha" criterion was invented,
+because the repository defines none. `result.py` reports exactly six terminal states:
+`QUALIFIED_RESULT`, `BEST_AVAILABLE_RESULT`, `INCONCLUSIVE`, `BUDGET_EXHAUSTED`,
+`HUMAN_DECISION_REQUIRED`, `SYSTEM_BLOCKED`. `council_plan.py`, `providers.py` and `status.py`
+are described below.
+
+The council's nine seats are split by invariant I1 and the split is enforced at construction by
+`Seat.__post_init__`, not by review. The four binding seats — `defender`,
+`experiment_statistician`, `family_historian`, `skeptic` — are deterministic and **no model may
+be named behind them**; `SEAT_ROLES` is exactly `{critic, explainer, second_opinion}` and
+`seat_model_map` refuses the other six by name. `MINIMUM_MODEL_OPINIONS = 2`, so a single
+advisory failure does not silently reduce the council to one voice; a seat whose provider is
+down is disabled with a recorded reason and the council still returns nine outcomes.
+`providers.py` routes every advisory call through B8's existing key-rotation pool, so a
+rate-limited key cools for the interval the provider itself asked for and the next key is
+claimed — one cooldown row and one jittered backoff, never a retry storm. No credential is
+logged: the pool stores a six-character fingerprint, and a bookkeeping failure emits
+`PROVIDER_COOLDOWN_NOT_RECORDED` carrying only the exception's type name. Keys are read by the
+existing `load_project_env()` from `generation_two/.env` or a file named by `--credentials`; no
+key value appears in a log line, an event, a DTO or this repository.
+
+Crash safety reuses what each boundary already had rather than adding a mechanism: B5's
+`reserve(..., idempotency_key=)` and `record_attempt(..., attempt_key=)`, B7's write-ahead
+journal and its `RECONCILE`/`UNKNOWN` quarantine instead of a blind retry, the two startup
+reconciles, B8's `bind_approval`/`validate_approval`, and
+`transition_hypothesis`/`resume_hypothesis` for pause and resume.
+
+The surfaces are a CLI and a button over the same function. `python3 -m core.runtime
+--research FILE|TEXT --author NAME` exits `0/0/2/3/4/5` for the six terminal states, `64` on
+usage and `70` on a refusal; the GUI's START RESEARCH control runs `controller.run(...)` on a
+worker thread and reports transitions back through `root.after(...)`, disabled in fixture mode
+and while a run is live, and placed away from the approval controls. A read-only runtime status
+panel reads `core/runtime/status.py`. Three fixes landed at the `_build_alphaforge_provider`
+seam: the real `candidate_id` is passed (the board previously reported the fixture id), a
+composition failure is now reported instead of degrading silently to an empty provider, and the
+status view was added. `FixtureReadModelProvider` and its `MOCK DATA` marker are untouched.
+
+Verification at this checkpoint. Full suite `4516 passed, 1 skipped` (the plan's floor was
+4,237); `python3 -m compileall -q core gui tests scripts` clean; `git diff --check` clean.
+`scripts/b8_review_gate.py --quick` all five steps pass — `inventory` 19 modules,
+`frozen_paths` 11 files digest matching, `test_tree` one added file and no non-B8 test
+modified, `expanded` 18, `focused` 1277. `b6_review_gate.py --quick` 62 + 344;
+`b7_review_gate.py --quick` 52 + 1591. The decisive proof is
+`tests/test_runtime_integration.py`, which enters from one research string through the CLI's
+own function with scripted platform responses and no network, and `tests/test_runtime_surfaces.py`
+(94 tests) which covers the four surfaces. One of those 94 runs `python3 -m core.runtime` in a
+subprocess, because `core.queue.job_kinds._HANDLERS` is module-level state: "fifteen kinds have
+no handler" is a property of a whole interpreter, so it is only assertable in a process nothing
+else has registered into. Neither test module is a `test_b6_*`/`test_b7_*`/`test_b8_*` module,
+so no evidence-map row was owed and none of the three maps changed.
+
+Open at this checkpoint, and not closed by a green suite. Nine of B4's eighteen declared job
+kinds have no handler anywhere — `SCOUT_FIELDS`, `SCOUT_RULES`, `WRITE_TEMPLATES`,
+`REPAIR_TEMPLATE`, `RUN_COUNCIL_SEAT`, `RUN_GATE`, `SENTINEL_SWEEP`,
+`RECOMPUTE_FAMILY_ADJUSTMENT`, `SEED_CALIBRATION`. A composition built without a platform
+boundary registers only B6's three, so a `--dry-run` report names fifteen; that figure is a
+property of the composition, and `WiringReport.unhandled` is a property of the interpreter,
+not of the repository. `ensure_enqueuable` refuses every unhandled kind, which is the honest
+state — a stub would be a fabricated capability — and it is why the CLI requires
+`--expression` rather than generating a template through the unimplemented `WRITE_TEMPLATES`.
+`build_board` still has no caller anywhere. B7's six and B8's §36 items 13–17 remain **open
+with unassigned owners**; the runtime layer reaches `HUMAN_DECISION_REQUIRED` and stops rather
+than deciding them.
 
 ## B4 Checkpoint — 2026-08-25
 

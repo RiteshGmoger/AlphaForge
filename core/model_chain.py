@@ -556,8 +556,16 @@ def build_chain(
     usage_writer: Any | None = None,
     env: dict[str, str] | None = None,
     breaker: EndpointBreaker | None = None,
+    client_factory: Any | None = None,
 ) -> ChainedChatClient:
-    """Build the configured chain, or raise ``ValueError`` if none resolves."""
+    """Build the configured chain, or raise ``ValueError`` if none resolves.
+
+    ``client_factory`` is forwarded untouched to :class:`ChainedChatClient`, which is the only
+    reason it is here: a caller that wants accounting around each link — B8's credential pool in
+    `core.runtime.providers`, for instance — needs the per-link seam *and* this function's config
+    resolution (endpoint order, cooldown, request budget). Rebuilding the chain afterwards to
+    swap the links would construct every default client twice and discard a pooled session.
+    """
     manager = config or ConfigManager()
     endpoints = build_endpoints(manager, env=env)
     cooldown = _optional_float(manager.get(SECTION, "cooldown_seconds", None))
@@ -567,6 +575,7 @@ def build_chain(
         endpoints,
         usage_writer=usage_writer,
         breaker=breaker,
+        client_factory=client_factory,
         request_budget_seconds=_optional_float(
             manager.get(SECTION, "request_budget_seconds", None)
         ),

@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-09-02T16:14:25.715327+00:00",
-  "quick": true,
+  "generated_at": "2026-09-03T07:24:44.495072+00:00",
+  "quick": false,
   "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python3",
   "all_ok": true,
   "steps": [
@@ -12,7 +12,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.000297,
+      "duration_seconds": 0.000301,
       "ok": true,
       "reason": "19 B8 modules, all named",
       "detail": {
@@ -31,7 +31,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.005053,
+      "duration_seconds": 0.003182,
       "ok": true,
       "reason": "11 files, digest matches",
       "detail": {
@@ -50,13 +50,13 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.005238,
+      "duration_seconds": 0.003931,
       "ok": true,
       "reason": "1 added, 0 B8 modules modified",
       "detail": {
         "why": "\u00a736 item 4 / N-83 \u2014 tests/ shows added files only",
         "added": [
-          "tests/test_runtime_metrics_adapter.py"
+          "tests/test_runtime_surfaces.py"
         ],
         "b8_modules_modified": [],
         "other_modules_changed": []
@@ -77,11 +77,11 @@
       "passed": 18,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 1.799357,
+      "duration_seconds": 2.080801,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "18 passed in 1.20s"
+        "summary": "18 passed in 1.33s"
       }
     },
     {
@@ -116,11 +116,31 @@
       "passed": 1277,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 9.073576,
+      "duration_seconds": 11.47211,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "1277 passed in 8.34s"
+        "summary": "1277 passed in 10.63s"
+      }
+    },
+    {
+      "name": "full",
+      "kind": "pytest",
+      "command": [
+        "/home/ratan/miniconda3/envs/quant/bin/python3",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "returncode": 0,
+      "passed": 4516,
+      "failed": 0,
+      "warnings": 5,
+      "duration_seconds": 139.384814,
+      "ok": true,
+      "reason": "ok",
+      "detail": {
+        "summary": "4516 passed, 1 skipped, 5 warnings in 137.64s"
       }
     }
   ]

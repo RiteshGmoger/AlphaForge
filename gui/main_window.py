@@ -37,6 +37,10 @@ from .components.database_panel import DatabasePanel
 print("[main_window]   ✓ DatabasePanel", flush=True)
 from .components.workflow_panel import WorkflowPanel
 print("[main_window]   ✓ WorkflowPanel", flush=True)
+from .components.research_panel import ResearchPanel
+print("[main_window]   ✓ ResearchPanel", flush=True)
+from .components.runtime_status_panel import RuntimeStatusPanel
+print("[main_window]   ✓ RuntimeStatusPanel", flush=True)
 from .components.log_terminal import LogTerminal
 print("[main_window]   ✓ LogTerminal", flush=True)
 from .theme import COLORS, FONTS, STYLES
@@ -322,7 +326,19 @@ class CyberpunkGUI:
             evolution_callback=self._run_evolution
         )
         self.notebook.add(self.evolution_panel.frame, text="🧬 EVOLUTION")
-        
+
+        # Research tab: the one control that starts an autonomous run.
+        #
+        # Deliberately its own tab and deliberately not inside ALPHAFORGE. Starting research is
+        # automation; approving a submission is an irreversible human act that stays inert by
+        # design (B8 §11.3). One must never sit where the muscle memory for the other lands.
+        self.research_panel = ResearchPanel(
+            self.notebook,
+            fixture_mode=self.fixture_mode,
+            author=self._configured_author(),
+        )
+        self.notebook.add(self.research_panel.frame, text="🔬 RESEARCH")
+
         # Config tab
         self.config_panel = ConfigPanel(
             self.notebook,
@@ -334,7 +350,14 @@ class CyberpunkGUI:
         # Monitor tab
         self.monitor_panel = MonitorPanel(self.notebook)
         self.notebook.add(self.monitor_panel.frame, text="📡 MONITOR")
-        
+
+        # Runtime tab: what the live stores say, including whether composition failed.
+        self.runtime_status_panel = RuntimeStatusPanel(
+            self.notebook,
+            status_provider=self._runtime_status,
+        )
+        self.notebook.add(self.runtime_status_panel.frame, text="⚙️ RUNTIME")
+
         # Database tab
         self.database_panel = DatabasePanel(
             self.notebook,
@@ -347,7 +370,26 @@ class CyberpunkGUI:
         self.log_terminal.pack(side=tk.BOTTOM, fill=tk.X, padx=5, pady=2)
 
     def _build_alphaforge_provider(self):
-        """Compose the authenticated B8 read model; fixture mode remains explicit."""
+        """Compose the authenticated B8 read model; fixture mode remains explicit.
+
+        Three things this does that the earlier version did not, all for the same reason — a screen
+        must never present an absence as a measurement:
+
+        * It **names a candidate.** B2's `submission_board` signature defaults to the fixture
+          identifier `candidate-fixture-001`, so a live store used to render a board labelled with
+          a candidate it has never seen. `core.runtime.status.latest_candidate_id` reads the most
+          recently touched one out of the fold, and it is passed to both the real provider (which
+          pre-reads that candidate's seats, rungs and gate evaluations) and the adapter (which
+          drops the results row when there is no candidate at all).
+        * It **folds once.** `provider_for(state=…)` takes the fold this method already built for
+          the candidate lookup. Omitting it would replay the whole outbox a second time per build.
+        * It **remembers the failure.** A failed compose still returns a live-shaped provider so
+          the window opens, but the reason is kept on `self.alphaforge_error` and shown by the
+          RUNTIME tab. An empty read model and a crashed composition look identical on screen
+          otherwise, and the first is ordinary while the second needs a human.
+        """
+        self.alphaforge_error = ""
+        self.alphaforge_candidate_id = ""
         if self.fixture_mode or self.generator is None:
             from .alphaforge_ui.fixtures import FixtureReadModelProvider
             return FixtureReadModelProvider()
@@ -356,11 +398,16 @@ class CyberpunkGUI:
             from ..core.entities import EntityStore
             from ..core.simulation.sim_store import SimStore
             from ..core.simulation.read_models import SimulationReadModels
-            from ..core.readmodels.readmodel_ledger import provider_for
-            package_root = Path(__file__).resolve().parents[1]
-            b8_store = B8Store(package_root / "generation_two_b8.db")
-            entity_store = EntityStore(package_root / "generation_two_entities.db")
-            simulations = SimulationReadModels(SimStore(package_root / "generation_two_simulations.db"))
+            from ..core.readmodels.readmodel_ledger import provider_for, rebuild_from_store
+            from ..core.runtime.status import latest_candidate_id
+            from ..core.runtime.wiring import RuntimePaths
+            # One source of truth for the file names. Repeating the literals here is how a board
+            # ends up reading a different database than the controller writes, with no symptom
+            # other than an empty screen.
+            paths = RuntimePaths.anchored()
+            b8_store = B8Store(paths.b8)
+            entity_store = EntityStore(paths.entities)
+            simulations = SimulationReadModels(SimStore(paths.simulations))
             delegates = {
                 "control_tower": entity_store.control_tower_dto,
                 "workspace": entity_store.workspace_dto,
@@ -368,17 +415,65 @@ class CyberpunkGUI:
                 "simulation_campaign": simulations.simulation_campaign,
                 "evidence_packet": simulations.evidence_packet,
             }
-            real = provider_for(b8_store, delegates=delegates, updated_at=datetime.now(timezone.utc).isoformat())
-            return LiveReadModelProvider(real)
-        except Exception:
+            folded = rebuild_from_store(b8_store)
+            candidate_id = latest_candidate_id(folded)
+            self.alphaforge_stores = (b8_store, entity_store)
+            self.alphaforge_candidate_id = candidate_id
+            real = provider_for(
+                b8_store,
+                delegates=delegates,
+                candidate_id=candidate_id or None,
+                state=folded,
+                updated_at=datetime.now(timezone.utc).isoformat(),
+            )
+            return LiveReadModelProvider(real, candidate_id)
+        except Exception as failure:
             logger.exception("Failed to compose live AlphaForge provider")
-            from .alphaforge_ui.fixtures import FixtureReadModelProvider
-            # The marker stays. Blanking it makes the shell render "B8 read-model snapshot |
-            # Backend: READ-ONLY" over fixture numbers, which is the one state a reader cannot
-            # recover from: invented measurements presenting themselves as the control plane.
-            # A failed compose is fixture mode arrived at by accident, and it says so.
-            return FixtureReadModelProvider()
+            self.alphaforge_error = f"{type(failure).__name__}: {failure}"
+            from ..core.readmodels.provider import RealReadModelProvider
+            return LiveReadModelProvider(RealReadModelProvider())
+
+    def _runtime_status(self):
+        """The RUNTIME tab's one read. Nothing is cached, and a failure is a value, not a raise.
+
+        Fixture mode has no runtime to read, and saying so is the whole answer: inventing counts
+        here would be the fabricated production state the fixture marker exists to prevent.
+        """
+        from ..core.runtime.controller import OPEN_HUMAN_ITEMS
+        from ..core.runtime.status import runtime_status
+        from ..core.runtime.wiring import UNIMPLEMENTED_KINDS
+
+        if self.fixture_mode or self.generator is None:
+            return runtime_status(
+                not_composed="fixture/demo mode — no live runtime was composed",
+                open_human_items=OPEN_HUMAN_ITEMS,
+            )
+        stores = getattr(self, "alphaforge_stores", None)
+        b8_store, entity_store = stores if stores else (None, None)
+        return runtime_status(
+            b8=b8_store,
+            entities=entity_store,
+            candidate_id=getattr(self, "alphaforge_candidate_id", "") or None,
+            unhandled_job_kinds=UNIMPLEMENTED_KINDS,
+            open_human_items=OPEN_HUMAN_ITEMS,
+            composition_error=getattr(self, "alphaforge_error", ""),
+        )
     
+    def _configured_author(self) -> str:
+        """A name to prefill the research form with, or `""`.
+
+        `ALPHAFORGE_AUTHOR` first, then the WorldQuant account the session authenticated as. Both
+        are a *suggestion*: `human_author` refuses `agent:`, `bot:`, `model:`, `ai:` and `system:`
+        prefixes, the field stays editable, and the run cannot start without a name in it. The
+        prefill exists so the common case is not retyping an email address, not so a run can
+        acquire an author nobody typed — I4 is that the freeze names a human.
+        """
+        named = os.environ.get("ALPHAFORGE_AUTHOR", "").strip()
+        if named:
+            return named
+        credentials = getattr(self.credential_manager, "credentials", None)
+        return str(getattr(credentials, "username", "") or "")
+
     def _setup_logging(self):
         """Setup logging to GUI (both monitor panel and log terminal)"""
         class GUILogHandler(logging.Handler):

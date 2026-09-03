@@ -1,0 +1,521 @@
+"""START RESEARCH: the GUI's one control that begins an automated run.
+
+Deliberately a new tab rather than a screen inside `alphaforge_ui`. Starting research is
+automation; approving a submission is not, and `APPROVE_FINAL_SUBMISSION` is inert by design
+(B8.md §11.3). A start button placed among the approval screens would sit exactly where a human
+expects the irreversible control to be, and the two must never be reachable by the same muscle
+memory. Nothing in `alphaforge_ui/` is touched by this module, and there is no submit button in it.
+
+The split in this file is the whole design: `ResearchRun` holds every decision and touches no
+widget, `ResearchPanel` holds every widget and makes no decision. That is not tidiness — Tk is not
+thread-safe, a run takes minutes, and the run therefore happens on a worker thread. Anything the
+worker touches must be safe to touch off the main thread, so the worker touches only `ResearchRun`
+and hands results back through a `schedule` callable the panel binds to `root.after`.
+
+`ResearchRun` calls `core.runtime.run` — the same function `python3 -m core.runtime` and
+`tests/test_runtime_integration` call. One orchestration path, three entry points.
+"""
+
+from __future__ import annotations
+
+import threading
+import tkinter as tk
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+from tkinter import scrolledtext
+from typing import Any, Callable, Mapping
+
+from ..theme import COLORS, FONTS, STYLES
+
+IDLE = "IDLE"
+RUNNING = "RUNNING"
+FINISHED = "FINISHED"
+REFUSED = "REFUSED"
+CANCELLING = "CANCELLING"
+
+#: How many event names the panel keeps. A run emits one per stage per round and a human reads the
+#: last few; an unbounded list would grow for as long as the window is open.
+EVENT_LIMIT = 400
+
+#: `STYLES["label"]` on this panel's background. Merged rather than passed alongside a `bg=`
+#: keyword: `STYLES["label"]` already carries one, and `tk.Label(**STYLES["label"], bg=…)` is a
+#: duplicate-keyword `TypeError` at construction time — which no import check catches.
+PANEL_LABEL = {**STYLES["label"], "bg": COLORS["bg_panel"]}
+
+__all__ = [
+    "CANCELLING",
+    "EVENT_LIMIT",
+    "FINISHED",
+    "IDLE",
+    "REFUSED",
+    "RUNNING",
+    "ResearchPanel",
+    "ResearchRun",
+    "RunFields",
+]
+
+
+@dataclass(frozen=True)
+class RunFields:
+    """What the form collected, before anything has been validated.
+
+    A plain record of typed strings, kept separate from `ResearchInput` so the panel can be tested
+    without a runtime and so a refusal names the field a human typed rather than a constructor
+    argument three frames down.
+    """
+
+    hypothesis: str = ""
+    author: str = ""
+    expression: str = ""
+    region: str = ""
+    universe: str = ""
+    rationale: str = ""
+    max_rounds: str = ""
+    max_variants: str = ""
+    trial_budget: str = ""
+    use_models: bool = False
+
+    def problems(self) -> tuple[str, ...]:
+        """Every reason this form cannot start a run, in the order to fix them.
+
+        All of them, not the first: a human who fixes one field and presses start again to find
+        the next has been made to do the checking that this method exists to do once.
+        """
+        found: list[str] = []
+        if not self.hypothesis.strip():
+            found.append("a hypothesis is required; a run has to be a test of something")
+        if not self.author.strip():
+            found.append(
+                "a named human author is required to freeze the preregistration (I4);"
+                " an agent: or bot: prefix is refused"
+            )
+        if not self.expression.strip():
+            found.append(
+                "an expression is required: B4 declares WRITE_TEMPLATES and nothing implements"
+                " it, so there is no template writer to invent one"
+            )
+        for name, text in (
+            ("max rounds", self.max_rounds),
+            ("max variants", self.max_variants),
+            ("trial budget", self.trial_budget),
+        ):
+            if text.strip() and not _positive_int(text):
+                found.append(f"{name} must be a positive whole number, not {text.strip()!r}")
+        return tuple(found)
+
+
+def _positive_int(text: str) -> int | None:
+    try:
+        value = int(str(text).strip())
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 1 else None
+
+
+class ResearchRun:
+    """One run, on one worker thread, reporting through one `schedule` callable.
+
+    Holds no widget and imports no Tk. `schedule(fn)` is the only way anything reaches the main
+    thread, and the panel binds it to ``root.after(0, fn)``; a test binds it to a list and gets the
+    same sequence of updates without a display.
+
+    Everything the run needs is built *inside* the thread, `boot` included. SQLite connections are
+    thread-affine by default, so a runtime composed on the main thread and used on the worker is a
+    `ProgrammingError` waiting for the first query — and it would surface as a failed run rather
+    than as the wiring mistake it is.
+    """
+
+    def __init__(
+        self,
+        *,
+        schedule: Callable[[Callable[[], None]], None],
+        root_path: Path | None = None,
+        runner: Callable[..., Any] | None = None,
+        booter: Callable[..., Any] | None = None,
+    ) -> None:
+        self.schedule = schedule
+        self.root_path = root_path
+        #: Injected so a test can drive the state machine without a database. Production leaves
+        #: both `None` and the real `core.runtime` functions are imported at start time.
+        self._runner = runner
+        self._booter = booter
+        self.state = IDLE
+        self.problems: tuple[str, ...] = ()
+        self.events: deque[str] = deque(maxlen=EVENT_LIMIT)
+        self.event_count = 0
+        self.result: Any = None
+        self.error: str = ""
+        self._cancel = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+
+    # -- the state machine, as a caller sees it --------------------------------------------
+    @property
+    def live(self) -> bool:
+        return self.state in (RUNNING, CANCELLING)
+
+    def start(self, fields: RunFields, *, on_change: Callable[[], None] | None = None) -> bool:
+        """Begin a run, or record why not. Returns whether a thread was actually started.
+
+        Refuses while one is live. A second concurrent run would reserve against the same family
+        budget from two threads, and B5's reservation is idempotent per key rather than per caller,
+        so the second would either double-count or silently reuse the first's row.
+        """
+        with self._lock:
+            if self.live:
+                return False
+            problems = fields.problems()
+            if problems:
+                self.state = REFUSED
+                self.problems = problems
+                self._notify(on_change)
+                return False
+            self.state = RUNNING
+            self.problems = ()
+            self.result = None
+            self.error = ""
+            self.events.clear()
+            self.event_count = 0
+            self._cancel = threading.Event()
+            thread = threading.Thread(
+                target=self._work,
+                args=(fields, on_change),
+                name="alphaforge-research",
+                daemon=True,
+            )
+            self._thread = thread
+        thread.start()
+        self._notify(on_change)
+        return True
+
+    def cancel(self, *, on_change: Callable[[], None] | None = None) -> None:
+        """Ask the run to stop at its next checkpoint. Never kills the thread.
+
+        `run` reads `cancelled()` between rounds, so a cancel is honoured at a boundary where the
+        journal, the budget reservation and B7's write-ahead log are all consistent. Killing the
+        thread mid-POST would leave a submitted parent with nothing recording that it was sent.
+        """
+        if not self.live:
+            return
+        self._cancel.set()
+        self.state = CANCELLING
+        self._notify(on_change)
+
+    def _notify(self, on_change: Callable[[], None] | None) -> None:
+        if on_change is not None:
+            self.schedule(on_change)
+
+    def _record(self, name: str, on_change: Callable[[], None] | None) -> None:
+        """Called from the worker thread for every runtime event.
+
+        Appends to a `deque` and an `int` only. Both are safe here under CPython's GIL for the
+        single-writer, single-reader use this has, and neither is a widget — which is the property
+        that matters, because the alternative is a Tk call from the wrong thread.
+        """
+        self.events.append(str(name))
+        self.event_count += 1
+        self._notify(on_change)
+
+    def _work(self, fields: RunFields, on_change: Callable[[], None] | None) -> None:
+        """The worker thread's whole body. Every exception ends as a state, never as a traceback."""
+        try:
+            result = self._drive(fields, on_change)
+        except BaseException as failure:  # noqa: BLE001 - a dead thread with no message is worse
+            self.error = f"{type(failure).__name__}: {failure}"
+            self.state = REFUSED
+        else:
+            self.result = result
+            self.state = FINISHED
+        self._notify(on_change)
+
+    def _drive(self, fields: RunFields, on_change: Callable[[], None] | None) -> Any:
+        """Boot, then run. Imported here so importing this panel costs no database."""
+        from ...core.runtime import ResearchInput, RunLimits, boot, chain_factory_for, run
+
+        booter = self._booter or boot
+        runner = self._runner or run
+
+        def on_event(name: str, payload: Mapping[str, Any]) -> None:
+            self._record(name, on_change)
+
+        options: dict[str, Any] = {"on_event": on_event}
+        if self.root_path is not None:
+            options["root"] = self.root_path
+        runtime, startup = booter(**options)
+
+        limits = None
+        supplied = {
+            name: _positive_int(text)
+            for name, text in (
+                ("max_rounds", fields.max_rounds),
+                ("max_variants", fields.max_variants),
+            )
+            if _positive_int(text) is not None
+        }
+        if supplied:
+            limits = RunLimits(**supplied)
+
+        budget = _positive_int(fields.trial_budget)
+        request = ResearchInput(
+            hypothesis_text=fields.hypothesis.strip(),
+            author=fields.author.strip(),
+            economic_rationale=fields.rationale.strip(),
+            region=fields.region.strip(),
+            universe=fields.universe.strip(),
+            expression=fields.expression.strip(),
+            **({"trial_budget": budget} if budget is not None else {}),
+        )
+        chain_factory = None
+        if fields.use_models:
+            # Only the three advisory seats can consume this, and no key value reaches this
+            # module: `chain_factory_for` wraps B8's credential pool around each link and the
+            # pool holds a six-character fingerprint.
+            chain_factory = chain_factory_for(runtime.b8, worker="gui", on_event=on_event)
+        return runner(
+            request,
+            runtime=runtime,
+            startup=startup,
+            limits=limits,
+            chain_factory=chain_factory,
+            attempts=runtime.attempts,
+            on_event=on_event,
+            cancelled=self._cancel.is_set,
+        )
+
+    # -- what the panel renders -------------------------------------------------------------
+    def status_line(self) -> str:
+        """One line naming the state and, when there is one, the result's own summary."""
+        if self.state == IDLE:
+            return "IDLE — no run started"
+        if self.state == RUNNING:
+            last = self.events[-1] if self.events else "starting"
+            return f"RUNNING — {self.event_count} events, last: {last}"
+        if self.state == CANCELLING:
+            return f"CANCELLING — stopping at the next round boundary ({self.event_count} events)"
+        if self.state == REFUSED:
+            if self.error:
+                return f"REFUSED — {self.error}"
+            return f"REFUSED — {len(self.problems)} problem(s) with the form"
+        if self.result is not None:
+            return str(self.result.summary())
+        return self.state
+
+    def detail(self) -> str:
+        """The full report, rendered by the CLI's own renderer so both surfaces say one thing."""
+        if self.problems:
+            return "\n".join(f"- {problem}" for problem in self.problems)
+        if self.error:
+            return self.error
+        if self.result is None:
+            return "\n".join(self.events)
+        from ...core.runtime.__main__ import render
+
+        return render(self.result)
+
+
+class ResearchPanel:
+    """The tab. Owns the widgets and nothing else.
+
+    ``fixture_mode`` disables the control outright rather than hiding it. A hidden button leaves a
+    reader wondering whether the feature exists; a disabled one with "fixture mode" written next to
+    it says which of the two situations they are in — and the fixture provider's own
+    ``MOCK DATA — NOT CONNECTED TO CONTROL PLANE`` marker means a run started from here would write
+    real entities behind a display showing invented ones.
+    """
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        *,
+        fixture_mode: bool = False,
+        author: str = "",
+        root_path: Path | None = None,
+        run: ResearchRun | None = None,
+    ) -> None:
+        self.parent = parent
+        self.fixture_mode = bool(fixture_mode)
+        self.frame = tk.Frame(parent, **STYLES["frame"])
+        self.frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
+        self.run = run or ResearchRun(schedule=self._schedule, root_path=root_path)
+        self._vars: dict[str, tk.Variable] = {}
+        self._build(author)
+        self._refresh()
+
+    # -- the main-thread marshal ------------------------------------------------------------
+    def _schedule(self, action: Callable[[], None]) -> None:
+        """The only bridge from the worker thread to Tk, and it is one line for a reason.
+
+        `after(0, ...)` puts the call on the main loop's queue; calling a widget method directly
+        from the worker is undefined behaviour in Tk and shows up as an intermittent crash rather
+        than an error. `TclError` is swallowed because a window closed mid-run is not a fault.
+        """
+        try:
+            self.frame.after(0, action)
+        except tk.TclError:  # pragma: no cover - the window went away while a run was live
+            pass
+
+    # -- widgets ----------------------------------------------------------------------------
+    def _build(self, author: str) -> None:
+        tk.Label(
+            self.frame,
+            text="START RESEARCH",
+            font=FONTS["title"],
+            fg=COLORS["accent_cyan"],
+            bg=COLORS["bg_panel"],
+        ).pack(pady=(8, 2))
+        tk.Label(
+            self.frame,
+            text=(
+                "One hypothesis, driven to one of six terminal states. This starts automation."
+                "  Approving a submission is a separate, human-only step and is not on this tab."
+            ),
+            font=FONTS["small"],
+            fg=COLORS["text_secondary"],
+            bg=COLORS["bg_panel"],
+            wraplength=900,
+            justify=tk.LEFT,
+        ).pack(pady=(0, 8))
+
+        form = tk.Frame(self.frame, bg=COLORS["bg_panel"])
+        form.pack(fill=tk.X, padx=10)
+        self.hypothesis = scrolledtext.ScrolledText(
+            form, height=4, wrap=tk.WORD, **STYLES["entry"]
+        )
+        self._row(form, "Hypothesis", self.hypothesis, 0)
+        self._entry(form, "author", "Author (named human)", 1, initial=author)
+        self._entry(form, "expression", "Expression", 2)
+        self._entry(form, "region", "Region", 3)
+        self._entry(form, "universe", "Universe", 4)
+        self._entry(form, "rationale", "Economic rationale", 5)
+
+        bounds = tk.Frame(self.frame, bg=COLORS["bg_panel"])
+        bounds.pack(fill=tk.X, padx=10, pady=(6, 0))
+        for column, (key, label) in enumerate(
+            (("max_rounds", "Max rounds"), ("max_variants", "Max variants"), ("trial_budget", "Trial budget")),
+        ):
+            tk.Label(bounds, text=label, **PANEL_LABEL).grid(
+                row=0, column=column * 2, sticky="e", padx=(8, 4)
+            )
+            var = tk.StringVar(value="")
+            self._vars[key] = var
+            tk.Entry(bounds, textvariable=var, width=8, **STYLES["entry"]).grid(
+                row=0, column=column * 2 + 1, sticky="w"
+            )
+        self._build_controls()
+
+    def _row(self, form: tk.Misc, label: str, widget: tk.Misc, row: int) -> None:
+        tk.Label(form, text=label, **PANEL_LABEL).grid(
+            row=row, column=0, sticky="ne", padx=(0, 6), pady=2
+        )
+        widget.grid(row=row, column=1, sticky="ew", pady=2)
+        form.columnconfigure(1, weight=1)
+
+    def _entry(self, form: tk.Misc, key: str, label: str, row: int, *, initial: str = "") -> None:
+        var = tk.StringVar(value=initial)
+        self._vars[key] = var
+        self._row(form, label, tk.Entry(form, textvariable=var, **STYLES["entry"]), row)
+
+    def _build_controls(self) -> None:
+        controls = tk.Frame(self.frame, bg=COLORS["bg_panel"])
+        controls.pack(fill=tk.X, padx=10, pady=8)
+        self._vars["use_models"] = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            controls,
+            text="advisory models (3 seats; the other 6 stay deterministic)",
+            variable=self._vars["use_models"],
+            bg=COLORS["bg_panel"],
+            fg=COLORS["text_primary"],
+            selectcolor=COLORS["bg_secondary"],
+            activebackground=COLORS["bg_panel"],
+            activeforeground=COLORS["accent_cyan"],
+            font=FONTS["small"],
+        ).pack(side=tk.LEFT)
+        self.stop_button = tk.Button(
+            controls, text="STOP AT NEXT ROUND", command=self._on_stop, **STYLES["button"]
+        )
+        self.stop_button.pack(side=tk.RIGHT, padx=(6, 0))
+        self.start_button = tk.Button(
+            controls, text="▶ START RESEARCH", command=self._on_start, **STYLES["button"]
+        )
+        self.start_button.pack(side=tk.RIGHT)
+
+        self.status = tk.Label(
+            self.frame,
+            text="",
+            font=FONTS["default"],
+            fg=COLORS["accent_green"],
+            bg=COLORS["bg_panel"],
+            anchor="w",
+            wraplength=980,
+            justify=tk.LEFT,
+        )
+        self.status.pack(fill=tk.X, padx=10)
+        self.detail = scrolledtext.ScrolledText(
+            self.frame, height=16, wrap=tk.WORD, state=tk.DISABLED, **STYLES["entry"]
+        )
+        self.detail.pack(fill=tk.BOTH, expand=True, padx=10, pady=(4, 10))
+
+    # -- behaviour ---------------------------------------------------------------------------
+    def fields(self) -> RunFields:
+        """What the form currently holds. Reads widgets, so main thread only."""
+        return RunFields(
+            hypothesis=self.hypothesis.get("1.0", tk.END).strip(),
+            author=str(self._vars["author"].get()),
+            expression=str(self._vars["expression"].get()),
+            region=str(self._vars["region"].get()),
+            universe=str(self._vars["universe"].get()),
+            rationale=str(self._vars["rationale"].get()),
+            max_rounds=str(self._vars["max_rounds"].get()),
+            max_variants=str(self._vars["max_variants"].get()),
+            trial_budget=str(self._vars["trial_budget"].get()),
+            use_models=bool(self._vars["use_models"].get()),
+        )
+
+    def _on_start(self) -> None:
+        if self.fixture_mode:
+            self._show(
+                "REFUSED — fixture mode",
+                "The AlphaForge board is showing fixture data, so a real run started from here"
+                " would write real entities behind invented numbers. Launch without fixture mode.",
+            )
+            return
+        self.run.start(self.fields(), on_change=self._refresh)
+        self._refresh()
+
+    def _on_stop(self) -> None:
+        self.run.cancel(on_change=self._refresh)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        """Redraw from `ResearchRun`'s state. Idempotent, and the only writer of these widgets."""
+        live = self.run.live
+        self.start_button.config(state=tk.DISABLED if (live or self.fixture_mode) else tk.NORMAL)
+        self.stop_button.config(state=tk.NORMAL if live else tk.DISABLED)
+        if self.fixture_mode:
+            self._show("DISABLED — fixture mode; the board is not connected to the control plane", "")
+            return
+        colour = {
+            IDLE: COLORS["text_secondary"],
+            RUNNING: COLORS["accent_cyan"],
+            CANCELLING: COLORS["warning"],
+            REFUSED: COLORS["error"],
+        }.get(self.run.state, COLORS["accent_green"])
+        self.status.config(fg=colour)
+        self._show(self.run.status_line(), self.run.detail())
+
+    def _show(self, status: str, detail: str) -> None:
+        self.status.config(text=status)
+        self.detail.config(state=tk.NORMAL)
+        self.detail.delete("1.0", tk.END)
+        self.detail.insert("1.0", detail)
+        self.detail.config(state=tk.DISABLED)
+
+
+
+
+
+
+
+
+
