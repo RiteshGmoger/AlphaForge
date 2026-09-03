@@ -332,10 +332,18 @@ class CyberpunkGUI:
         # Deliberately its own tab and deliberately not inside ALPHAFORGE. Starting research is
         # automation; approving a submission is an irreversible human act that stays inert by
         # design (B8 §11.3). One must never sit where the muscle memory for the other lands.
+        #
+        # `session=` is what makes a run from here able to reach the platform at all. This window
+        # authenticated one during login and, until now, never handed it to the runtime — so B7's
+        # six job kinds stayed unregistered and every run started here stopped at
+        # `NO_PLATFORM_BOUNDARY`, while the WORKFLOW tab beside it submitted simulations over the
+        # same session. `get_session()` is read through `getattr` because a fixture-mode window has
+        # no credential manager to ask, and `None` there is the correct answer rather than an error.
         self.research_panel = ResearchPanel(
             self.notebook,
             fixture_mode=self.fixture_mode,
             author=self._configured_author(),
+            session=self._authenticated_session(),
         )
         self.notebook.add(self.research_panel.frame, text="🔬 RESEARCH")
 
@@ -473,6 +481,26 @@ class CyberpunkGUI:
             return named
         credentials = getattr(self.credential_manager, "credentials", None)
         return str(getattr(credentials, "username", "") or "")
+
+    def _authenticated_session(self):
+        """The session this window logged in with, or `None` — never a new login.
+
+        Read through `getattr` and a swallowed exception because this is called while the notebook
+        is being built: a fixture-mode window has no credential manager, and a manager that has not
+        authenticated returns `None` of its own accord. Both are states the RESEARCH tab reports
+        (`platform link: OFFLINE`), so neither is worth failing UI construction over.
+
+        Deliberately the *same* object the generation-one miner uses rather than a second login.
+        `core/runtime/platform.py::resolve_session` documents why: a second authentication spends a
+        request against the same account for a session this process already holds, and how many
+        concurrent sessions the platform tolerates is undocumented — finding out would be the
+        platform-limit probing §11 forbids.
+        """
+        try:
+            return self.credential_manager.get_session()
+        except Exception as failure:  # noqa: BLE001 - no session is an answer, not a UI failure
+            logger.debug("no authenticated session for the research tab: %s", failure)
+            return None
 
     def _setup_logging(self):
         """Setup logging to GUI (both monitor panel and log terminal)"""

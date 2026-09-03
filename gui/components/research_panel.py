@@ -75,6 +75,11 @@ class RunFields:
     max_variants: str = ""
     trial_budget: str = ""
     use_models: bool = False
+    #: Load the empirical decay prior for `family_historian`, a **binding** seat. Off by default
+    #: and the checkbox says why: it lowers every candidate's selection-adjusted Sharpe using a
+    #: within-sample proxy, so it can cost a grade, and `core.runtime.calibration` argues that a
+    #: choice like that belongs to the account owner rather than to a default.
+    empirical_decay: bool = False
 
     def problems(self) -> tuple[str, ...]:
         """Every reason this form cannot start a run, in the order to fix them.
@@ -131,11 +136,22 @@ class ResearchRun:
         *,
         schedule: Callable[[Callable[[], None]], None],
         root_path: Path | None = None,
+        session: Any = None,
         runner: Callable[..., Any] | None = None,
         booter: Callable[..., Any] | None = None,
     ) -> None:
         self.schedule = schedule
         self.root_path = root_path
+        #: The window's own authenticated WorldQuant session, or `None`. Held rather than
+        #: re-authenticated: `platform.resolve_session(session=…)` documents why — a second login
+        #: spends a request against the same account for a session this process already has, and
+        #: how many concurrent sessions WorldQuant tolerates is undocumented, so finding out would
+        #: be platform-limit probing. Shared across threads deliberately and safely: the runtime
+        #: only calls `get`/`post`/`request` on it (`Quartermaster` holds it and mutates nothing),
+        #: `requests`' connection pool and cookie jar are both lock-protected, and the
+        #: generation-one miner on the WORKFLOW tab already uses this same object from its own
+        #: worker threads.
+        self.session = session
         #: Injected so a test can drive the state machine without a database. Production leaves
         #: both `None` and the real `core.runtime` functions are imported at start time.
         self._runner = runner
@@ -146,6 +162,12 @@ class ResearchRun:
         self.event_count = 0
         self.result: Any = None
         self.error: str = ""
+        self.link_note: str = ""
+        #: `calibration_note` for the prior this run's family historian actually held. Recorded
+        #: whichever way the checkbox went, because the seat is binding: a reviewer reading an
+        #: adjusted Sharpe cannot tell a family-size penalty from that penalty times an empirical
+        #: proxy, and the two produce different grades from the same candidate.
+        self.calibration_note: str = ""
         self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -175,6 +197,8 @@ class ResearchRun:
             self.problems = ()
             self.result = None
             self.error = ""
+            self.link_note = ""
+            self.calibration_note = ""
             self.events.clear()
             self.event_count = 0
             self._cancel = threading.Event()
@@ -232,6 +256,8 @@ class ResearchRun:
     def _drive(self, fields: RunFields, on_change: Callable[[], None] | None) -> Any:
         """Boot, then run. Imported here so importing this panel costs no database."""
         from ...core.runtime import ResearchInput, RunLimits, boot, chain_factory_for, run
+        from ...core.runtime.calibration import calibration_note
+        from ...core.runtime.platform import link_note, resolve_session
 
         booter = self._booter or boot
         runner = self._runner or run
@@ -246,7 +272,32 @@ class ResearchRun:
         options: dict[str, Any] = {"on_event": on_event, "sweeps": True}
         if self.root_path is not None:
             options["root"] = self.root_path
+        if fields.empirical_decay:
+            options["empirical_decay"] = True
+
+        # The window authenticated a session before this tab existed, and until now nothing handed
+        # it to the runtime — which is why every run started from here was offline and stopped at
+        # `NO_PLATFORM_BOUNDARY` while the WORKFLOW tab beside it was submitting simulations.
+        # `resolve_session(session=…)` classifies rather than re-authenticates, so the note below
+        # is a state a human can read and not a boolean they have to interpret.
+        link = resolve_session(session=self.session, offline=self.session is None)
+        self.link_note = link_note(link)
+        if link.connected:
+            options["session"] = link.session
         runtime, startup = booter(**options)
+
+        # Recorded either way, refused only when the checkbox asked for a discount that is not in
+        # force. The CLI refuses the same combination for the same reason: an operator who asked
+        # for a stricter binding seat and silently got the looser one would read a grade computed
+        # under rules they did not choose, and the looser number is the flattering one.
+        report = getattr(runtime, "calibration", None)
+        if report is not None:
+            self.calibration_note = calibration_note(report)
+            if fields.empirical_decay and not report.applied:
+                raise RuntimeError(
+                    f"the empirical decay prior was requested and is not in force"
+                    f" ({report.state}): {report.detail}"
+                )
 
         limits = None
         supplied = {
@@ -305,8 +356,27 @@ class ResearchRun:
             return str(self.result.summary())
         return self.state
 
+    def provenance(self) -> str:
+        """The two facts that decide what this run's numbers mean, on every path including a crash.
+
+        Kept out of :meth:`detail` and given its own line deliberately. A refusal's detail is the
+        exception message and nothing else — a reader looking at ``RuntimeError: no platform
+        gateway`` needs that sentence unpadded — but that is exactly the failure where "this window
+        never had a session" is the explanation, so the link state cannot live only on the paths
+        that reached a verdict. The decay prior is here for the same reason one step later: the same
+        candidate clears a different rung depending on which multiplier the binding seat held.
+
+        Empty before a run starts, because nothing has been resolved yet and a blank line is more
+        honest than a guess at what the next run will find.
+        """
+        return "\n".join(note for note in (self.link_note, self.calibration_note) if note)
+
     def detail(self) -> str:
-        """The full report, rendered by the CLI's own renderer so both surfaces say one thing."""
+        """The full report, rendered by the CLI's own renderer so both surfaces say one thing.
+
+        Provenance is :meth:`provenance`'s job, not this one's: a refusal here reads as its own
+        message with nothing wrapped around it.
+        """
         if self.problems:
             return "\n".join(f"- {problem}" for problem in self.problems)
         if self.error:
@@ -335,13 +405,16 @@ class ResearchPanel:
         fixture_mode: bool = False,
         author: str = "",
         root_path: Path | None = None,
+        session: Any = None,
         run: ResearchRun | None = None,
     ) -> None:
         self.parent = parent
         self.fixture_mode = bool(fixture_mode)
         self.frame = tk.Frame(parent, **STYLES["frame"])
         self.frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
-        self.run = run or ResearchRun(schedule=self._schedule, root_path=root_path)
+        self.run = run or ResearchRun(
+            schedule=self._schedule, root_path=root_path, session=session
+        )
         self._vars: dict[str, tk.Variable] = {}
         self._build(author)
         self._refresh()
@@ -435,6 +508,18 @@ class ResearchPanel:
             activeforeground=COLORS["accent_cyan"],
             font=FONTS["small"],
         ).pack(side=tk.LEFT)
+        self._vars["empirical_decay"] = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            controls,
+            text="empirical decay prior (binding seat; stricter grades)",
+            variable=self._vars["empirical_decay"],
+            bg=COLORS["bg_panel"],
+            fg=COLORS["text_primary"],
+            selectcolor=COLORS["bg_secondary"],
+            activebackground=COLORS["bg_panel"],
+            activeforeground=COLORS["accent_cyan"],
+            font=FONTS["small"],
+        ).pack(side=tk.LEFT, padx=(12, 0))
         self.stop_button = tk.Button(
             controls, text="STOP AT NEXT ROUND", command=self._on_stop, **STYLES["button"]
         )
@@ -455,6 +540,20 @@ class ResearchPanel:
             justify=tk.LEFT,
         )
         self.status.pack(fill=tk.X, padx=10)
+        # `ResearchRun.provenance` — the platform link and the decay prior, on their own line
+        # because they belong to every path including a crash. Secondary colour: they are context
+        # for the numbers below rather than a state of their own.
+        self.provenance = tk.Label(
+            self.frame,
+            text="",
+            font=FONTS["small"],
+            fg=COLORS["text_secondary"],
+            bg=COLORS["bg_panel"],
+            anchor="w",
+            wraplength=980,
+            justify=tk.LEFT,
+        )
+        self.provenance.pack(fill=tk.X, padx=10)
         self.detail = scrolledtext.ScrolledText(
             self.frame, height=16, wrap=tk.WORD, state=tk.DISABLED, **STYLES["entry"]
         )
@@ -474,6 +573,7 @@ class ResearchPanel:
             max_variants=str(self._vars["max_variants"].get()),
             trial_budget=str(self._vars["trial_budget"].get()),
             use_models=bool(self._vars["use_models"].get()),
+            empirical_decay=bool(self._vars["empirical_decay"].get()),
         )
 
     def _on_start(self) -> None:
@@ -506,10 +606,11 @@ class ResearchPanel:
             REFUSED: COLORS["error"],
         }.get(self.run.state, COLORS["accent_green"])
         self.status.config(fg=colour)
-        self._show(self.run.status_line(), self.run.detail())
+        self._show(self.run.status_line(), self.run.detail(), self.run.provenance())
 
-    def _show(self, status: str, detail: str) -> None:
+    def _show(self, status: str, detail: str, provenance: str = "") -> None:
         self.status.config(text=status)
+        self.provenance.config(text=provenance)
         self.detail.config(state=tk.NORMAL)
         self.detail.delete("1.0", tk.END)
         self.detail.insert("1.0", detail)

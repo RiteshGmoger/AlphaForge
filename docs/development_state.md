@@ -73,12 +73,12 @@ other. So this was a wiring job, and it is recorded as a layer rather than as a 
 `docs/backend/INDEX.md` has no B9 and no "orchestration" entry, and inventing a subsystem to
 hold a wiring job would add a part the build never asked for.
 
-Fourteen modules under `core/runtime/`, named that rather than `core/orchestration/` because the
+Fifteen modules under `core/runtime/`, named that rather than `core/orchestration/` because the
 latter is occupied by generation-one's `ResearchOrchestrator` (764 lines, still called from
 `enhanced_template_generator_v3.py`, `simulator_tester.py` and `sleep_mode.py`, untouched
 here). Nine landed with the layer itself. `wiring.py` is the composition root: every store
-anchored at one root regardless of
-CWD, the handlers registered in order, `readmodel_ledger.startup()` and
+anchored at one root regardless of CWD, the handlers registered in order,
+`readmodel_ledger.startup()` and
 `fields.service.startup_reconcile()` both called, and a `WiringReport` that names what has no
 handler. `intake.py` writes the entity chain in `PARENT_TYPES` order with real
 `config_hash`/`rule_bundle_hash` values and a named human author for the freeze.
@@ -104,7 +104,8 @@ chain, feeding each refusal reason back as `ProposalAttempt` rather than retryin
 the operator vocabulary from `constants/operatorRAW.json`, already in the repository.
 `platform.py` is the session seam for a real platform boundary, `provider_probe.py` bounds a
 liveness probe per gateway and model, and `watch.py` is the Sentinel's missing caller — all three
-described below.
+described below. The fifteenth, `calibration.py`, is the caller `calibration_prior` never had; it
+is described with D17 below.
 
 The council's nine seats are split by invariant I1 and the split is enforced at construction by
 `Seat.__post_init__`, not by review. The four binding seats — `defender`,
@@ -200,12 +201,52 @@ of the repository. `build_board` still has no caller anywhere. B7's six and B8's
 remain **open with unassigned owners**; the runtime layer reaches `HUMAN_DECISION_REQUIRED` and
 stops rather than deciding them.
 
-Two defects are open and named. **D1/D2**: no production caller passes an authenticated `session`
-into `build_runtime`, so the GUI's live session cannot reach the runtime it launches;
-`core/runtime/platform.py` is the seam and the callers are not yet changed. **D17**:
-`calibration_prior` has no production caller anywhere, so `FamilyHistorian._decay()` always
-returns `(1.0, "none")` and the empirical decay B5 parses never reaches the binding historian
-seat. The fix is a composition seam with `decay_source` surfaced, not a queue kind.
+Three defects were open at the previous checkpoint and all three are now closed, in the same
+shape each was diagnosed. **D1/D2**: no production caller passed an authenticated `session` into
+`build_runtime`, so B7's six kinds stayed unregistered and every run started from a GUI window
+that *was* logged in still stopped at `NO_PLATFORM_BOUNDARY`. `core/runtime/platform.py` is the
+seam and both callers now use it — the CLI through an opt-in `--connect` (with `--offline`,
+`--check-platform`, and a refusal by name for `--connect --dry-run`, because a dry run posts
+nothing and a flag that silently does nothing is how a human comes to believe their credentials
+were tested), and the GUI by handing `ResearchPanel` the session the window already holds rather
+than authenticating a second one. Sharing that `requests.Session` across threads was checked
+rather than assumed: nothing under `core/quartermaster/`, `core/simulation/` or `core/fields/`
+assigns `session.headers`, `session.auth` or cookies, `Quartermaster` only calls
+`request`/`post`/`get`, and how many concurrent sessions the platform tolerates is undocumented —
+so finding out would be the platform-limit probing §11 forbids. Neither surface falls back: a
+`--connect` that establishes nothing is refused with the link state and whether the next step is a
+person or a retry, and the link note goes to stderr on every invocation so `--json` stays one
+document.
+
+**D17**: `FamilyHistorian.__init__` had taken `calibration_prior=` since B5, `_decay` knew how to
+read it, `FamilyAdjustment` carried `decay_factor` and `decay_source` — and nothing in the
+repository ever passed one, so a **binding** council seat multiplied every candidate's Sharpe by
+exactly `1.0` and reported `decay_source="none"` while the corpus the discount was designed
+around sat parsed and tested in `core/governance/calibration_seed.py`. `core/runtime/calibration.py`
+is the caller: `load_calibration` returns a `CalibrationReport` in one of five states, `Runtime`
+carries it, and `controller.py` hands `prior` to the seat. `empirical_decay` was extracted as a
+public function in `core/governance/family_historian.py` so the composition root can report the
+factor without re-deciding which of the prior's two medians wins — two implementations of that
+choice would be two answers to a question with one correct answer.
+
+It is **off by default, and that is a governance decision rather than caution.** The measured
+figure is real — 57 records, 57 with an annual Sharpe series, `annual_sharpe_decay_median =
+0.9031705227077979` — but `os_is_ratio_median` is `None`, because the export carries the
+platform's `OS/IS Ratio` column as a header with no numbers. So what is available is a within-in-
+sample later/earlier Sharpe ratio, which `calibration_seed.annual_sharpe_decay`'s own docstring
+refuses to call the same statistic, and applying a proxy to a binding seat lowers every
+candidate's selection-adjusted Sharpe by about 10% — enough to cost a grade against the ladder's
+own rung. A choice like that belongs to the person whose account it is: `--empirical-decay` and a
+GUI checkbox are how they make it, and both surfaces print `calibration_note` either way, with the
+prior's own limitations underneath, because `decay_source` must never be blank. Asking for the
+prior and not getting one — absent corpus, unreadable corpus, or a corpus that honestly carries no
+median — is **refused** rather than downgraded to no discount: an operator who asked for the
+stricter seat and silently got the looser one would read a grade computed under rules they did not
+choose, and the looser number is the flattering one. No hard-coded median and no fallback figure
+appears anywhere in the module, for the reason `core/tracking/decay.py` states about this same
+prior: one invented to fill the gap would be indistinguishable from a measured one.
+`core/readmodels/provider.py`'s `empirical_os_prior` stays deliberately empty for the same reason
+its own comment gives.
 
 Two storage-reading defects were found by the tests that cover this seam and fixed in the same
 change: `Path("")` is `Path(".")`, so a store with no configured path measured the working
