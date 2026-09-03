@@ -73,10 +73,11 @@ other. So this was a wiring job, and it is recorded as a layer rather than as a 
 `docs/backend/INDEX.md` has no B9 and no "orchestration" entry, and inventing a subsystem to
 hold a wiring job would add a part the build never asked for.
 
-Nine modules under `core/runtime/`, named that rather than `core/orchestration/` because the
+Fourteen modules under `core/runtime/`, named that rather than `core/orchestration/` because the
 latter is occupied by generation-one's `ResearchOrchestrator` (764 lines, still called from
 `enhanced_template_generator_v3.py`, `simulator_tester.py` and `sleep_mode.py`, untouched
-here). `wiring.py` is the composition root: every store anchored at one root regardless of
+here). Nine landed with the layer itself. `wiring.py` is the composition root: every store
+anchored at one root regardless of
 CWD, the handlers registered in order, `readmodel_ledger.startup()` and
 `fields.service.startup_reconcile()` both called, and a `WiringReport` that names what has no
 handler. `intake.py` writes the entity chain in `PARENT_TYPES` order with real
@@ -93,6 +94,17 @@ because the repository defines none. `result.py` reports exactly six terminal st
 `QUALIFIED_RESULT`, `BEST_AVAILABLE_RESULT`, `INCONCLUSIVE`, `BUDGET_EXHAUSTED`,
 `HUMAN_DECISION_REQUIRED`, `SYSTEM_BLOCKED`. `council_plan.py`, `providers.py` and `status.py`
 are described below.
+
+Five more modules closed the gap between "a human names the expression" and "the system finds
+one". `discovery.py` drives B6's implemented pair — `REFRESH_CATALOGUE_SNAPSHOT` then
+`RUN_FIELD_FUNNEL` — so the field set comes from the catalogue rather than from the caller, and
+`scope_from` narrows a `ResearchScope` out of the frozen preregistration instead of a literal.
+`proposer.py` writes and repairs candidate expressions in-process through the existing model
+chain, feeding each refusal reason back as `ProposalAttempt` rather than retrying blind; it reads
+the operator vocabulary from `constants/operatorRAW.json`, already in the repository.
+`platform.py` is the session seam for a real platform boundary, `provider_probe.py` bounds a
+liveness probe per gateway and model, and `watch.py` is the Sentinel's missing caller — all three
+described below.
 
 The council's nine seats are split by invariant I1 and the split is enforced at construction by
 `Seat.__post_init__`, not by review. The four binding seats — `defender`,
@@ -125,8 +137,10 @@ seam: the real `candidate_id` is passed (the board previously reported the fixtu
 composition failure is now reported instead of degrading silently to an empty provider, and the
 status view was added. `FixtureReadModelProvider` and its `MOCK DATA` marker are untouched.
 
-Verification at this checkpoint. Full suite `4516 passed, 1 skipped` (the plan's floor was
-4,237); `python3 -m compileall -q core gui tests scripts` clean; `git diff --check` clean.
+Verification at this checkpoint. Full suite `4722 passed, 1 skipped` (the plan's floor was
+4,237; the three gate scripts' `min_passed` floor was raised 4700 → 4722 in the same change that
+added `tests/test_runtime_watch.py`'s 22); `python3 -m compileall -q core gui tests scripts`
+clean; `git diff --check` clean.
 `scripts/b8_review_gate.py --quick` all five steps pass — `inventory` 19 modules,
 `frozen_paths` 11 files digest matching, `test_tree` one added file and no non-B8 test
 modified, `expanded` 18, `focused` 1277. `b6_review_gate.py --quick` 62 + 344;
@@ -136,21 +150,67 @@ own function with scripted platform responses and no network, and `tests/test_ru
 (94 tests) which covers the four surfaces. One of those 94 runs `python3 -m core.runtime` in a
 subprocess, because `core.queue.job_kinds._HANDLERS` is module-level state: "fifteen kinds have
 no handler" is a property of a whole interpreter, so it is only assertable in a process nothing
-else has registered into. Neither test module is a `test_b6_*`/`test_b7_*`/`test_b8_*` module,
+else has registered into. `tests/test_runtime_watch.py` proves the sweep seam in three groups —
+what it reads, what it writes, and what it refuses to act on — including that a registered
+handler is actually driven: one enqueue, one pump, a `COMPLETED` row and a non-empty
+`open_findings()`. Neither module is a `test_b6_*`/`test_b7_*`/`test_b8_*` module,
 so no evidence-map row was owed and none of the three maps changed.
 
-Open at this checkpoint, and not closed by a green suite. Nine of B4's eighteen declared job
-kinds have no handler anywhere — `SCOUT_FIELDS`, `SCOUT_RULES`, `WRITE_TEMPLATES`,
-`REPAIR_TEMPLATE`, `RUN_COUNCIL_SEAT`, `RUN_GATE`, `SENTINEL_SWEEP`,
-`RECOMPUTE_FAMILY_ADJUSTMENT`, `SEED_CALIBRATION`. A composition built without a platform
+Open at this checkpoint, and not closed by a green suite. Eight of B4's eighteen declared job
+kinds have no handler anywhere, and each has a ruling rather than a plan. `SCOUT_FIELDS` is
+superseded by B6's `REFRESH_CATALOGUE_SNAPSHOT` + `RUN_FIELD_FUNNEL`, both implemented and now
+driven by `core/runtime/discovery.py`. `SCOUT_RULES` would need an endpoint outside the four
+documented reads; the operator list is `constants/operatorRAW.json`, already in the repository
+and read by `core/runtime/proposer.py`. `WRITE_TEMPLATES` and `REPAIR_TEMPLATE` are done
+in-process by that same proposer, because `enqueue` JSON-dumps its payload and a live model chain
+cannot travel in one — `ProposalAttempt` feeds each refusal reason straight back to the model.
+`RUN_COUNCIL_SEAT` is the same argument with nine live callables: `CouncilPlan` already bounds
+them with `workers=` and `timeout_seconds`, and a verdict needs all nine outcomes together.
+`RUN_GATE` is deterministic and takes microseconds; putting it behind a retryable job would
+invite "retry until pass". `RECOMPUTE_FAMILY_ADJUSTMENT` is called synchronously from the
+authoritative attempt ledger, so a queued recompute would write a staler number, and B5 §23.5's
+own caveat warns against adding a checkpointing job while B4's checkpoint defect is open.
+`SEED_CALIBRATION` parses a corpus in milliseconds — but ruling on it surfaced a real defect,
+recorded below.
+
+The ninth, `SENTINEL_SWEEP`, was **needed and is now implemented** in `core/runtime/watch.py`.
+`sweep_and_record` existed, `runtime/status.py` projected `sn_finding` through
+`B8Store.open_findings`, and nothing wrote that table — so a status screen showing "no findings"
+could not tell a healthy system from an unwatched one, which is the same failure `BASELINE_ABSENT`
+exists to prevent one level down. The reader lives on the runtime side of the line because it
+imports `JobStore`, `SimStore` and `B8Store`, which `core/sentinel/` may not; §40.2's check C
+still proves the sweep itself holds no writer. Four of six watches get real readings plus one of
+four rates; `RETRY_STORM`, `LEASE_CHURN` and the slot watch are named in `Readings.unmeasured`
+with the reason rather than handed a `None` count, because a column that was never in the schema
+is absent every sweep and an `ELEVATED` `MEASUREMENT_FAILED` row every sweep forever would bury
+the findings the table exists to surface. Registration is opt-in — `build_runtime(sweeps=True)`,
+set by the CLI on a real run and by the GUI's worker, declined on `--dry-run` because a dry run
+turns no pump and a bound handler nothing calls is the defect this seam removes. The controller
+enqueues one sweep per round, conditional on `has_handler` rather than a second flag that could
+disagree with the first, and the round's own pump drains it. The sweep's `PAUSE_QUEUE` /
+`RELEASE_SLOT` requests stay requests: checklist item 49 is "the Sentinel detects; it never
+acts", so `refuse_to_act` remains reachable and uncalled.
+
+`ensure_enqueuable` refuses every unhandled kind, which is the honest state — a stub would be a
+fabricated capability — and it is why the CLI requires `--expression` rather than generating a
+template through the unimplemented `WRITE_TEMPLATES`. A composition built without a platform
 boundary registers only B6's three, so a `--dry-run` report names fifteen; that figure is a
-property of the composition, and `WiringReport.unhandled` is a property of the interpreter,
-not of the repository. `ensure_enqueuable` refuses every unhandled kind, which is the honest
-state — a stub would be a fabricated capability — and it is why the CLI requires
-`--expression` rather than generating a template through the unimplemented `WRITE_TEMPLATES`.
-`build_board` still has no caller anywhere. B7's six and B8's §36 items 13–17 remain **open
-with unassigned owners**; the runtime layer reaches `HUMAN_DECISION_REQUIRED` and stops rather
-than deciding them.
+property of the composition, and `WiringReport.unhandled` is a property of the interpreter, not
+of the repository. `build_board` still has no caller anywhere. B7's six and B8's §36 items 13–17
+remain **open with unassigned owners**; the runtime layer reaches `HUMAN_DECISION_REQUIRED` and
+stops rather than deciding them.
+
+Two defects are open and named. **D1/D2**: no production caller passes an authenticated `session`
+into `build_runtime`, so the GUI's live session cannot reach the runtime it launches;
+`core/runtime/platform.py` is the seam and the callers are not yet changed. **D17**:
+`calibration_prior` has no production caller anywhere, so `FamilyHistorian._decay()` always
+returns `(1.0, "none")` and the empirical decay B5 parses never reaches the binding historian
+seat. The fix is a composition seam with `decay_source` surfaced, not a queue kind.
+
+Two storage-reading defects were found by the tests that cover this seam and fixed in the same
+change: `Path("")` is `Path(".")`, so a store with no configured path measured the working
+directory's size as a database's, and `exists()` accepted a directory where only `is_file()` is a
+database. Both now read `None` with a stated reason, which is what `None` is reserved for.
 
 ## B4 Checkpoint — 2026-08-25
 

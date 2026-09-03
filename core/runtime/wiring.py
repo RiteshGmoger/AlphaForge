@@ -51,6 +51,7 @@ from ..queue.worker import QueueWorker
 __all__ = [
     "B6_COLLABORATOR_KEYWORD",
     "DB_NAMES",
+    "OPTIONAL_KINDS",
     "PACKAGE_ROOT",
     "UNIMPLEMENTED_KINDS",
     "Runtime",
@@ -92,9 +93,17 @@ DB_NAMES: Mapping[str, str] = {
     "fields": "generation_two_fields.db",
 }
 
-#: The nine kinds B4 declares and nothing implements, as of this commit. Kept as data so
+#: The nine kinds a **default** composition leaves without a handler. Kept as data so
 #: :attr:`WiringReport.unhandled` is a comparison against a written expectation rather than
 #: whatever the registry happened to contain.
+#:
+#: Eight of the nine have no implementation anywhere — `docs/development_state.md`'s runtime
+#: checkpoint records the ruling on each, and the short form is that seven are done in-process by a caller that holds
+#: something a JSON payload cannot carry (a model chain, nine live seats, a deterministic gate
+#: that takes microseconds) and one would need an endpoint outside the documented read surface.
+#: The ninth, ``SENTINEL_SWEEP``, *is* implemented — see :mod:`core.runtime.watch` — and is
+#: listed here because it stays unregistered unless a caller asks for it by name. See
+#: :attr:`OPTIONAL_KINDS`.
 UNIMPLEMENTED_KINDS: tuple[str, ...] = (
     "SCOUT_FIELDS",
     "SCOUT_RULES",
@@ -106,6 +115,15 @@ UNIMPLEMENTED_KINDS: tuple[str, ...] = (
     "RECOMPUTE_FAMILY_ADJUSTMENT",
     "SEED_CALIBRATION",
 )
+
+#: Implemented, and off unless asked for. Registering `SENTINEL_SWEEP` is what makes
+#: `ensure_enqueuable` accept one, and a sweep reads every queue row, every open quarantine and
+#: every database file, then **writes** findings and baselines to `B8Store`. `build_runtime`'s
+#: contract is that nothing here runs; acquiring a capability that writes on the next queue turn
+#: is a decision for the process that will also decide how often it turns — B8 §28 puts a floor
+#: under the interval for the same reason. The GUI's read-model builder wants stores, not a
+#: monitor, so the default is off and `boot(sweeps=True)` is how a running process opts in.
+OPTIONAL_KINDS: tuple[str, ...] = ("SENTINEL_SWEEP",)
 
 #: B6's three kinds and the keyword each handler takes its collaborator under. The handlers
 #: fall back to ``payload.get(<name>)``, which cannot work in a running process: `enqueue`
@@ -530,6 +548,7 @@ def register_handlers(
     auditor: Any,
     jobs: Any | None = None,
     b7_kinds: tuple[str, ...] | None = None,
+    watch: Any | None = None,
 ) -> WiringReport:
     """Fill B4's registry, and report exactly what that process can now run.
 
@@ -543,6 +562,12 @@ def register_handlers(
     B7 goes through `register_all`, which refuses to register `SUBMIT_BATCH` with
     ``requires_quartermaster=False``. Neither registrar is bypassed, so the one path that
     spends quota cannot be wired around B3 from here either.
+
+    ``watch`` is a `runtime.watch.WatchSources` — four read-only handles — and supplying it
+    registers `SENTINEL_SWEEP`. It is the narrowest thing that can do the job: the sweep reads
+    B4's rows, B7's quarantines, the database files and B8's backoff table, and holds no
+    Quartermaster, no budget gate and no write path. Absent, the kind stays unhandled and
+    `ensure_enqueuable` refuses it, which is the same honest refusal as the other eight.
     """
     before = tuple(kind for kind in job_kinds.SUPPORTED_JOB_KINDS if job_kinds.has_handler(kind))
     bound = bind_b6_handlers(catalogue=catalogue, funnel=funnel, auditor=auditor)
@@ -559,6 +584,12 @@ def register_handlers(
         from ..simulation.jobs import register_all
 
         registered.extend(register_all(jobs, kinds=b7_kinds))
+    if watch is not None:
+        from .watch import register_sentinel_handler
+
+        registered.extend(
+            register_sentinel_handler(job_kinds.register_handler, sources=watch)
+        )
 
     handled = frozenset(registered) | frozenset(before)
     return WiringReport(
@@ -619,6 +650,7 @@ def build_runtime(
     on_event: Callable[[str, Mapping[str, Any]], None] | None = None,
     b7_kinds: tuple[str, ...] | None = None,
     register: bool = True,
+    sweeps: bool = False,
 ) -> Runtime:
     """Build the seven stores and the five collaborators, and bind the handlers.
 
@@ -644,6 +676,12 @@ def build_runtime(
     ``quartermaster_db_path``: `core/multiple_testing/budget_tracker.py:96` records why, and
     it is I3 again — *"without it this tracker reports only the locally recorded half of the
     search and understates every family"*.
+
+    ``sweeps`` registers `SENTINEL_SWEEP` against this runtime's own four read handles. Off by
+    default and for a stated reason — :attr:`OPTIONAL_KINDS` carries it: a sweep writes findings,
+    and a builder documented as *"nothing here runs"* should not hand every caller a capability
+    that writes on the next queue turn. A process that means to monitor says so, and then also
+    owns the interval.
     """
     from ..b8_store import B8Store
     from ..entities.store import EntityStore
@@ -658,6 +696,7 @@ def build_runtime(
     from ..simulation.sim_store import SimStore
     from ..simulation.submission_journal import SubmissionJournal
     from ..simulation.unknown_state import Quarantine
+    from .watch import WatchSources
 
     where = paths or RuntimePaths.anchored(root)
     entities = EntityStore(where.entities)
@@ -782,6 +821,17 @@ def build_runtime(
             auditor=auditor,
             jobs=jobs,
             b7_kinds=b7_kinds,
+            # Built from the locals rather than from the `Runtime`, which does not exist yet.
+            # `WatchSources` exists for this: it is the four handles a sweep reads and nothing
+            # else, so the bound handler cannot reach the Quartermaster, the budget gate or B7's
+            # submitter even though the object that holds all three is one line below.
+            watch=(
+                WatchSources(
+                    paths=where, queue=queue, simulations=simulations, b8=b8
+                )
+                if sweeps
+                else None
+            ),
         )
         if register
         else WiringReport(unhandled=job_kinds.SUPPORTED_JOB_KINDS)

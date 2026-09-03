@@ -239,7 +239,11 @@ class ResearchRun:
         def on_event(name: str, payload: Mapping[str, Any]) -> None:
             self._record(name, on_change)
 
-        options: dict[str, Any] = {"on_event": on_event}
+        # `sweeps=True` for the same reason the CLI sets it: this thread owns a queue pump, so it
+        # is a process that can watch itself, and the Sentinel's findings are what the runtime
+        # status view reads. A GUI that showed "no findings" without ever having swept could not
+        # tell a healthy system from an unwatched one.
+        options: dict[str, Any] = {"on_event": on_event, "sweeps": True}
         if self.root_path is not None:
             options["root"] = self.root_path
         runtime, startup = booter(**options)

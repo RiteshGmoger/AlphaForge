@@ -203,6 +203,11 @@ def _add_bounds(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         help="preregistered minimum field coverage",
     )
     bounds.add_argument("--shortlist-target", type=int, default=None, metavar="N")
+    bounds.add_argument(
+        "--no-sweeps",
+        action="store_true",
+        help="skip the per-round Sentinel sweep (findings will not be recorded)",
+    )
 
     models = parser.add_argument_group(
         "advisory models",
@@ -682,7 +687,15 @@ def _execute(
         if args.verbose:
             print(f"[{name}]", file=sys.stderr)
 
-    options: dict[str, Any] = {"on_event": on_event}
+    # A CLI run owns a queue pump, so it is a process that can monitor itself: `sweeps=True`
+    # registers `SENTINEL_SWEEP` and the controller enqueues one per round for that pump to run.
+    #
+    # Not on a dry run, and that is the same rule rather than an exception to it. `--dry-run` prints
+    # the declaration and stops; it turns no pump, so a sweep registered there could never run, and
+    # a registered handler nothing calls is the exact defect this whole seam exists to remove.
+    # `--no-sweeps` is for a real run that wants nothing in the round but the research.
+    sweeping = not args.no_sweeps and not args.dry_run
+    options: dict[str, Any] = {"on_event": on_event, "sweeps": sweeping}
     if root is not None:
         options["root"] = root
     if args.dry_run:

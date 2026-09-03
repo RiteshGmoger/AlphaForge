@@ -82,6 +82,7 @@ from ..judges.decision_journal import act, decide
 from ..judges.errors import DecisionUnjournalled
 from ..judges.hypothesis_judge import HypothesisHistory, hypothesis_decision, judge_hypothesis
 from ..judges.trial_judge import judge_trial, trial_decision
+from ..queue import job_kinds
 from ..simulation.contracts import UNKNOWN_QUOTA, EvidencePacket, SimulationConfig
 from ..simulation.errors import DeterminismViolation
 from ..simulation.jobs import SUBMIT_BATCH
@@ -111,6 +112,8 @@ from .result import (
     Waiting,
     gate_outcomes,
 )
+from .watch import DEFAULT_WINDOW_SECONDS as SWEEP_WINDOW_SECONDS
+from .watch import SWEEP_KIND
 from .wiring import budget_reference
 
 #: The states between `DRAFT` and the first simulation, in `TRANSITIONS['hypothesis']`'s own
@@ -848,6 +851,7 @@ class Controller:
             deadline=round(budget, 3),
             detail=f"round {round_index + 1} of at most {self.limits.max_rounds}",
         )
+        self._sweep(round_index=round_index)
         report = pump(
             self.runtime.worker(worker_id=f"controller-round-{round_index + 1}"),
             max_steps=int(self.limits.max_steps_per_round),
@@ -859,6 +863,38 @@ class Controller:
         if report.stopped_because == "CANCELLED":
             self._stop_for("CANCELLED")
         return report
+
+    def _sweep(self, *, round_index: int) -> str | None:
+        """Enqueue one `SENTINEL_SWEEP` for this round's pump to run, if this process has one.
+
+        Conditional on `has_handler` rather than on a flag the controller carries, because whether
+        a process monitors itself is decided at composition — `build_runtime(sweeps=True)` — and a
+        second switch here could disagree with the first. Off, this method enqueues nothing and the
+        round is byte-for-byte what it was.
+
+        Enqueued immediately before the pump turns and never earlier: a sweep left QUEUED by a round
+        that refused its trials would be measured whenever some later pump happened to reach it,
+        against a window floored from that moment. One per round also keeps the cadence honest
+        without a scheduler — a platform simulation is minutes, so rounds are minutes apart, well
+        clear of §28's floor under the sweep interval.
+
+        The result is a *report*, and this method does nothing with it beyond emitting the id. The
+        sweep's `requests` — `PAUSE_QUEUE`, `RELEASE_SLOT` — travel in the job result and into
+        `sn_finding` for `runtime.status` to project; §3.1's must-not row for the sweeper is "act on
+        a finding", and a controller that read its own monitor's request and obeyed it would put the
+        detector and the actor back in one loop. Two actors, two records.
+        """
+        if not job_kinds.has_handler(SWEEP_KIND):
+            return None
+        job_id = self.runtime.queue.enqueue(
+            kind=SWEEP_KIND,
+            payload={"window_seconds": SWEEP_WINDOW_SECONDS},
+            hypothesis_version_id=self.intake.hypothesis_version_id,
+            program_id=self.intake.program_id,
+            family_id=self.intake.family_id,
+        )
+        self._emit("SWEEP_ENQUEUED", {"job_id": job_id, "round_index": round_index})
+        return job_id
 
     # -- packet discovery, through B7's own readers ---------------------------
 
