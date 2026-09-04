@@ -37,6 +37,7 @@ from .controller import (
     Proposer,
     RoundOutcome,
     RunLimits,
+    region_defaults,
     run,
 )
 from .discovery import (
@@ -46,6 +47,16 @@ from .discovery import (
     narrow,
     pin_catalogue,
     scope_for,
+)
+from .handoff import (
+    Handoff,
+    submission_handoff,
+)
+from .independence import (
+    UNNAMED_LINK,
+    OpinionSources,
+    advisory_sources,
+    independence_note,
 )
 from .intake import (
     Intake,
@@ -191,6 +202,7 @@ __all__ = [
     "TERMINAL_STATES",
     "UNIMPLEMENTED_KINDS",
     "UNMEASURED",
+    "UNNAMED_LINK",
     "YEARLY_STATS_ALIASES",
     "AdapterContractViolation",
     "AdvisoryFault",
@@ -201,9 +213,11 @@ __all__ = [
     "Discovery",
     "EvidenceMapping",
     "GateOutcome",
+    "Handoff",
     "Intake",
     "IntakeRefused",
     "MetricsMapping",
+    "OpinionSources",
     "PlatformLink",
     "PooledLink",
     "Proposal",
@@ -228,6 +242,7 @@ __all__ = [
     "WatchSources",
     "WiringReport",
     "admit",
+    "advisory_sources",
     "attempt_ledger_sink",
     "attribution_from_sim_store",
     "bind_b6_handlers",
@@ -244,6 +259,7 @@ __all__ = [
     "evidence_from_packet",
     "gather",
     "human_author",
+    "independence_note",
     "job_readings",
     "latest_candidate_id",
     "lessons_ledger",
@@ -261,6 +277,7 @@ __all__ = [
     "pump",
     "rate_readings",
     "record_advisory_faults",
+    "region_defaults",
     "register_handlers",
     "register_sentinel_handler",
     "resolve_session",
@@ -273,6 +290,7 @@ __all__ = [
     "sentinel_sweep_handler",
     "start",
     "storage_readings",
+    "submission_handoff",
     "trial_count_for",
     "unknown_names",
     "unknown_state_readings",

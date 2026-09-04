@@ -8,10 +8,15 @@ call, so there is one place where a round is authorised and one place where a ve
 
 Three things this module refuses to do, each because the alternative would misreport.
 
-It will not invent an expression. B4 declares `WRITE_TEMPLATES` and nothing implements it, so
-there is no template writer in this repository; a run given no ``--expression`` would sweep
-variants of an empty string and post them. ``--expression`` is therefore required for a real run
-and the refusal says why, rather than a run failing four stages later inside B7.
+It will not invent a field name. ``--expression`` is optional: given none, `controller.run` pins the
+platform's field catalogue and `proposer.proposer_for` composes an expression from names that
+catalogue actually lists, which is then frozen into the preregistration before a variant is
+simulated. What it will not do is compose one without the catalogue — `REFRESH_CATALOGUE_SNAPSHOT`
+is the one B6 kind that reaches ``/data-fields``, so an expression-less run without ``--connect``
+stops at `NO_PLATFORM_BOUNDARY` and says so, rather than letting a model guess field names that fail
+at the platform for a reason no gate here can explain. (This flag was *required* until the proposer
+existed; the refusal cited `WRITE_TEMPLATES` having no implementation, which stopped being true at
+`a595676`.)
 
 It will not read a credential. ``--credentials`` sets ``ALPHAFORGE_ENV_FILE``, which is the
 override `provider_config.load_project_env` already honours; the values are resolved inside the
@@ -57,7 +62,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .calibration import calibration_note
-from .controller import ControllerRefused, RunLimits, run
+from .controller import ControllerRefused, RunLimits, region_defaults, run
 from .council_plan import SEAT_ROLES
 from .intake import IntakeRefused, ResearchInput, admit
 from .platform import PlatformLink, link_note, resolve_session
@@ -197,7 +202,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--expression",
         default="",
         metavar="EXPR",
-        help="the base alpha expression (required unless --dry-run; no template writer exists)",
+        help="the base alpha expression; omit it and one is composed from the platform's own"
+        " field list, which needs --connect",
     )
     parser.add_argument("--region", default="", metavar="REGION")
     parser.add_argument("--universe", default="", metavar="UNIVERSE")
@@ -526,12 +532,24 @@ def _candidate_lines(result: RunResult) -> list[str]:
             for seat in item.seats:
                 lines.append(
                     f"    seat {seat.seat:<24} {seat.status:<16} {seat.verdict or ''}"
+                    # The answering link, next to the answer. Two advisory rows carrying the same
+                    # `provider:model` is what "two model opinions agreed" looks like when one model
+                    # agreed with itself, and a reader cannot see it from the verdicts alone. The
+                    # value is `provider:model` — `council_plan._model_link` leaves `base_url` out —
+                    # so no credential and no endpoint reaches this line (I7).
+                    + (f"  via {seat.model}" if seat.model else "")
                     + (f"  ({seat.reason})" if seat.reason else "")
                 )
         if item.awaiting:
             lines.append(f"    awaiting: {item.awaiting}")
         for note in item.notes:
             lines.append(f"    note: {note}")
+        if item.submission_gaps:
+            lines.append(f"    submission board — {len(item.submission_gaps)} gap(s) to close:")
+            lines.extend(f"      - {gap}" for gap in item.submission_gaps)
+        if item.human_steps:
+            lines.append("    your steps, in the platform's own UI (§18; nothing here is ticked):")
+            lines.extend(f"      {index}. {step}" for index, step in enumerate(item.human_steps, 1))
     return lines
 
 
@@ -792,14 +810,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"refused: {refusal}", file=sys.stderr)
         return USAGE_EXIT
 
-    if not args.dry_run and not str(args.expression).strip():
-        print(
-            "refused: --expression is required. B4 declares WRITE_TEMPLATES and nothing in this"
-            " repository implements it, so there is no template writer to invent one; a run"
-            " without an expression would sweep variants of an empty string.",
-            file=sys.stderr,
-        )
-        return USAGE_EXIT
+    if not str(args.expression).strip():
+        # Not a refusal any more, and the note says which of the two things will happen rather than
+        # implying the run is fine. `controller.run` takes an expression-less request through
+        # `pin_catalogue` and `proposer_for`, so the expression is composed from field names the
+        # platform listed — and `REFRESH_CATALOGUE_SNAPSHOT` is the one B6 kind that reaches
+        # /data-fields, so without a session there is no catalogue and the run stops at
+        # NO_PLATFORM_BOUNDARY instead of guessing a field name.
+        if args.connect:
+            print(
+                "note: no --expression was given, so one will be composed from the fields the"
+                " platform lists for this scope; the composed expression is frozen into the"
+                " preregistration before any variant is simulated.",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                "note: no --expression was given, so one would be composed from the fields the"
+                " platform lists — and listing them is the one read that needs a session. Without"
+                " --connect there is no catalogue to compose from and this run will stop at"
+                " NO_PLATFORM_BOUNDARY rather than invent a field name.",
+                file=sys.stderr,
+            )
 
     with _root_for(args) as root:
         return _execute(
@@ -928,6 +960,13 @@ def _execute(
         return REFUSED_EXIT
 
     if args.dry_run:
+        # The same derivation `run` performs, so the preview and the real command accept the same
+        # input. Without this the dry run refused a blank ``--universe`` that a real run would have
+        # filled from `region_config.REGION_DEFAULT_UNIVERSE` — the one failure mode a preview must
+        # not have, because the operator's conclusion is "my input is wrong" when it is not.
+        request, derived = region_defaults(request)
+        for note in derived:
+            print(f"derived: {note}", file=sys.stderr)
         try:
             intake = admit(runtime, request, freeze=False, on_event=on_event)
         except IntakeRefused as refusal:

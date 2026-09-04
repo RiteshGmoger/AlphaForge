@@ -513,8 +513,12 @@ There is no "perfect alpha" criterion, because the repository defines none.
   `WiringReport.unhandled` names them. A composition built without a platform
   boundary registers only B6's three, so its report names fifteen — that figure
   describes the composition, not the repository.
-- **`WRITE_TEMPLATES` is one of the nine**, so the CLI requires `--expression`
-  rather than inventing a template it cannot generate.
+- **`WRITE_TEMPLATES` is one of the nine**, and the runtime does not stand in for
+  it. What it does instead is narrower: `core/runtime/proposer.py` composes one
+  base expression out of field names the platform's own catalogue listed, so
+  `--expression` is optional and a hypothesis alone can start a run. Without a
+  session there is no catalogue, and an expression-less run then stops at
+  `NO_PLATFORM_BOUNDARY` rather than letting a model guess field names.
 - **It does not make a human-only action automatic.** Preregistration freeze
   needs a named author, `REAUTHORISE_FAMILY_BUDGET` calls `require_human_actor`,
   and `APPROVE_FINAL_SUBMISSION` stays inert with no button. The controller

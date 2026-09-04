@@ -32,6 +32,8 @@ from typing import Any
 import pytest
 
 from core.compliance.untrusted_text import FENCE_CLOSE, FENCE_OPEN
+from core.contracts.commands import COMMAND_SPECS
+from core.entities.models import Hypothesis
 from core.fields.funnel import config_from_prereg
 from core.queue import job_kinds
 from core.runtime import ResearchInput, build_runtime, run
@@ -456,4 +458,75 @@ def test_no_credential_shaped_text_reaches_an_event_or_a_report(tmp_path):
             assert needle not in lowered, f"{needle!r} appears in {text[:200]!r}"
 
 
-# PLACEHOLDER_AUTONOMY_TAIL
+def _unwired(tmp_path: Path) -> Any:
+    """A runtime with no gateway and no submission handle — the CLI's default `--offline` shape.
+
+    Deliberately not `rig(metered=False)`: that one blocks in *discovery*, because pinning the
+    catalogue needs a metered transport, and returns `_blocked_result` before intake ever creates a
+    hypothesis. `_preflight`'s `NO_PLATFORM_BOUNDARY` is a different edge and a later one — it is what
+    a run with an expression in hand hits — and until this module nothing exercised it, which is why
+    the warning below survived being printed on every offline run.
+    """
+    return build_runtime(root=tmp_path, clock=Clock())
+
+
+def _declared(**overrides: Any) -> ResearchInput:
+    """`research()` plus the three things intake refuses to guess, so intake gets that far."""
+    fields: dict[str, Any] = {
+        "expression": "rank(ts_delta(close, 250))",
+        "universe": "TOP3000",
+        "neutralization": "SUBINDUSTRY",
+    }
+    fields.update(overrides)
+    return research(**fields)
+
+
+def test_a_blocked_run_leaves_the_hypothesis_in_draft_without_warning_about_it(tmp_path):
+    """The state machine refusing `DRAFT -> PAUSED` is B2's answer, not a fault to report.
+
+    `states.TRANSITIONS["hypothesis"]["DRAFT"]` is ``("SCOUTING", "KILLED")``, and a run refused at
+    `_preflight` never walks the ramp, so `_verdict`'s pause lands on a `DRAFT` hypothesis. Asking
+    anyway put ``illegal hypothesis transition DRAFT -> PAUSED`` into the warnings of *every* offline
+    run — the first run anybody does — which is how a warning list stops being read. What this
+    asserts is both halves: no warning names the transition, and the hypothesis really is still
+    `DRAFT`, because a silent forced pause would be the other way to make this text disappear.
+    """
+    events: list[tuple[str, dict[str, Any]]] = []
+    runtime = _unwired(tmp_path)
+    result = run(_declared(), runtime=runtime,
+                 on_event=lambda name, payload: events.append((name, dict(payload))))
+
+    assert result.state == SYSTEM_BLOCKED, result.reason
+    assert "NO_PLATFORM_BOUNDARY" in result.stop_reasons
+    for note in result.warnings:
+        assert "illegal hypothesis transition" not in note, note
+        assert "could not pause" not in note, note
+
+    stored = runtime.entities.get(result.hypothesis_id, Hypothesis)
+    assert stored is not None and stored.status == "DRAFT", stored
+    assert "DRAFT" in COMMAND_SPECS["START_RESEARCH"].allowed_states, (
+        "a DRAFT hypothesis must still be startable, or leaving it there would lose the work"
+    )
+    names = [name for name, _ in events]
+    assert "HYPOTHESIS_PAUSED" not in names
+    payload = next(body for name, body in events if name == "HYPOTHESIS_PAUSE_NOT_APPLICABLE")
+    assert payload["state"] == "DRAFT"
+    assert "PAUSED" not in payload["legal"], "the event must quote the table it consulted"
+
+
+def test_the_pause_is_taken_wherever_the_table_grants_one(tmp_path):
+    """The other half: where `PAUSED` *is* reachable the controller takes it, so the check above is
+    a consultation of B2's table and not a blanket removal of the pause.
+
+    A wired rig gets as far as a real round, and every state a round enters — `SCOUTING` onward —
+    has a `PAUSED` edge. So a run that ends on a human-owned decision must end *paused*, with a
+    `previous_active_state` for `resume_hypothesis` to return to.
+    """
+    current = rig(tmp_path)
+    result = run(research(), runtime=current.runtime, on_event=current.sink)
+
+    assert result.state in TERMINAL_STATES
+    assert result.state != SYSTEM_BLOCKED, result.reason
+    stored = current.runtime.entities.get(result.hypothesis_id, Hypothesis)
+    assert stored is not None and stored.status == "PAUSED", stored
+    assert current.first("HYPOTHESIS_PAUSED")["from_state"] != "DRAFT"

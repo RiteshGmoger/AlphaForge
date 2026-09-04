@@ -35,10 +35,14 @@ this package and `APPROVE_FINAL_SUBMISSION` stays inert.
 
 What this module refuses to invent, spelled out because each was a live temptation:
 
-* **An expression.** `WRITE_TEMPLATES` has no handler and `core.strategy.design_family`
-  requires a caller-supplied proposal it then validates. With neither a researcher-typed
-  expression nor an injected proposer, the run is `SYSTEM_BLOCKED` naming that fact. A
-  generated placeholder would be a fabricated hypothesis.
+* **A field name.** An expression is composed when the researcher typed none — `proposer_for`
+  builds one out of names the platform's own catalogue listed, and `pin_catalogue` is the read
+  that gets them. What is refused is composing one *without* that catalogue: with no session
+  there are no real field names, the run is `SYSTEM_BLOCKED` naming that fact, and a model
+  guessing `close_to_open_ratio` would produce an expression that fails at the platform for a
+  reason no gate here can explain. (Until `proposer.py` existed this bullet said an expression
+  itself was refused, because `WRITE_TEMPLATES` has no handler. That is still true of
+  `WRITE_TEMPLATES`; it is no longer true of the runtime.)
 * **A sweep vocabulary.** Variants come from the preregistration's declared grid through
   `enumerate_sweep`, which raises rather than guessing values for a dimension the grid
   omits. A grid-less run tests the base configuration once and says so.
@@ -63,7 +67,8 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Mapping, Sequence
 
 from ..b8_errors import CapExceeded
-from ..contracts.dtos import Provenance, RecordSetRef, SimulationPath
+from ..contracts.dtos import Provenance, RecordSetAvailability, RecordSetRef, SimulationPath
+from ..contracts.states import can_transition, legal_transitions
 from ..council.council_ledger import record_council
 from ..council.devils_advocate import NoveltyFacts
 from ..council.errors import CouncilError
@@ -93,6 +98,8 @@ from ..sweep.sweep_ledger import counts_for
 from ..sweep.sweep_ledger import sweep as record_sweep
 from .council_plan import AdvisoryBrief, CouncilFacts, build_council_plan
 from .discovery import Discovery, narrow, pin_catalogue
+from .handoff import submission_handoff
+from .independence import OpinionSources, advisory_sources, independence_note
 from .intake import Intake, IntakeRefused, ResearchInput, admit
 from .lessons import record_advisory_faults
 from .metrics_adapter import evidence_from_packet, trial_count_for
@@ -188,6 +195,7 @@ STOP_REASONS: tuple[str, ...] = (
     "NO_PLATFORM_BOUNDARY",
     "DETERMINISM_VIOLATION",
     "NO_DIMINISHING_RETURN",
+    "GRID_EXHAUSTED",
     "CANCELLED",
 )
 
@@ -284,6 +292,13 @@ class ProposalRequest:
     ``prior_failures`` is the reason text from earlier rounds, wrapped by the caller before it
     reaches any model. ``prior_expressions`` lets a proposer avoid repeating itself without
     needing to query anything.
+
+    This layer writes neither, and `_proposal_request` says why: one proposal per run, before the
+    freeze, because the expression is a frozen field. The two lists are the API a *continuation*
+    needs — a run built on a forked preregistration, which is a new family and a human's
+    authorisation — and `proposer.py` reads them so that caller does not have to be written twice.
+    ``round_index`` is 0 for the same reason, and `deterministic_proposal` rotates its starting form
+    by it so the continuation gets a different form rather than the same one again.
     """
 
     hypothesis_text: str
@@ -586,10 +601,28 @@ class Controller:
         Used for every ending that is a human's to make, including `KILL`. `KILLED` is never entered
         here: its only outgoing edge is `revive`, and `revive` needs a named human, a reason and
         fresh positive budget — three things a controller has no business supplying.
+
+        **`DRAFT` has no `PAUSED` edge, and that is B2's answer rather than a gap.**
+        `states.TRANSITIONS["hypothesis"]["DRAFT"]` is ``("SCOUTING", "KILLED")``: a hypothesis that
+        never started is still a draft, and `START_RESEARCH` accepts ``DRAFT`` and ``PAUSED`` alike,
+        so leaving it there costs the operator nothing and loses no work. Every blocked run reaches
+        this method — an offline run is refused at `_preflight`, before `_round` walks the ramp — so
+        asking for the transition anyway put ``illegal hypothesis transition DRAFT -> PAUSED`` in the
+        warnings of the first run a new operator ever does. That reads as a broken machine reporting
+        itself, when what happened is a state machine correctly refusing a meaningless edge, and a
+        warning that fires on every ordinary run is how an operator learns to skim the warning list.
+        So the table is consulted first and the outcome is recorded as an event; the ``except`` stays
+        as a backstop for a store that disagrees with this mirror, which would be a real fault.
         """
         if self._state == "PAUSED":
             return
         came_from = self._state
+        if not can_transition("hypothesis", came_from, "PAUSED"):
+            self._emit(
+                "HYPOTHESIS_PAUSE_NOT_APPLICABLE",
+                {"state": came_from, "reason": reason, "legal": list(legal_transitions("hypothesis", came_from))},
+            )
+            return
         try:
             self._transition("PAUSED")
         except (KeyError, ValueError) as failure:  # pragma: no cover - B4 owns the table
@@ -1229,6 +1262,7 @@ class Controller:
         record_council(self.runtime.b8, council, created_at=self.clock())
         faults = self._record_advisory_faults(council)
         report = quorum_report(council)
+        sources = self._record_advisory_sources(council)
         self._emit(
             "COUNCIL",
             {
@@ -1241,6 +1275,7 @@ class Controller:
                 "disagreement": list(council.disagreement),
                 "disabled": sorted(plan.disabled),
                 "schema_faults": [fault.seat_name for fault in faults],
+                "advisory": sources.to_dict(),
             },
         )
         return council
@@ -1266,6 +1301,28 @@ class Controller:
         except Exception as failure:  # noqa: BLE001 - reported, never raised past the council
             self._warn(f"advisory faults were not recorded for {council.result_id}: {failure}")
             return ()
+
+    def _record_advisory_sources(self, council: Any) -> OpinionSources:
+        """Which model answered each counted advisory opinion, warned about when they were one model.
+
+        The run-level warning list rather than the candidate's notes, and deduplicated by `_warn`:
+        this is a fact about how this process composed its provider chains, not about the candidate
+        the council was reading. Five candidates answered by one model produce one warning, which is
+        the number of problems there are.
+
+        Never raises. The measurement is a read over outcomes already in memory, and the branch that
+        catches is here for the same reason its sibling has one — an observation about a completed
+        council must not be able to turn it into a lost one.
+        """
+        try:
+            sources = advisory_sources(council.outcomes)
+            note = independence_note(sources)
+        except Exception as failure:  # noqa: BLE001 - reported, never raised past the council
+            self._warn(f"advisory sources were not measured for {council.result_id}: {failure}")
+            return OpinionSources()
+        if note:
+            self._warn(note)
+        return sources
 
     # -- one candidate, gates then council then judge --------------------------
 
@@ -1376,6 +1433,12 @@ class Controller:
         is inert by design (B8.md §11.3), and `RunResult.__post_init__` refuses a `QUALIFIED_RESULT`
         whose candidates name no human step. A qualified candidate is not an approved one, and this
         is the one place a run could read as "done" when it is not.
+
+        ``submission_gaps`` and ``human_steps`` come from `handoff.submission_handoff`, which is this
+        repository's first production call into `core/submission/`. They are built here rather than at
+        the surface because `build_board` needs the `LadderReport` and refuses to invent an empty one,
+        and the report is in hand at exactly this point and nowhere later. Neither field decides
+        anything: `qualified` reads the gate rows, as it always did.
         """
         ladder: LadderReport | None = result.ladder
         metrics = getattr(mapping, "metrics", None)
@@ -1390,6 +1453,16 @@ class Controller:
             )
         elif judgement.verdict is TrialVerdict.UNRESOLVED:
             awaiting = "a human decision: the council did not resolve and no gate settled it"
+        handoff = submission_handoff(
+            result.candidate_id,
+            ladder,
+            config=config,
+            fields=self.request.allowed_fields,
+            available_record_sets=[
+                ref.name for ref in packet.record_sets if ref.availability is RecordSetAvailability.AVAILABLE
+            ],
+            rationale=self.request.economic_rationale or None,
+        )
         return CandidateReport(
             candidate_id=result.candidate_id,
             expression=str(config.expression) if config is not None else self._expression,
@@ -1414,6 +1487,8 @@ class Controller:
             not_evaluated_metrics=dict(getattr(metrics, "not_evaluated", {}) or {}),
             awaiting=awaiting,
             notes=tuple(judgement.reasons),
+            submission_gaps=() if handoff is None else handoff.gaps,
+            human_steps=() if handoff is None else handoff.steps,
         )
 
     # -- the round-level judgement, which decides whether there is another round
@@ -1479,8 +1554,24 @@ class Controller:
         """Authorise, simulate, assess, judge. `None` means the run stopped inside this round.
 
         The dimension rotates through the declared grid rather than being chosen: round *n* sweeps
-        `declared_dimensions()[n % len]`. That is the researcher's own ordering of what matters, and
+        `declared_dimensions()[n]`. That is the researcher's own ordering of what matters, and
         picking a "best" axis here would be this module doing research instead of running it.
+
+        **The rotation does not wrap, and that is an accounting rule.** It used to be
+        ``dimensions[round_index % len(dimensions)]``, which meant a declaration with one sweepable
+        dimension and ``--max-rounds 3`` ran that dimension three times. All three inputs to
+        `enumerate_sweep` are frozen — the dimension, the preregistration record and the base config
+        — so round *n* and round *n + len(dimensions)* enumerate a byte-identical variant set. B8's
+        sweep ledger knew: it returned the first round again with ``written=False``. Nothing read
+        that, so each wrapped round reserved a fresh slice of the family's B5 budget under a fresh
+        `budget_reference`, posted the same configs, and then reported `NO_PACKETS` — which reads as
+        a platform fault rather than as this loop re-asking for work it already had. Measured on
+        `tests/test_runtime_controller_grid.py`: three rounds over a one-dimension grid consumed six
+        trials to produce the two the declaration actually described.
+
+        So a wrap stops the run instead. There is no further *declared* work: another dimension is a
+        different preregistration, and B0 makes that a human's signature rather than a loop's
+        decision.
         """
         if self._is_cancelled():
             self._stop_for("CANCELLED")
@@ -1501,7 +1592,18 @@ class Controller:
                 " a dimension invented here would be a search nobody declared"
             )
             return None
-        dimension = dimensions[round_index % len(dimensions)]
+        if round_index >= len(dimensions):
+            self._stop_for("GRID_EXHAUSTED")
+            self._warn(
+                f"the declared grid has {len(dimensions)} sweepable dimension(s)"
+                f" ({', '.join(dimensions)}) and all of them have been swept, so round"
+                f" {round_index + 1} of at most {self.limits.max_rounds} would re-enumerate a"
+                " variant set B8 has already recorded and charge the family budget for it again."
+                " More search here means declaring another dimension, which is a new"
+                " preregistration and a named human's signature"
+            )
+            return None
+        dimension = dimensions[round_index]
         variants = self._variants_for(dimension)
         if variants is None:
             return None
@@ -1947,8 +2049,14 @@ def _with_proposal(request: ResearchInput, proposal: Proposal) -> tuple[Research
     )
 
 
-def _with_defaults(request: ResearchInput) -> tuple[ResearchInput, tuple[str, ...]]:
+def region_defaults(request: ResearchInput) -> tuple[ResearchInput, tuple[str, ...]]:
     """Fill the two settings the repository states a default for, and only those two.
+
+    Public because `__main__`'s ``--dry-run`` needs the same derivation. A dry run calls `admit`
+    directly to show the declaration a real run would freeze, and while this function was private to
+    `run` the two disagreed: a real run given ``--region USA`` and no universe froze
+    ``TOP3000``, and the dry run that was supposed to preview it refused for a blank universe. A
+    preview that rejects input the real command accepts is worse than no preview.
 
     `admit` refuses a blank ``region`` *or* ``universe`` because "neither has a repository-stated
     default to fall back on". That is right about one of them. `core/region_config.py` publishes
@@ -2022,10 +2130,27 @@ def _with_datasets(request: ResearchInput, found: Discovery) -> tuple[ResearchIn
     )
 
 
-def _proposal_request(request: ResearchInput, *, round_index: int = 0) -> ProposalRequest:
+def _proposal_request(request: ResearchInput) -> ProposalRequest:
+    """The one proposal request a run makes, before anything is frozen.
+
+    ``round_index=0`` is a constant here and there is no parameter to make it anything else. The
+    proposal happens once, ahead of `admit`, because the expression it produces is one of the fields
+    the preregistration freezes; a proposer called again at round 2 would name an expression the
+    frozen declaration does not contain, and simulating that is the search-after-the-fact this whole
+    layer is arranged to prevent. It is the same rule `_round`'s `GRID_EXHAUSTED` stop applies to
+    dimensions, one field over: more search means a new declaration and a named human's signature.
+
+    ``prior_expressions`` and ``prior_failures`` are therefore left empty, and that is a statement
+    rather than an omission — `ProposalRequest` documents both, and `proposer.py` reads both, for the
+    caller that legitimately proposes twice: a continuation built on
+    `PreregistrationStore.fork`, which supersedes the frozen record with a new family and takes a
+    human's authorisation to do it. That surface does not exist yet; until it does, a populated
+    ``prior_expressions`` would mean this function had started one round of search inside a
+    declaration that was already closed.
+    """
     return ProposalRequest(
         hypothesis_text=request.hypothesis_text,
-        round_index=int(round_index),
+        round_index=0,
         region=str(request.region),
         universe=str(request.universe),
         delay=int(request.delay),
@@ -2121,7 +2246,7 @@ def run(
             " USA/GLB/EUR/ASI/CHN/JPN to a universe and a neutralisation, and the IS ladder's"
             " thresholds are read per region and delay. Name one and the universe follows"
         )
-    request, filled = _with_defaults(request)
+    request, filled = region_defaults(request)
     notes.extend(filled)
 
     #: An injected proposer is always consulted, which is the contract this function has had since
@@ -2203,5 +2328,6 @@ __all__ = [
     "RoundOutcome",
     "RunLimits",
     "packet_from_row",
+    "region_defaults",
     "run",
 ]

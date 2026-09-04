@@ -837,18 +837,58 @@ def test_each_terminal_state_leaves_the_shell_a_distinct_and_correct_code(monkey
     assert stdout.getvalue().startswith(state)  # the state is the first word on the first line
 
 
-def test_a_run_without_an_expression_is_refused_by_name_before_anything_boots(monkeypatch):
-    """`WRITE_TEMPLATES` is one of the fifteen kinds this process has no handler for, so there is
-    no template writer to invent an expression. Sweeping variants of `""` would be a run that
-    consumed trials on nothing; the refusal names the missing capability rather than the flag.
-    """
-    monkeypatch.setattr(cli, "boot", _must_not_boot)
-    stderr = io.StringIO()
-    with redirect_stderr(stderr):
-        code = cli.main(["--research", "an idea", "--author", "Ritesh G. Moger"])
+def test_a_run_without_an_expression_is_accepted_and_told_what_will_compose_one(tmp_path):
+    """The refusal that used to live here was true when it was written and is false now.
 
-    assert code == cli.USAGE_EXIT
-    assert "WRITE_TEMPLATES" in stderr.getvalue()
+    It said ``--expression is required`` because B4 declares `WRITE_TEMPLATES` and nothing
+    implemented it. `core/runtime/proposer.py` implements the part that mattered — an expression
+    composed from field names the platform's own catalogue listed — and
+    `controller.run` routes an expression-less request through `pin_catalogue` before the freeze. A
+    flag that stayed required after that was the single thing standing between "type a hypothesis,
+    press start" and the run, so it is gone.
+
+    What replaces it is a note, and the note is different depending on the link, because the two
+    cases end differently. This one has no ``--connect``: there is no catalogue, so the run cannot
+    compose anything and says so *before* spending anything, rather than after.
+    """
+    stderr = io.StringIO()
+    stdout = io.StringIO()
+    with redirect_stderr(stderr), redirect_stdout(stdout):
+        code = cli.main(
+            ["--research", "an idea", "--author", "Ritesh G. Moger", "--region", "USA",
+             "--dry-run", "--root", str(tmp_path)]
+        )
+    note = stderr.getvalue()
+
+    assert code == 0  # not USAGE_EXIT: the command is well formed
+    assert "no --expression was given" in note
+    assert "NO_PLATFORM_BOUNDARY" in note
+    assert "invent a field name" in note
+    assert "WRITE_TEMPLATES is required" not in note
+
+
+def test_a_dry_run_derives_the_universe_a_real_run_would_freeze(tmp_path):
+    """A preview that refuses input the real command accepts is worse than no preview.
+
+    `controller.run` calls `region_defaults` before `admit`, so ``--region USA`` with no
+    ``--universe`` freezes `region_config.REGION_DEFAULT_UNIVERSE`'s value. The dry run called
+    `admit` directly and so refused the same input for a blank universe — the operator's conclusion
+    being "my command is wrong" when the command was fine. Both paths now derive it, and the
+    derivation is printed rather than applied silently.
+    """
+    stderr = io.StringIO()
+    stdout = io.StringIO()
+    with redirect_stderr(stderr), redirect_stdout(stdout):
+        code = cli.main(
+            ["--research", "post-earnings drift reverses", "--author", "Ritesh G. Moger",
+             "--region", "USA", "--expression", "rank(close)",
+             "--dry-run", "--root", str(tmp_path)]
+        )
+
+    assert code == 0
+    assert "universe: TOP3000" in stdout.getvalue()
+    assert "derived: no universe was declared" in stderr.getvalue()
+    assert "REGION_DEFAULT_UNIVERSE" in stderr.getvalue()
 
 
 def test_an_empty_hypothesis_is_refused_as_usage_and_not_as_a_run_that_found_nothing(monkeypatch):
@@ -1043,9 +1083,11 @@ def test_credentials_only_names_the_file_the_existing_loader_already_reads(monke
 
     stderr = io.StringIO()
     with redirect_stderr(stderr):
-        # No `--expression`, so it refuses immediately *after* the flag was honoured.
-        code = cli.main(["--research", "an idea", "--author", "Ritesh G. Moger",
-                         "--credentials", str(envfile)])
+        # No `--author`, so it refuses immediately *after* the flag was honoured — `--credentials`
+        # is read at the top of `main`, before any run flag is validated, which is the ordering this
+        # test is actually about. (It used to omit `--expression` for the same purpose; that is no
+        # longer a refusal, because an expression is composed when none is typed.)
+        code = cli.main(["--research", "an idea", "--credentials", str(envfile)])
 
     assert code == cli.USAGE_EXIT
     assert os.environ["ALPHAFORGE_ENV_FILE"] == str(envfile)
@@ -1196,25 +1238,38 @@ def test_a_dry_run_without_a_root_uses_a_temporary_one_and_removes_it():
 
 def test_the_form_reports_every_reason_it_cannot_start_rather_than_the_first():
     """A human who fixes one field, presses start, and is told about the next has been made to do
-    the checking this method exists to do once. Three empty fields is three lines."""
+    the checking this method exists to do once. Three empty fields is three lines.
+
+    The third line used to be the expression, on the `WRITE_TEMPLATES` grounds the CLI used. It is
+    the region now, and the swap is the whole point of the change: an expression is composed from the
+    platform's field list when none is typed, and a region is derivable from nothing — so a form
+    holding a hypothesis, an author and a region is a form that can start a run.
+    """
     problems = RunFields().problems()
 
     assert len(problems) == 3
     assert "a hypothesis is required" in problems[0]
     assert "named human author" in problems[1] and "(I4)" in problems[1]
-    assert "WRITE_TEMPLATES" in problems[2]
+    assert "a region is required" in problems[2] and "region_config" in problems[2]
 
-    typed = RunFields(hypothesis="an idea", author="Ritesh G. Moger", expression="rank(close)")
+    # No expression and no universe: the two the machine may derive. Nothing blocks.
+    assert RunFields(hypothesis="an idea", author="Ritesh G. Moger", region="USA").problems() == ()
+
+    typed = RunFields(
+        hypothesis="an idea", author="Ritesh G. Moger", region="USA", expression="rank(close)"
+    )
     assert typed.problems() == ()
 
-    assert RunFields(hypothesis="i", author="a", expression="x", max_rounds="0").problems() == (
-        "max rounds must be a positive whole number, not '0'",
-    )
-    assert RunFields(hypothesis="i", author="a", expression="x", trial_budget="ten").problems() == (
-        "trial budget must be a positive whole number, not 'ten'",
-    )
+    assert RunFields(
+        hypothesis="i", author="a", region="USA", expression="x", max_rounds="0"
+    ).problems() == ("max rounds must be a positive whole number, not '0'",)
+    assert RunFields(
+        hypothesis="i", author="a", region="USA", expression="x", trial_budget="ten"
+    ).problems() == ("trial budget must be a positive whole number, not 'ten'",)
     # A blank bound is not a bad bound: it means "use the preregistration's own figure".
-    assert RunFields(hypothesis="i", author="a", expression="x", max_variants="  ").problems() == ()
+    assert RunFields(
+        hypothesis="i", author="a", region="USA", expression="x", max_variants="  "
+    ).problems() == ()
 
 
 def _valid_fields(**overrides: object) -> RunFields:
@@ -1272,6 +1327,33 @@ def test_a_successful_run_finishes_with_the_result_and_the_events_it_saw():
     assert run.error == ""
     assert run.status_line() == result.summary()
     assert "G4   NOT_EVALUATED" in run.detail()  # the CLI's renderer, so both surfaces say one thing
+
+
+def test_the_provenance_line_says_who_wrote_the_expression(monkeypatch):
+    """Three facts decide what a run's numbers mean, and the third one is new.
+
+    "This formula was my idea" and "this formula was assembled from whatever fields the catalogue
+    listed" are different claims about the same candidate, and a reviewer reading a rung cannot tell
+    them apart from the rung. So the panel records which happened, on the same line as the link state
+    and the decay prior — and it records it in both directions, because a note that only appears when
+    something was composed teaches a reader to read its absence as "nothing to say".
+    """
+    seen: list[Any] = []
+    run = _joined_run(
+        booter=lambda **o: (_RUNTIME, _STARTUP),
+        runner=lambda request, **options: seen.append(request) or _result("INCONCLUSIVE"),
+    )
+
+    assert run.start(_valid_fields(expression="")) is True
+    _join(run)
+    assert "expression: none was typed" in run.provenance()
+    assert "NO_PLATFORM_BOUNDARY" in run.provenance()  # this window holds no session
+    assert seen[-1].expression == ""  # nothing was substituted on the way through
+
+    assert run.start(_valid_fields(expression="rank(close - open)")) is True
+    _join(run)
+    assert "expression: the one typed on this form" in run.provenance()
+    assert "none was typed" not in run.provenance()  # reset between runs, not accumulated
 
 
 def test_a_run_that_raises_becomes_a_named_refusal_and_never_a_dead_thread():

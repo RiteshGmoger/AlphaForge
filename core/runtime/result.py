@@ -338,6 +338,14 @@ class CandidateReport:
     not_evaluated_metrics: Mapping[str, str] = field(default_factory=dict)
     awaiting: str | None = None
     notes: tuple[str, ...] = ()
+    #: §9.6's board, as the lines a person reads: each failing ladder step with B1's own remedy,
+    #: then each thing the board could not read. Empty when the gate chain stopped before the
+    #: platform ladder ran, which is a different fact from "no gaps" and is why `submission_gaps`
+    #: is never used to decide anything — `qualified` reads the gate rows, as it always did.
+    submission_gaps: tuple[str, ...] = ()
+    #: §9.6's tag checklist, as ``key: instruction``. The procedure a human performs in the
+    #: platform's own UI; nothing here is ticked, and ticking one needs the name of whoever did it.
+    human_steps: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not str(self.candidate_id).strip():
@@ -402,6 +410,8 @@ class CandidateReport:
             "not_evaluated_metrics": dict(self.not_evaluated_metrics),
             "awaiting": self.awaiting,
             "notes": list(self.notes),
+            "submission_gaps": list(self.submission_gaps),
+            "human_steps": list(self.human_steps),
             "qualified": self.qualified,
             "failed_gates": list(self.failed_gates),
             "unevaluated_gates": list(self.unevaluated_gates),

@@ -86,6 +86,15 @@ class RunFields:
 
         All of them, not the first: a human who fixes one field and presses start again to find
         the next has been made to do the checking that this method exists to do once.
+
+        **An expression is not one of them any more.** It used to be, on the grounds that B4 declares
+        `WRITE_TEMPLATES` and nothing implemented it — true when written, false since
+        `core/runtime/proposer.py` landed. `controller.run` pins the platform's field catalogue and
+        composes an expression from names that catalogue lists, so a hypothesis, an author and a
+        region are the whole form. What replaced it is the region check: `controller.region_defaults`
+        derives a universe and a neutralization from a region because `core/region_config.py`
+        publishes both, and derives a region from nothing — so that is the one field whose absence
+        this method can still name before a run starts.
         """
         found: list[str] = []
         if not self.hypothesis.strip():
@@ -95,10 +104,11 @@ class RunFields:
                 "a named human author is required to freeze the preregistration (I4);"
                 " an agent: or bot: prefix is refused"
             )
-        if not self.expression.strip():
+        if not self.region.strip():
             found.append(
-                "an expression is required: B4 declares WRITE_TEMPLATES and nothing implements"
-                " it, so there is no template writer to invent one"
+                "a region is required: core/region_config.py publishes a default universe and"
+                " neutralization for each of the six regions, so those two are derived, but a"
+                " region is derivable from nothing and no default may be guessed for it"
             )
         for name, text in (
             ("max rounds", self.max_rounds),
@@ -168,6 +178,11 @@ class ResearchRun:
         #: adjusted Sharpe cannot tell a family-size penalty from that penalty times an empirical
         #: proxy, and the two produce different grades from the same candidate.
         self.calibration_note: str = ""
+        #: Whether this run's expression was typed by the human or composed from the platform's own
+        #: field list, in a sentence. Provenance rather than a detail: a reviewer reading a candidate
+        #: has to know whether the thing being tested is the researcher's own formula or one the
+        #: proposer assembled from what the catalogue happened to list.
+        self.plan_note: str = ""
         self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -199,6 +214,7 @@ class ResearchRun:
             self.error = ""
             self.link_note = ""
             self.calibration_note = ""
+            self.plan_note = ""
             self.events.clear()
             self.event_count = 0
             self._cancel = threading.Event()
@@ -284,6 +300,20 @@ class ResearchRun:
         self.link_note = link_note(link)
         if link.connected:
             options["session"] = link.session
+
+        # Set here rather than in `problems()` because it depends on the link, and it is a note
+        # rather than a refusal because `run` handles both cases honestly: with a session it pins
+        # the catalogue and composes from field names the platform listed; without one it stops at
+        # `NO_PLATFORM_BOUNDARY` rather than letting a model invent a field.
+        if not fields.expression.strip():
+            self.plan_note = (
+                "expression: none was typed, so one is composed from the platform's own field list"
+                if link.connected
+                else "expression: none was typed and this window has no session, so there is no"
+                " field catalogue to compose one from — this run will stop at NO_PLATFORM_BOUNDARY"
+            )
+        else:
+            self.plan_note = "expression: the one typed on this form, swept over the declared grid"
         runtime, startup = booter(**options)
 
         # Recorded either way, refused only when the checkbox asked for a discount that is not in
@@ -357,19 +387,26 @@ class ResearchRun:
         return self.state
 
     def provenance(self) -> str:
-        """The two facts that decide what this run's numbers mean, on every path including a crash.
+        """The three facts that decide what this run's numbers mean, on every path including a crash.
 
         Kept out of :meth:`detail` and given its own line deliberately. A refusal's detail is the
         exception message and nothing else — a reader looking at ``RuntimeError: no platform
         gateway`` needs that sentence unpadded — but that is exactly the failure where "this window
         never had a session" is the explanation, so the link state cannot live only on the paths
         that reached a verdict. The decay prior is here for the same reason one step later: the same
-        candidate clears a different rung depending on which multiplier the binding seat held.
+        candidate clears a different rung depending on which multiplier the binding seat held. And
+        the third is who wrote the expression, because "this formula was my idea" and "this formula
+        was assembled from whatever fields the catalogue listed" are different claims about the same
+        candidate.
 
         Empty before a run starts, because nothing has been resolved yet and a blank line is more
         honest than a guess at what the next run will find.
         """
-        return "\n".join(note for note in (self.link_note, self.calibration_note) if note)
+        return "\n".join(
+            note
+            for note in (self.link_note, self.calibration_note, self.plan_note)
+            if note
+        )
 
     def detail(self) -> str:
         """The full report, rendered by the CLI's own renderer so both surfaces say one thing.
@@ -461,9 +498,9 @@ class ResearchPanel:
         )
         self._row(form, "Hypothesis", self.hypothesis, 0)
         self._entry(form, "author", "Author (named human)", 1, initial=author)
-        self._entry(form, "expression", "Expression", 2)
-        self._entry(form, "region", "Region", 3)
-        self._entry(form, "universe", "Universe", 4)
+        self._entry(form, "expression", "Expression (optional — composed if blank)", 2)
+        self._entry(form, "region", "Region (required)", 3)
+        self._entry(form, "universe", "Universe (optional — the region's default)", 4)
         self._entry(form, "rationale", "Economic rationale", 5)
 
         bounds = tk.Frame(self.frame, bg=COLORS["bg_panel"])
