@@ -3,8 +3,11 @@
 ## Status
 
 **Built, and every remainder is asserted as the absence it is.** `docs/backend/B0_5.md` §5 names
-`tests/test_alphaforge_ui_navigation.py` and §6 lists the eighteen rows it should hold. Ten rows are
-closed, three carry a named remainder, and five are not this file's to close. **43 tests pass** in 2.3s.
+`tests/test_alphaforge_ui_navigation.py` and §6 lists the eighteen rows it should hold. The three
+tables below account for all eighteen and the arithmetic is meant to be checked: **five are closed
+outright** (2, 4, 5, 8, 12), **seven carry a named remainder** (1, 3, 6, 7, 9, 10, 11 — closed in the
+part this file could close, open in the part it names), and **six are not this file's to close**
+(13–18). **43 tests pass** in 2.5s.
 
 What changed in this pass: the shell grew the three §2.5/§2.6 widgets that `LayoutState` already had
 memory for — a pinned strip, per-group collapse, a recent-routes list — the four table screens apply a

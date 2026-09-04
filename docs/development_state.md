@@ -24,8 +24,9 @@ authoritative document wins and this file must be corrected.
   them are complete and verified for their code scope. One research input now enters the
   application through `python3 -m core.runtime` or the GUI's START RESEARCH control and comes
   out as one of six terminal states — see the Runtime Layer checkpoint below. B0.5's
-  navigation pass has 39 tests, eight §6 rows closed and five half closed —
-  `docs/backend/B0_5_RESULTS.md`. §11's live UI substitution runs against real read models.
+  navigation pass has 43 tests: five §6 rows closed outright, seven carrying a named remainder
+  and six not its to close — `docs/backend/B0_5_RESULTS.md`. §11's live UI substitution runs
+  against real read models.
 - Current UI state: Tkinter shell integrated into the existing miner. B8 wires
   `gui/alphaforge_ui/provider_adapter.py`'s `LiveReadModelProvider` onto real B8 read
   models, so the Submission Board, result rows and global state are readings rather than

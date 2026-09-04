@@ -1,13 +1,14 @@
 # AlphaForge Backend Implementation — Part Index
 
-**Status:** B0 through B8 are built and verified for their code scope. B0.5 has tests and five
-half-closed rows. B8's §36 items 13–17 are human-only and open — see
+**Status:** B0 through B8 are built and verified for their code scope. B0.5 has 43 tests: five §6
+rows closed outright, seven carrying a named remainder, six not its to close. B8's §36 items 13–17
+are human-only and open — see
 [`B8_RESULTS.md`](B8_RESULTS.md).
 Every part file below is both the build instruction it was written as and the contract the
 code is now held to.
 
 **Baseline when these specs were written:** UI Parts 1–7 complete · 585 tests passing ·
-zero backend. **Now:** 4,237 tests passing, 1 skipped.
+zero backend. **Now:** 4,874 tests passing, 1 skipped.
 
 ---
 
@@ -54,7 +55,7 @@ part does what its spec says.
 | Part | Results | Evidence maps, parsed by tests | Review gate |
 |---|---|---|---|
 | B0–B5 | `B0_RESULTS.md` … `B5_RESULTS.md` | — | — |
-| B0.5 | [`B0_5_RESULTS.md`](B0_5_RESULTS.md) — eight rows closed, five half closed | — | — |
+| B0.5 | [`B0_5_RESULTS.md`](B0_5_RESULTS.md) — five rows closed, seven with a named remainder, six not its to close | — | — |
 | B6 | [`B6_RESULTS.md`](B6_RESULTS.md) | `B6_SPEC_CASE_MAP.md`, `B6_EXPANDED_COVERAGE_MAP.md` | `scripts/b6_review_gate.py` |
 | B7 | [`B7_RESULTS.md`](B7_RESULTS.md) | `B7_SPEC_CASE_MAP.md`, `B7_EXPANDED_COVERAGE_MAP.md` | `scripts/b7_review_gate.py` |
 | B8 | [`B8_RESULTS.md`](B8_RESULTS.md) | `B8_SPEC_CASE_MAP.md`, `B8_EXPANDED_COVERAGE_MAP.md` | `scripts/b8_review_gate.py` |
