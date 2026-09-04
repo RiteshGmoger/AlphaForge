@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-04T11:14:37.639676+00:00",
+  "generated_at": "2026-09-04T11:32:01.781474+00:00",
   "quick": true,
   "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python3",
   "all_ok": true,
@@ -12,7 +12,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.000351,
+      "duration_seconds": 0.000305,
       "ok": true,
       "reason": "19 B8 modules, all named",
       "detail": {
@@ -31,7 +31,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.002376,
+      "duration_seconds": 0.002353,
       "ok": true,
       "reason": "11 files, digest matches",
       "detail": {
@@ -50,7 +50,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.004249,
+      "duration_seconds": 0.00465,
       "ok": true,
       "reason": "0 added, 0 B8 modules modified",
       "detail": {
@@ -75,11 +75,11 @@
       "passed": 18,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 1.849089,
+      "duration_seconds": 1.90834,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "18 passed in 1.22s"
+        "summary": "18 passed in 1.26s"
       }
     },
     {
@@ -114,11 +114,11 @@
       "passed": 1277,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 10.417405,
+      "duration_seconds": 11.16314,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "1277 passed in 9.68s"
+        "summary": "1277 passed in 10.41s"
       }
     }
   ]

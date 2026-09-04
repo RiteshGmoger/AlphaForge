@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-09-04T11:15:20.853044+00:00",
+  "generated_at": "2026-09-04T11:31:39.156646+00:00",
   "quick": true,
-  "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python",
+  "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python3",
   "all_ok": true,
   "steps": [
     {
       "name": "expanded",
       "command": [
-        "/home/ratan/miniconda3/envs/quant/bin/python",
+        "/home/ratan/miniconda3/envs/quant/bin/python3",
         "-m",
         "pytest",
         "-q",
@@ -17,14 +17,14 @@
       "passed": 62,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 6.661848,
+      "duration_seconds": 8.712323,
       "ok": true,
       "reason": "ok"
     },
     {
       "name": "focused",
       "command": [
-        "/home/ratan/miniconda3/envs/quant/bin/python",
+        "/home/ratan/miniconda3/envs/quant/bin/python3",
         "-m",
         "pytest",
         "-q",
@@ -47,7 +47,7 @@
       "passed": 344,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 15.873872,
+      "duration_seconds": 23.07847,
       "ok": true,
       "reason": "ok"
     }
