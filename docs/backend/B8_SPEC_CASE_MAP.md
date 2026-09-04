@@ -390,10 +390,10 @@ B2 requires a handler, a precondition, a compliance check, a modal, an audit ent
 | §14 rows with no test | 6 |
 | §32 rows with no test | 0 |
 | distinct test functions cited | 273 |
-| test functions in `tests/test_b8_*.py` | 992 |
-| cited by no row | 719 |
+| distinct test function names in `tests/test_b8_*.py` | 992 |
+| names cited by no row | 719 |
 | divergences | 8 |
 
-273 distinct functions carry the 252 spec rows, and 719 of the 992 in `tests/test_b8_*.py` are cited by no row here. That gap is not slack, and it is not coverage either — it is the other half of the claim. A case needing more than one test spends two or three (a boundary's second side, a negative's positive control, a structural assertion standing behind a behavioural one), and the invariant, negative-path and security tests are indexed by id in `B8_EXPANDED_COVERAGE_MAP.md` rather than by case number. Read the two documents together; neither is the coverage claim on its own.
+273 distinct functions carry the 252 spec rows, and 719 of the 992 distinct test function names in `tests/test_b8_*.py` are cited by no row here. Two of those rows count *names* rather than functions, which is a deliberate unit and not a rounding: an AST walk finds 1,008 `test_` functions, because thirteen structural names are defined in both `tests/test_b8_ai_interface.py` and `tests/test_b8_readmodels.py`. None of the thirteen is cited by any row, so the cited count is 273 either way, and a citation still resolves against the module it names. That gap is not slack, and it is not coverage either — it is the other half of the claim. A case needing more than one test spends two or three (a boundary's second side, a negative's positive control, a structural assertion standing behind a behavioural one), and the invariant, negative-path and security tests are indexed by id in `B8_EXPANDED_COVERAGE_MAP.md` rather than by case number. Read the two documents together; neither is the coverage claim on its own.
 
 §14's 6 uncovered rows are the honest remainder: one missing implementation, three claims `scripts/b8_review_gate.py` owns — the whole-suite floor, U-17's recorded number, and the pinned hash over `core/defender/` — and two graded by a human against data no test may reach. None of them is closed by this document.

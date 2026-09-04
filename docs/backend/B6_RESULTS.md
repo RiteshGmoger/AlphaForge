@@ -47,10 +47,13 @@ Nine findings, all fixed. Full write-up with evidence and node ids in
   citation that resolves to no real test.
 - Focused B6 regression pack (core + expanded + gate + adversarial + spec cases): `344 passed`.
 - Full regression: `1326 passed, 5 pre-existing warnings` — the whole-repository count on the day
-  B6 shipped. It is `4237` now that B7 and B8 have landed, and the gate's floor was raised with it.
-- `python scripts/b6_review_gate.py` (baselines `62 / 344 / 4237`, `max_warnings=5`): all steps PASS.
+  B6 shipped. It is `5005 passed, 1 skipped, 5 warnings` measured 2026-09-05, and the gate's floor
+  was raised with it.
+- `python scripts/b6_review_gate.py` (baselines `62 / 344 / 5005`, `max_warnings=5`): all steps PASS.
   The first two are B6's own packs and have not moved; the third is the full-suite floor described
-  above.
+  above, and it is the same constant in all three review gates —
+  `tests/test_doc_code_reconciliation.py` fails if they diverge or if this sentence stops naming the
+  number the gates hold.
 - `compileall`: passed.
 - `git diff --check`: passed.
 - No live WorldQuant endpoint was contacted and no credentials or `.env` files were read.
@@ -66,7 +69,7 @@ Nine findings, all fixed. Full write-up with evidence and node ids in
   stored `snapshot_hash`/`content_hash`, every determinism baseline, and the
   `UNIQUE(snapshot_hash)` reuse branch that finding A-4 was about, so it was recorded rather
   than done. Full statement: divergence 5 in `docs/backend/B6_SPEC_CASE_MAP.md`.
-- `register_b6_handlers` is still not wired into a runtime registrar in this repository checkout; this is integration plumbing, not a B6 contract gap.
+- `register_b6_handlers` was not wired into a runtime registrar when B6 shipped; this was integration plumbing, not a B6 contract gap, and it is wired now at `core/runtime/wiring.py:595`.
 - Catalogue counts, rate limits, crowding-count basis, usage denominators, non-Fundamental caps, and generalized paired-vector correspondence remain unmeasured as specified.
 - Residuals from the adversarial pass, stated in full in `B6_ADVERSARIAL_PASS.md`: a row edited straight in the database file is *detected* at startup and not prevented; a tampered pin is caught by a row count, not by rehashing content; an injected fetcher that writes will write (B2's boundary, §3.1); `Path.expanduser()` in `cache_integrity.py` is B6's one environment read; and redaction cannot remove text it has no name for, which is why foreign exception text is dropped rather than cleaned.
 - §35.1's "a reviewer who did not write the code" is only partly satisfied — attempts 1, 3, 4 and 5 probe code the reviewer had previously edited, as does A-9's screener surface, and A-6/A-7/A-8/A-9 were fixed by their finder. An independent pass over `core/fields/errors.py` is the recommended follow-up.

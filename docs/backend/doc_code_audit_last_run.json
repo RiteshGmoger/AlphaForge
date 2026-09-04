@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-04T22:07:20.464611+00:00",
+  "generated_at": "2026-09-04T22:51:30.991359+00:00",
   "documents": [
     "AGENTS.md",
     "CLAUDE.md",
@@ -61,14 +61,14 @@
     "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md": "Status: architecture proposal for work after the current B0-B8 program is complete."
   },
   "counts": {
-    "path": 1355,
-    "claims": 3977,
+    "path": 1360,
+    "claims": 3984,
     "dir": 184,
     "flag": 27,
     "constant": 943,
     "call": 153,
     "class_member": 91,
-    "table": 85,
+    "table": 87,
     "dotted_call": 23,
     "module": 12,
     "test_id": 1104
@@ -924,7 +924,7 @@
     },
     {
       "doc": "docs/backend/B8_RESULTS.md",
-      "line": 178,
+      "line": 179,
       "token": "PROD_DATE_SET",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"

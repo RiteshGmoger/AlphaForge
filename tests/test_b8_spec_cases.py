@@ -161,6 +161,14 @@ def test_the_stated_counts_are_recomputed_from_the_tables() -> None:
     the one worth reading: most of the suite is not cited here at all, because the invariant,
     negative-path and security tests are indexed by id in `B8_EXPANDED_COVERAGE_MAP.md`. A map that
     quietly implied 966 functions enforce 252 rows would be overstating itself by a factor of four.
+
+    Two labels say *names* rather than functions, and the wording is load-bearing:
+    :func:`_b8_test_functions` returns one name set per module and these two counts union them, so
+    a name defined in two modules is counted once. Thirteen structural names shared by
+    `tests/test_b8_ai_interface.py` and `tests/test_b8_readmodels.py` are, which is why an AST walk
+    over the same files finds 1,008 functions where this says 992. Neither number is wrong; a row
+    labelled "test functions" holding a count of names would have been. Citations are unaffected —
+    :func:`_resolve` looks each one up in the module it names.
     """
     text = SPEC_MAP.read_text(encoding="utf-8")
     rows14 = _rows(_section(text, "§14"))
@@ -177,8 +185,8 @@ def test_the_stated_counts_are_recomputed_from_the_tables() -> None:
         "§14 rows with no test": sum(1 for row in rows14.values() if not _NODE_ID.search(row)),
         "§32 rows with no test": sum(1 for row in rows32.values() if not _NODE_ID.search(row)),
         "distinct test functions cited": len(cited),
-        "test functions in `tests/test_b8_*.py`": len(everywhere),
-        "cited by no row": len(everywhere - cited),
+        "distinct test function names in `tests/test_b8_*.py`": len(everywhere),
+        "names cited by no row": len(everywhere - cited),
         "divergences": len(re.findall(r"^### \d+\. ", _section(text, "Divergences"), re.M)),
     }
     stated = {

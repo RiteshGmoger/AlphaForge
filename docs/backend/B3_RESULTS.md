@@ -42,7 +42,7 @@ repo-wide, and `tests/test_b0_gap_closure.py` fails if one reappears.
 
 | File | Lines | Role |
 |---|---|---|
-| `core/quartermaster/schema.py` | 86 | `qm_slots`, `qm_reservations`, `qm_simulation_hash_cache`, `qm_attempt_ledger`; idempotent `migrate()`. |
+| `core/quartermaster/schema.py` | 86 | `qm_meta`, `qm_slots`, `qm_reservations`, `qm_simulation_hash_cache`, `qm_rate_limit_observations`, `qm_submission_ledger`, `qm_attempt_ledger` — seven tables; idempotent `migrate()`. |
 | `core/quartermaster/reservation_store.py` | 128 | The only writer of slot state. `BEGIN IMMEDIATE` transactions, universe-aware idle-slot selection. |
 | `core/quartermaster/capacity_ledger.py` | 79 | Header-authoritative quota view. Holds no local counter by design. |
 | `core/quartermaster/idempotency.py` | 36 | `stable_hash`, `config_hash`, `batch_hash`, `post_body`, `request_digest`. |

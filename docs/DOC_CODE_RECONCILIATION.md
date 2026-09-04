@@ -28,11 +28,17 @@ like* a reference to this repository — a path, a `CONSTANT`, a `Class.member`,
 | unresolved, forward-looking (not counted) | 65 |
 | documents that failed to parse | 0 |
 
-`MAX_UNRESOLVED` in that script is a **ceiling that only comes down**. It is `0`, so the script
-exits non-zero today; that is deliberate and is the reason this document exists. The two
-forward-looking documents (`docs/FOUNDATION.md`, `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`)
-say in their own status lines that they precede the code, so their unresolved names are
-vocabulary declared for unbuilt work; they stay audited and are reported separately.
+`MAX_UNRESOLVED` in that script is a **ceiling that only comes down**, and it is `127` — the
+triaged baseline every row below accounts for. The two forward-looking documents
+(`docs/FOUNDATION.md`, `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`) say in their own status
+lines that they precede the code, so their unresolved names are vocabulary declared for unbuilt
+work; they stay audited and are reported separately.
+
+F1–F12 are what that instrument found. **F13–F15 are what reading the ten `B*_RESULTS.md`
+documents and `AGENTS.md` in prose found**, and none of the three could have been produced by a
+name resolver: one is about numbers, one is about the scope of a guard, and one is about who owed
+whom a piece of work. That is the evidence for the sentence below about 127 being a floor rather
+than a total.
 
 ### What the instrument cannot tell you
 
@@ -49,7 +55,7 @@ below say which side of that line each row sits on.
 
 ## Classification
 
-Every finding is one of eight kinds. The kind decides the action, and for six of the eight the
+Every finding is one of ten kinds. The kind decides the action, and for seven of the ten the
 correct action is *record it and change nothing*.
 
 | | Kind | Meaning | Action |
@@ -62,6 +68,8 @@ correct action is *record it and change nothing*.
 | **F** | missing artefact | a document names a file that is not in the tree | record; some are fixtures never checked in, some are deleted probes |
 | **G** | forward-looking vocabulary | declared in a document that says it precedes the code | not counted against the ceiling |
 | **H** | audit noise | the token was never a reference to this repository | fix the instrument, not the document |
+| **I** | stated wider than enforced | the sentence claims a repository-wide guarantee; the check that holds it is scoped to a directory | record, then widen the **check** — the sentence is the one that is right |
+| **J** | stale figure | a number that counts something in the code, published as prose, with nothing comparing the two | correct the number **only where it is stated in the present tense**; a dated measurement is evidence |
 
 ## F1 — §11 EVENTS CONSUMED names events that no registry has (class C/D/E)
 
@@ -244,6 +252,13 @@ run against a database whose version is *higher* than the code's". There is no
 exists in the repository and B5 does not use it. **This one has teeth**: a downgrade would
 "silently ignore columns that carry gate decisions", which is §7.4's own stated reason.
 
+Every row above is resolved against the `CREATE TABLE` statements in `core/` by
+`tests/test_doc_code_reconciliation.py`, so this table cannot rot. Nothing does the same for a
+table inventory published in a *results* document, and F13's `qm_*` row is the other half of this
+same finding read from the other side: `B3_RESULTS.md:45` names four of the seven tables
+`core/quartermaster/schema.py` creates. One document over-claims and one under-claims, from the
+same missing check — which is why the fix is inventory-shaped rather than a corrected sentence.
+
 ## F6 — B5 §3.2's three "additional files" were never created (class D/E)
 
 | §3.2 path | Failure mode it was to close | Reality | Class |
@@ -397,7 +412,7 @@ reader stops looking.
 | `BUILD.md` | `B0_RESULTS.md:125`, `B1_RESULTS.md:186`, `development_state.md:1103,1517` | never existed under `generation_two/`; `docs/backend/INDEX.md` is the entry point |
 | `ace_lib.py` | `ARCHITECTURE.md:462`, `UI_DESIGN_SPECIFICATION.md:1541`, `development_state.md:1177` | WorldQuant's own helper library, not vendored — arguably class H |
 | `project_tree.txt` | `ARCHITECTURE.md:444` | a generated listing, not checked in |
-| `_probe_b4.py` | `B4_RESULTS.md:75` | a probe script, deleted after use |
+| `_probe_b4.py` | `B4_RESULTS.md:75` | a probe script, deleted after use — and `B4_RESULTS.md:75-76` is the sentence that *says so* ("The disposable root `_probe_b4.py` was removed"), so this row is a resolver artefact, not a discrepancy: the document names the file in order to record its deletion. Kept in the table because the audit will keep reporting it |
 | `tests/_probe_worldquant_capability.py` | `development_state.md:1279` | same |
 | `tests/test_entities_store.py`, `tests/test_entity_lifecycle.py`, `tests/test_lessons_ledger.py` | `B4.md:78,81` | B4's tests were built under different names |
 
@@ -434,6 +449,202 @@ finding is narrower and still real: one policy, two definitions, and the copy th
 dead one. A future axis added to B5's list would change nothing, which is the worst kind of
 false comfort in a governance module.
 
+The prose read added one thing to this. `B5_RESULTS.md:22` offers the dead helper as *acceptance
+evidence*:
+
+> | Confirmation cannot be shopped | `ConfirmationFirewall` freezes `testPeriod` and BrainLabs
+> start/end dates and exposes forbidden sweep axes |
+
+"Freezes `testPeriod`" is true and load-bearing — `ConfirmationFirewall.FIELDS` is what B5's
+preregistration hash covers. "Exposes forbidden sweep axes" is the half with no caller, cited on an
+acceptance row as though it were the thing enforcing the claim. The claim is in fact enforced, by
+B8's `NEVER_SWEEPABLE`, which that document could not have cited because B8 did not exist yet. This
+is what makes F12 worth acting on rather than merely recording: the duplicate is not dormant code
+sitting harmlessly beside the real check, it is the citation a reviewer is pointed at.
+
+## F13 — the counts (class J)
+
+Twelve documents publish numbers that count something in the code. Nothing compares any of them
+to the thing they count, and `scripts/doc_code_audit.py` structurally cannot: it resolves
+backticked *names*, and a number is not a name. So this is the one class of divergence the
+instrument is blind to by construction, which is why it is the largest finding produced by reading
+in prose.
+
+Three kinds, and only the first is a defect.
+
+**(a) Stated in the present tense, and now false.** Each of these tells a reader what the
+repository *is*, and each is wrong today.
+
+| Where | Says | Is | Why it matters |
+|---|---|---|---|
+| `B6_RESULTS.md:50` | "It is `4237` **now** that B7 and B8 have landed, and the gate's floor was raised with it" | 5,005 | the sentence's whole purpose is to be current |
+| `B6_RESULTS.md:51` | "`python scripts/b6_review_gate.py` (baselines `62 / 344 / 4237`)" | `62 / 344 / 5005` | a claim about three constants in a named file |
+| `B6_REVIEW_RUNBOOK.md:35` | "Expected baseline: `4237 passed, 5 warnings`" | 5,005 | a **runbook**: a reviewer who sees the real figure must decide whether the run or the instruction is wrong |
+| `B7_RESULTS.md:92` | "It is `4237 passed, 1 skipped, 5 warnings` **now** that B8 has landed" | 5,005 | same sentence, second copy |
+| `B7_RESULTS.md:93` | "the gate's `full` floor was raised from `2900` to `4237`" | 5,005 | and the next clause is the argument against its own staleness: "a floor that sits thousands of tests below the real suite reports green while most of the repository has stopped being collected" |
+| `development_state.md:664` | "Current real numbers, measured this pass: `4237 passed`" | 5,005 | "current" |
+| `B8_RESULTS.md:87` | "The suite has **992** functions in `tests/test_b8_*.py`, and **719** are cited by no spec row" | there are **1,008** functions; 992 is the number of distinct *names* | the numbers are right and the noun is wrong — see the note below, because this row is a trap and not a drift |
+| `B3_RESULTS.md:45` | `core/quartermaster/schema.py` creates `qm_slots`, `qm_reservations`, `qm_simulation_hash_cache`, `qm_attempt_ledger` — four | **seven**: also `qm_meta`, `qm_rate_limit_observations`, `qm_submission_ledger` | the same document depends on the fifth at `:149`, so it contradicts itself rather than the code |
+| `B5_RESULTS.md:62` | "`__all__` rewritten to **46** verified names" | 54 | four of the eight were added by this pass; the other four predate it |
+| `B6_RESULTS.md:69` | "`register_b6_handlers` is still not wired into a runtime registrar in this repository checkout" | wired at `core/runtime/wiring.py:595` | stale in the *good* direction — the sentence names a gap a later part closed, and nothing told this document |
+
+The floor those five rows are measured against moved *again* inside this pass: 4,996 when the eleven
+rows were found, 5,005 once the checks described below were added — nine new tests, so nine more
+passing. That is not an argument for leaving figures alone. It is the reason the check below reads
+`FULL.min_passed` out of the gate instead of comparing a document against a literal, and the reason
+correcting these by hand was worth doing exactly once: a number nobody checks is wrong again within
+one commit of somebody adding a test.
+
+Row 7 is worth its own paragraph, because it is the one I got wrong first and it is the shape of
+mistake this document exists to prevent. An AST walk over `tests/test_b8_*.py` counts **1,008**
+`test_` functions. The map's own guard,
+`tests/test_b8_spec_cases.py::test_the_stated_counts_are_recomputed_from_the_tables`, computes
+**992** — and it is not stale, it is measuring something else: `_b8_test_functions()` returns
+`dict[str, set[str]]` and the count unions the *name* sets across modules, so a function name
+defined in two modules counts once. Thirteen names are, all of them structural tests shared by
+`tests/test_b8_ai_interface.py` and `tests/test_b8_readmodels.py`
+(`test_no_clock_in_the_package`, `test_exactly_one_module_touches_the_store`, …), accounting for
+exactly the 16 difference. `719` versus `735` is the same 16.
+
+No coverage claim is inflated by this: none of the thirteen colliding names is cited by any spec
+row, so `distinct test functions cited | 273` is 273 under either unit, and citations resolve
+per-module (`_resolve` looks up `suite[f"{module}.py"]`) so a citation cannot be satisfied by a
+same-named test in a different file. The defect is one word: a row labelled "test functions in
+`tests/test_b8_*.py`" holding a count of distinct names. Corrected in the label rather than in the
+number, in the map, its guard and `B8_RESULTS.md` together — the number was measured and is real,
+and the next person to check it with a naive AST walk should find a document that says which unit
+it used.
+
+**(b) Traceable drift — leave it.** A number that was true when a part shipped, in a sentence that
+says which part shipped it, is a record of that part. The three below read as wrong only if you
+mistake a history for a status.
+
+| Where | Says | Is now | Why the document is still right |
+|---|---|---|---|
+| `B2_RESULTS.md` | "24 normative commands" | `len(COMMANDS) == 27` | B2 normalised 24; B6 and B8 added three |
+| `B2_RESULTS.md` | "34 baseline + 7 additions = 41 events" | `len(ALL_EVENT_TYPES) == 143` | the arithmetic is B2's own, and `BASE_EVENT_TYPES` is still 34 and `NEW_EVENT_TYPES` still 7 — the growth is in `EVENT_TYPES`, which B2 did not own |
+| `B2_RESULTS.md` | "Eight transition tables" | `len(states.TRANSITIONS) == 12` | four lifecycles were added after B2 |
+
+**(c) Dated measurements — never rewrite.** `B0_RESULTS.md`'s "Full regression: **589 passed**",
+`B5_RESULTS.md:81`'s "900 passed", and `B8_RESULTS.md:136`'s `4237` inside a table with a date
+column are *evidence that a run happened*. Editing one to today's figure destroys the only record
+that the suite was that size then, and replaces it with a measurement nobody took. The rule this
+document follows: **correct a number only where the surrounding sentence claims the present.**
+
+### The instrument gap behind F13
+
+The three review gates each hold the same whole-suite floor as a private constant:
+
+| File | Constant |
+|---|---|
+| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5005, max_warnings=5)` |
+| `scripts/b7_review_gate.py` | same |
+| `scripts/b8_review_gate.py` | same |
+
+Each gate's own test asserts its floor against a *historical* baseline with `>=`, and those three
+baselines differ by design — `tests/test_b6_review_gate.py:159` allows `>= 1326`,
+`tests/test_b7_review_gate.py:192` allows `>= 2900`, `tests/test_b8_review_gate.py:197` allows
+`>= 4237`. Every one of the three passes if a single gate's floor is quietly dropped to its own
+historical baseline, because **nothing compares the three current floors to each other**. Three
+copies of one number, three tests that each check a copy against a different weaker number.
+
+Two checks close it, in `tests/test_doc_code_reconciliation.py` rather than in any one gate's test,
+because a check that lives inside one of the three things it is comparing can be defeated by
+editing that thing:
+
+- the three `FULL.min_passed` values are equal (loaded by path, so the test names the files it
+  compares and cannot be satisfied by importing whichever gate is convenient);
+- every place a document states the floor **as the current one** cites that same number, driven by
+  an explicit list of `(path, pattern)` pairs — so a reworded sentence fails the test loudly
+  instead of slipping out of its scope, which is exactly how the eleven rows above got there.
+
+That second check is the answer to "why not just fix the numbers": the numbers were right once.
+What was missing was anything that would notice when they stopped being right.
+
+## F14 — one POST path, stated wider than it is enforced (class I)
+
+`B7_RESULTS.md:131-134` states I2 as a property of the system:
+
+> under B7 exactly one module may call the Quartermaster's `submit`, and under B3 exactly one
+> module besides the Quartermaster itself may — `core/quartermaster/b7_boundary.py` […] If either
+> count becomes two, I2 is gone.
+
+The check that holds it is `tests/test_b7_expanded_contracts.py:250-273`, and it walks two
+directory trees:
+
+```python
+b7 = dict(submit_call_sites("core/simulation"), **submit_call_sites("core/evidence"))
+assert list(b7) == ["core/simulation/multisim_client.py"], b7
+boundary = submit_call_sites("core/quartermaster")
+assert set(boundary) - {"core/quartermaster/quartermaster.py"} == {
+    "core/quartermaster/b7_boundary.py"
+}, boundary
+```
+
+Both assertions are true. Neither is repository-wide, and the sentence is: `core/simulator_tester.py:488`
+does `self.quartermaster.submit(reserved)` and lies outside all three scanned directories. A
+repository-wide AST walk finds **three** modules that post a reservation —
+`core/simulation/multisim_client.py:227`, `core/quartermaster/b7_boundary.py:135`, and that one.
+
+The third caller is not a defect. `B3_RESULTS.md:70` declares it: the legacy
+`core/simulator_tester.py` reserve→submit path is B3's own wiring, older than B7, and B7's I2 is a
+claim about *B7's* packages, which is what its test measures. What is wrong is the sentence, in the
+only way that matters — a reader who takes it literally believes a fourth caller would be caught,
+and it would not be, anywhere except under those three directories.
+
+Two things follow, and the first is the smaller one:
+
+- **Widen the check, not the sentence.** A repo-wide scan is the guarantee I2 describes, and it is
+  cheap. It is added here rather than to B7's contract file because it spans B3, B7 and B8 scope,
+  and because a scan that lives in the part it audits gets narrowed by whoever is trying to land a
+  change in that part.
+- **The helper counts more than it says.** `submit_call_sites` matches any `node.func.attr ==
+  "submit"`, so `executor.submit(...)` counts: `core/council/orchestrator.py:251` and
+  `core/simulator_tester.py:1104` are thread-pool submits, not posts. Today B7's two directories
+  happen to contain no thread pool, so the assertion is accidentally correct — the day somebody
+  adds a `ThreadPoolExecutor` to `core/evidence/`, I2's test fails and nothing is wrong. The
+  repo-wide check therefore classifies by receiver and pins both sets, so the two failure modes
+  stay distinguishable.
+
+## F15 — a handoff nobody caught (class E)
+
+Two documents assign the same piece of work to B6, and two comments in the code still say B6 owns
+it:
+
+| Where | What it says |
+|---|---|
+| `docs/backend/B0_RESULTS.md:81-88` | "## G9 — determinism / seed threading — **Status: MARKED FOR B6**. […] B0 did not remove load-bearing randomness or add a partial seed parameter because durable candidate-seed persistence is required for byte-identical regeneration. Added B6 ownership markers" |
+| `docs/backend/B3_RESULTS.md:224` | "**Left for B6:** seed threading in `template_generator.py`." |
+| `core/template_generator.py:866` | `# OS tests. B6 owns seed threading and durable candidate-seed persistence.` |
+| `core/template_generator.py:883` | the same comment, above the second helper |
+
+B6 closed without it. `B6_RESULTS.md` contains the string "seed" zero times, and B6's own
+specification never mentions `template_generator.py`: `B6.md:355` ("Deterministic and seeded: the
+same input **must** produce the same ranking"), `B6.md:520` and `B6_EXPANDED.md:584`'s
+`stage6_retrieval(..., seed: int, ...)` are all about seeding *B6's field ranking*, which B6 did
+deliver as a pure-given-a-seed stage. The two parts were never the same job; a marker naming a part
+was read as a marker naming a delivery.
+
+So the code is unchanged and still random: `core/template_generator.py:725` and `:730` call
+`random.randint(2, 4)`, `:873` and `:890` call `random.sample(...)`, and nothing anywhere persists a
+candidate seed — `candidate_seed` appears in the repository only in those two comments.
+
+**Bounded, and this is why it is recorded rather than fixed in passing.** The unseeded generator is
+reached from the legacy path only: `gui/main_window.py`, `gui/components/workflow_panel.py`,
+`core/mining/mining_coordinator.py`, `core/simulator_tester.py`,
+`core/enhanced_template_generator_v3.py`. `core/runtime/` does not use it —
+`core/runtime/proposer.py:352` sets `PROPOSER_ROLE = "template_generator"`, which is a *provider
+role name* for the LLM router and not this module. The automated pipeline this pass is completing
+therefore does not depend on the missing seed, and B0's own reason for deferring still holds: adding
+a `seed=` parameter without durable candidate-seed persistence buys the appearance of determinism
+without byte-identical regeneration, which is the property the OS-bias and checkpoint arguments in
+`B0_RESULTS.md:87-88` actually need.
+
+What is not acceptable is the state it is in now: two ownership markers pointing at a part that
+finished, so the next reader concludes the work was done. **Open question 8 below asks a human to
+re-assign it or retire it.** Whichever they choose, the comments at `:866` and `:883` must stop
+naming B6.
+
 ## What changed in code during this pass
 
 Everything else above is recorded, not fixed. These are the exceptions:
@@ -466,7 +677,28 @@ None of these can be closed by reading more code.
    already being written to a column whose enum does not contain it. (F7)
 6. **§6.3's four unemitted codes**, of which `LEDGER_SOURCES_DISAGREE` also decides F9. (F8, F9)
 7. **B5's dead confirmation-axis policy** — delete it in favour of B8's, or give it the caller it
-   was written for? (F12)
+   was written for? Note that `B5_RESULTS.md:22` cites the dead half as acceptance evidence, so
+   whichever is chosen, that row needs a new citation. (F12)
+8. **Seed threading in `core/template_generator.py`.** Two documents and two live code comments
+   assign it to B6; B6 shipped without it and its specification never mentions the file. Re-assign
+   it to a named part, or retire G9 on the record — B0's stated reason for deferring (no durable
+   candidate-seed persistence, so a `seed=` parameter buys the appearance of determinism without
+   byte-identical regeneration) still holds, and "the legacy generator stays random" is a
+   defensible answer now that `core/runtime/` does not use it. What is not an answer is leaving two
+   comments that name a finished part. (F15)
+9. **I2's true scope.** Is "exactly one module may call the Quartermaster's `submit`" a claim about
+   B7's packages, which is what its test measures, or about the repository, which is what
+   `B7_RESULTS.md:131-134` says? `core/simulator_tester.py:488` is the difference. This pass widens
+   the *check* to the repository and pins the three real posters, which is the reading that makes
+   the sentence true; a human should confirm that is the intended contract rather than a fourth
+   caller being legitimate. (F14)
+10. **Which figures are allowed to be prose.** Eleven present-tense numbers had drifted, in seven
+    documents, and the only reason any of them was found is that somebody read them. The three
+    checks added this pass cover the whole-suite floor and two inventories. Everything else —
+    "eleven packages holding 99 files", "§7.1's nineteen tables | Twenty-two", every `passed=`
+    figure in every runbook — is still a hand-maintained tally next to machine-readable state,
+    which `B8_RESULTS.md:80` says "drifts within one change". The question is whether the remaining
+    ones get registered checks or get rewritten as dated measurements, which need none. (F13)
 
 ## The ceiling
 

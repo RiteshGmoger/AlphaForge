@@ -20,6 +20,7 @@ come down.
 """
 from __future__ import annotations
 
+import ast
 import functools
 import importlib.util
 import re
@@ -419,6 +420,163 @@ def test_f11s_one_row_with_a_real_behavioural_claim_resolves_both_ways() -> None
     for absent in ("def compile_rules", "def to_row", "fld_funnel_survivor"):
         assert absent not in CORE_SOURCE, f"F11 calls {absent} absent"
     assert "def reauthorize" in CORE_SOURCE and "def evaluate" in CORE_SOURCE
+
+
+# -- F13: the counts ------------------------------------------------------------------------------
+
+#: The three review gates, which each hold the whole-suite floor as a private constant. Loaded by
+#: path and named explicitly rather than discovered with a glob: the whole point of this test is that
+#: *these three* files agree, and a glob that silently matched two would still pass.
+GATE_SCRIPTS: tuple[str, ...] = (
+    "scripts/b6_review_gate.py",
+    "scripts/b7_review_gate.py",
+    "scripts/b8_review_gate.py",
+)
+
+#: Where a document states the whole-suite floor **as the current one**, and the pattern that pulls
+#: the number out of that sentence. One capture group each, and the sentence is quoted narrowly
+#: enough that rewording it fails this test rather than escaping it — which is the actual failure
+#: being prevented: eleven present-tense figures had drifted, and nothing noticed because nothing
+#: was looking. A dated measurement is deliberately *not* registered here; see F13(c).
+FLOOR_CITATIONS: tuple[tuple[str, str], ...] = (
+    ("docs/backend/B6_RESULTS.md", r"baselines `62 / 344 / (\d+)`"),
+    ("docs/backend/B6_RESULTS.md", r"It is `(\d+) passed, 1 skipped, 5 warnings` measured"),
+    ("docs/backend/B6_REVIEW_RUNBOOK.md", r"Expected baseline: `(\d+) passed, 5 warnings`"),
+    ("docs/backend/B7_RESULTS.md", r"It is `(\d+) passed, 1 skipped,\n5 warnings` measured"),
+    ("docs/development_state.md", r"full repository `(\d+) passed, 1 skipped, 5\npre-existing"),
+    ("docs/DOC_CODE_RECONCILIATION.md", r"min_passed=(\d+), max_warnings=5"),
+)
+
+
+def _gate_module(relative: str):
+    """One review gate, loaded by path. Same loader and same reason as :func:`_audit_module`."""
+    spec = importlib.util.spec_from_file_location(
+        relative.replace("/", "_").removesuffix(".py"), REPO_ROOT / relative
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_three_review_gates_hold_one_whole_suite_floor() -> None:
+    """One number, three copies, and until now nothing compared the copies to each other.
+
+    Each gate's own test asserts its floor against a *historical* baseline with `>=` —
+    `tests/test_b6_review_gate.py` allows `>= 1326`, `tests/test_b7_review_gate.py` `>= 2900`,
+    `tests/test_b8_review_gate.py` `>= 4237` — and those three baselines differ by design, because
+    each records the suite on the day that part shipped. The consequence is that any one gate's
+    floor can be dropped by thousands of tests and all three of those tests still pass. This is the
+    check that does not: the floors are equal, so lowering one is a failure somewhere.
+
+    `max_warnings` is included because it is the other half of the same claim. A floor met with
+    warnings suppressed is not the run the floor describes.
+    """
+    floors = {name: _gate_module(name).FULL for name in GATE_SCRIPTS}
+    passed = {name: step.min_passed for name, step in floors.items()}
+    warnings = {name: step.max_warnings for name, step in floors.items()}
+    assert len(set(passed.values())) == 1, f"the gates disagree about the floor: {passed}"
+    assert len(set(warnings.values())) == 1, f"the gates disagree about warnings: {warnings}"
+
+
+@pytest.mark.parametrize(("relative", "pattern"), FLOOR_CITATIONS)
+def test_a_document_stating_the_current_floor_states_the_gates_number(
+    relative: str, pattern: str
+) -> None:
+    """F13(a): seven documents stated the whole-suite floor in the present tense and had drifted.
+
+    Registered by `(path, pattern)` rather than by scanning for four-digit numbers, because a scan
+    would have to guess which numbers are floors and which are dated measurements — and F13(c) is
+    that rewriting a dated measurement destroys the only record that the suite was ever that size.
+    The cost of registering is that a reworded sentence fails here; that is the intended behaviour,
+    since the reword is exactly how these eleven figures went unnoticed for two parts.
+
+    The floor is read out of the gate, never written here. It moved twice while this test was being
+    added, which is the whole argument for the test.
+    """
+    floor = str(_gate_module(GATE_SCRIPTS[0]).FULL.min_passed)
+    found = re.findall(pattern, (REPO_ROOT / relative).read_text(encoding="utf-8"))
+    assert found, f"{relative} no longer states the floor as {pattern!r} — reword or deregister it"
+    assert set(found) == {floor}, f"{relative} states {found}, the gates hold {floor}"
+
+
+def test_the_documented_qm_table_inventory_is_the_one_the_code_creates() -> None:
+    """F13's `qm_*` row: `B3_RESULTS.md` named four of the seven tables, and needed a fifth itself.
+
+    The pair to F5. There, a specification declares ten tables and four exist; here a results
+    document declares four and seven exist, and `B3_RESULTS.md:149` depends on
+    `qm_rate_limit_observations`, which its own inventory does not list. F5's rows are resolved
+    against the DDL by the tests above and cannot rot; nothing did the same for an inventory
+    published in a results document, which is the entire reason one of them was wrong.
+
+    Read from the document rather than asserted as a literal list, so adding a table to
+    `schema.py` fails here until the row that describes it is updated.
+    """
+    row = next(
+        line
+        for line in (REPO_ROOT / "docs" / "backend" / "B3_RESULTS.md").read_text(
+            encoding="utf-8"
+        ).splitlines()
+        if line.startswith("| `core/quartermaster/schema.py`")
+    )
+    documented = {token for token in _ticked(row) if token.startswith("qm_")}
+    schema = (REPO_ROOT / "core" / "quartermaster" / "schema.py").read_text(encoding="utf-8")
+    created = set(re.findall(r"CREATE TABLE IF NOT EXISTS (qm_[a-z_]+)", schema))
+    assert documented == created, (
+        f"B3_RESULTS.md lists {sorted(documented)}; schema.py creates {sorted(created)}"
+    )
+
+
+# -- F14: one POST path ---------------------------------------------------------------------------
+
+#: The three modules that may post a reservation to the platform. B7's own check
+#: (`tests/test_b7_expanded_contracts.py:250`) walks `core/simulation/`, `core/evidence/` and
+#: `core/quartermaster/`, so it cannot see the third one, which lives at
+#: `core/simulator_tester.py:488` and is declared by `B3_RESULTS.md:70` as B3's legacy path. I2 is
+#: stated repository-wide in `B7_RESULTS.md:131-134`; this is that sentence's check.
+RESERVATION_POSTERS: frozenset[str] = frozenset(
+    {
+        "core/simulation/multisim_client.py",
+        "core/quartermaster/b7_boundary.py",
+        "core/simulator_tester.py",
+    }
+)
+
+
+def test_only_three_modules_in_the_repository_post_a_reservation() -> None:
+    """I2 widened from three directories to the tree, which is where the sentence claims it holds.
+
+    A fourth poster is the failure this exists for: one path to the platform is what makes a
+    reservation, an idempotency key and an attempt-ledger row unavoidable, and a second path that
+    skips them is invisible to every count B7 keeps. It is pinned outside `tests/test_b7_*` on
+    purpose — the modules named span B3, B7 and the legacy tester, and a check living inside one
+    part gets narrowed by whoever needs to land a change in that part.
+
+    Thread-pool submits are separated by reading the receiver expression rather than by listing the
+    call sites, because a list is a snapshot: `B7`'s helper matches any `.submit(` and would flag
+    the first `ThreadPoolExecutor` added under `core/evidence/` as a second POST path. Renaming an
+    executor attribute makes this test fail rather than pass, which is the safe direction.
+    """
+    posters: dict[str, list[str]] = {}
+    executors: list[str] = []
+    for path in sorted((REPO_ROOT / "core").rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        relative = path.relative_to(REPO_ROOT).as_posix()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "submit"
+            ):
+                continue
+            receiver = ast.unparse(node.func.value)
+            if "executor" in receiver.lower():
+                executors.append(f"{relative}:{node.lineno} {receiver}")
+            else:
+                posters.setdefault(relative, []).append(f"{node.lineno} {receiver}")
+    assert set(posters) == RESERVATION_POSTERS, f"the POST paths changed: {posters}"
+    assert executors, "the receiver rule stopped matching any thread pool, so it proves nothing"
 
 
 

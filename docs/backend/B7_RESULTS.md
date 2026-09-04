@@ -89,10 +89,12 @@ Real numbers, this pass, on this interpreter:
 | focused (20 B7 modules + the gate's own tests) | **1591 passed, 1 skipped** |
 | full repository regression | **2921 passed, 1 skipped, 5 warnings** |
 
-The full-repository row is the count on the day B7 shipped. It is `4237 passed, 1 skipped,
-5 warnings` now that B8 has landed, and the gate's `full` floor was raised from `2900` to `4237`
-with it — a floor that sits thousands of tests below the real suite reports green while most of
-the repository has stopped being collected.
+The full-repository row is the count on the day B7 shipped. It is `5005 passed, 1 skipped,
+5 warnings` measured 2026-09-05, and the gate's `full` floor was raised from `2900` with it — a
+floor that sits thousands of tests below the real suite reports green while most of
+the repository has stopped being collected. The floor is one number held identically by all three
+review gates; `tests/test_doc_code_reconciliation.py` fails if they diverge, and it fails if this
+sentence stops naming the number they hold, which is how it came to be corrected here.
 
 The 5 warnings are pre-existing `PytestReturnNotNoneWarning`s in `tests/test_ollama.py` and
 `tests/test_simulation_fix.py`; neither is B7's, and the gate's ceiling is set at 5 so a sixth

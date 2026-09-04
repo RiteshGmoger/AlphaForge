@@ -84,7 +84,8 @@ Four properties are asserted, and the fourth is what makes the other three worth
 Counted by the guards rather than claimed: **252** spec rows, of which 246 name at least one test and
 **6** name an owner; **273** distinct functions carry them. **160** expanded ids, of which 158 name at
 least one test and **2** name the review gate; **200** distinct functions carry those. The suite has
-**992** functions in `tests/test_b8_*.py`, and **719** are cited by no spec row — that gap is neither
+**992** distinct test function *names* in `tests/test_b8_*.py` — 1,008 functions, thirteen names
+defined in two modules each — and **719** of those names are cited by no spec row; that gap is neither
 slack nor coverage, it is the other half of the claim: the invariant, negative-path and security tests
 are indexed by id in the coverage map rather than by case number. Read the two documents together;
 neither is the coverage claim on its own.

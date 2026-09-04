@@ -32,9 +32,11 @@ Use this when you want to validate B6 quickly without touching implementation co
 
 4. **Full regression (non-collision gate)**
    - Run `python -m pytest -q`.
-   - Expected baseline: `4237 passed, 5 warnings`. This floor tracks the whole repository, not
-     B6: it was `1326` when B6 shipped and was raised as B7 and B8 landed. Raise it when the
-     suite grows; never lower it to make a run go green.
+   - Expected baseline: `5005 passed, 5 warnings`. This floor tracks the whole repository, not
+     B6: it was `1326` when B6 shipped and was raised as B7 and B8 landed. It is the same
+     constant in all three review gates, and `tests/test_doc_code_reconciliation.py` fails if they
+     diverge or if this line stops naming it. Raise it when the suite grows; never lower it to make
+     a run go green.
 
 Steps 2–4 are also what `python scripts/b6_review_gate.py` runs, with these baselines
 enforced (`--quick` skips step 4 only). Prefer the gate: it writes machine-readable evidence
