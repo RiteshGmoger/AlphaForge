@@ -90,7 +90,7 @@ from .platform import (
     complete_verification,
     link_note,
     resolve_session,
-    scrub,
+    scrub_link_text,
 )
 from .proposer import (
     EXPRESSION_CHARSET,
@@ -286,7 +286,7 @@ __all__ = [
     "runtime_status",
     "schema_fault",
     "scope_for",
-    "scrub",
+    "scrub_link_text",
     "sentinel_sweep_handler",
     "start",
     "storage_readings",

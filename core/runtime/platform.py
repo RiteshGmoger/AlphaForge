@@ -23,8 +23,8 @@ Three rules it does not bend:
   location, and that location is a credential-shaped secret: it authorises whoever holds it to
   complete somebody's identity check. The object is held so `complete_auth_interaction` can be
   called with it, is excluded from `repr` and equality, and every text this module produces
-  goes through `scrub` — which strips URLs and `inquiry=` values even out of the exception
-  messages it did not write.
+  goes through `scrub_link_text` — B7's redaction patterns plus the one `inquiry=` rule B7 has
+  no name for, applied even to the exception messages this module did not write.
 * **It reports a state, never a guess.** A network error is not a wrong password, and a wrong
   password is not a Persona challenge. Each is a named member of :data:`LINK_STATES`, because
   the three have different next actions and collapsing them into ``False`` is what made this
@@ -38,6 +38,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..evidence.redaction import MAX_TEXT_CHARS, scrub_document
+
 __all__ = [
     "HUMAN_STATES",
     "LINK_STATES",
@@ -45,7 +47,7 @@ __all__ = [
     "complete_verification",
     "link_note",
     "resolve_session",
-    "scrub",
+    "scrub_link_text",
 ]
 
 #: What a link attempt can conclude. Every value is a different next action, which is the whole
@@ -66,23 +68,85 @@ LINK_STATES = (
 #: the ones a run reports as `HUMAN_DECISION_REQUIRED` rather than as a system fault.
 HUMAN_STATES = ("NO_CREDENTIALS", "REJECTED", "HUMAN_VERIFICATION_REQUIRED")
 
-_URL = re.compile(r"\bhttps?://\S+", re.IGNORECASE)
+#: The one pattern B7 does not name. `inquiry=` is a WorldQuant Persona parameter — an
+#: identity-check location, credential-shaped for the reason this module's header gives — and
+#: `SECRET_KEY_PARTS` has no word for it. Every credential pattern is B7's, in
+#: :func:`scrub_link_text`.
 _INQUIRY = re.compile(r"\binquiry=[^\s&)\"']+", re.IGNORECASE)
-_TOKENISH = re.compile(r"\b(?:token|password|secret|cookie|session)\s*[=:]\s*\S+", re.IGNORECASE)
+
+#: A **display** rule, not a credential rule, and the distinction is the whole reason this
+#: pattern is allowed to be local. §19's rule 6 — log the endpoint *name*, never a URL — applies
+#: to every line this module prints, including the lines assembled from prose that
+#: :func:`scrub_link_text` must not be run over (see :func:`_line`). Nothing here decides what
+#: counts as a secret; that question has one answer and it lives in `core.evidence.redaction`.
+_URL = re.compile(r"\b(?:https?|ftp|ws|wss)://\S*", re.IGNORECASE)
 
 
-def scrub(text: Any) -> str:
-    """Any text this module is about to surface, with the parts that authorise removed.
+def scrub_link_text(text: Any) -> str:
+    """Text this module did not write, reduced to something safe to surface.
 
-    Applied to exception text rather than only to text written here, because the exception
-    messages are the ones carrying the inquiry location and they were written by a module with
-    no reason to think about where they would be printed. Replacing rather than deleting, so a
-    reader can see that something was removed instead of reading a sentence with a hole in it.
+    A **door, not a copy**, exactly as `core/security/redaction.py` is for B8 and
+    `core/runtime/provider_probe.py` already is here: the credential patterns are
+    `core.evidence.redaction`'s, whose own header states the rule this function used to break —
+    "Two redactors mean one of them will be forgotten, so this module is the only one". The
+    forgotten one was this: three local regexes matched ``token``/``password``/``secret``/
+    ``cookie``/``session`` immediately followed by ``=`` or ``:``, and therefore passed through
+    ``Authorization: Bearer <jwt>``, a bare JWT, ``api_key <value>``, ``credential``,
+    ``private_key``, any opaque forty-character run, and a ``<<<``/``>>>`` fence forgery. B7
+    names all of them, in an order its docstring warns against tidying.
+
+    `scrub_document` rather than B7's own `scrub` because the two differ only in surface policy
+    and this surface's policy is not B7's log policy: it flattens whitespace to one line, and it
+    applies :data:`MAX_TEXT_CHARS` in :func:`_foreign` — at the boundary foreign text crosses —
+    rather than to every string, because two of the six `LINK_STATES` details run past 240
+    characters and both spend their tail telling a human what to do next.
+
+    Applied to exception text because the exception messages are the ones carrying the inquiry
+    location and they were written by a module with no reason to think about where they would be
+    printed. Replacing rather than deleting, so a reader can see that something was removed
+    instead of reading a sentence with a hole in it.
     """
-    out = str(text or "")
-    out = _INQUIRY.sub("inquiry=[withheld]", out)
+    # Before B7's rules, not after: `_URL` would eat an inquiry location inside a URL and reach
+    # the same place, but a bare `inquiry=<value>` with no URL around it is not URL-shaped and no
+    # pattern downstream has a name for it.
+    out = _INQUIRY.sub("inquiry=[withheld]", str(text or ""))
+    return " ".join(scrub_document(out).split())
+
+
+def _foreign(failure: Any) -> str:
+    """A foreign exception's text, bounded as well as scrubbed.
+
+    B7's reason for :data:`MAX_TEXT_CHARS` — "A reason code is small; a response body is not" —
+    is about exactly this: a `requests` exception can carry a whole response body into a `detail`
+    that ends up in an event payload. Authored prose is bounded by having been written, so the
+    cut belongs here rather than in :func:`scrub_link_text`.
+    """
+    return scrub_link_text(failure)[:MAX_TEXT_CHARS]
+
+
+def _line(text: Any) -> str:
+    """A `detail` on its way to a human, made one line — without a keyword rule over prose.
+
+    Every `detail` this module builds is authored prose, and the foreign half of the three that
+    have one was already reduced by :func:`_foreign` at the moment it entered. Running the full
+    credential pass again at the surface cannot make such a string safer, and it demonstrably
+    makes it useless: B7's keyword rule consumes **the rest of the line** after ``credential``,
+    so ``no credential file was found or it did not parse; CredentialManager looks for
+    credential.txt in …`` scrubs down to ``no [REDACTED]``. That is the most common message in
+    this module — every unconfigured run prints it — and its value is the remedy in its tail.
+
+    Rewording around the rule is not available and should not be attempted: the message names
+    the file the operator has to create, `CREDENTIAL_FILE_NAMES` supplies that name, and the name
+    is ``credential.txt``. A message about a credential file cannot avoid the word.
+
+    So the two rules that run here are the two that cannot match English: the `inquiry=` value,
+    and a URL. What keeps this honest rather than a quiet reintroduction of the weak redactor is
+    where the credential patterns are — foreign text passes :func:`scrub_link_text` at the
+    boundary, once, with B7's full set. `tests/test_runtime_security.py` asserts both halves: that
+    every planted secret shape dies at the boundary, and that this leaves the remedies whole.
+    """
+    out = _INQUIRY.sub("inquiry=[withheld]", str(text or ""))
     out = _URL.sub("[url withheld]", out)
-    out = _TOKENISH.sub("[withheld]", out)
     return " ".join(out.split())
 
 
@@ -123,12 +187,16 @@ class PlatformLink:
         No session, no challenge and no password — only the state, the username the credential
         file named, the file's *path*, and a scrubbed sentence. §11's rule is that nothing
         durable holds a secret value, and this is the object most likely to become durable.
+
+        `_line` rather than `scrub_link_text`: `detail` is authored prose whose foreign half, if
+        one, was reduced by `_foreign` where it entered. `_line` says why running the credential
+        pass twice would cost the message and buy nothing.
         """
         return {
             "state": str(self.state),
             "username": str(self.username),
             "credential_file": str(self.credential_file),
-            "detail": scrub(self.detail),
+            "detail": _line(self.detail),
             "connected": "true" if self.connected else "false",
         }
 
@@ -245,14 +313,14 @@ def resolve_session(
             state="NETWORK_UNAVAILABLE",
             username=username,
             credential_file=str(found or ""),
-            detail=f"the authentication request did not complete: {scrub(failure)}",
+            detail=f"the authentication request did not complete: {_foreign(failure)}",
         )
     except Exception as failure:  # noqa: BLE001 - an unexpected shape is still not a rejection
         return PlatformLink(
             state="NETWORK_UNAVAILABLE",
             username=username,
             credential_file=str(found or ""),
-            detail=f"the authentication attempt raised {type(failure).__name__}: {scrub(failure)}",
+            detail=f"the authentication attempt raised {type(failure).__name__}: {_foreign(failure)}",
         )
 
     if not accepted:
@@ -298,7 +366,7 @@ def complete_verification(link: PlatformLink) -> PlatformLink:
             credential_file=link.credential_file,
             challenge=link.challenge,
             manager=link.manager,
-            detail=f"the identity check has not completed: {scrub(failure)}",
+            detail=f"the identity check has not completed: {_foreign(failure)}",
         )
     if not done:
         return link
@@ -319,8 +387,12 @@ def complete_verification(link: PlatformLink) -> PlatformLink:
 
 
 def link_note(link: PlatformLink) -> str:
-    """One line for an operator, safe to print anywhere. Never a URL, never a secret."""
-    return f"platform link: {link.state} — {scrub(link.detail)}"
+    """One line for an operator, safe to print anywhere. Never a URL, never a secret.
+
+    The GUI shows this string verbatim (`research_panel.provenance`), so it is the surface the
+    `_line`-not-`scrub_link_text` decision was made for.
+    """
+    return f"platform link: {link.state} — {_line(link.detail)}"
 
 
 def _username_of(session: Any) -> str:
