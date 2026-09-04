@@ -34,11 +34,11 @@ triaged baseline every row below accounts for. The two forward-looking documents
 lines that they precede the code, so their unresolved names are vocabulary declared for unbuilt
 work; they stay audited and are reported separately.
 
-F1–F12 are what that instrument found. **F13–F15 are what reading the ten `B*_RESULTS.md`
-documents and `AGENTS.md` in prose found**, and none of the three could have been produced by a
-name resolver: one is about numbers, one is about the scope of a guard, and one is about who owed
-whom a piece of work. That is the evidence for the sentence below about 127 being a floor rather
-than a total.
+F1–F12 are what that instrument found. **F13–F16 are what reading the ten `B*_RESULTS.md`
+documents, `AGENTS.md`, and `docs/system_architecture.md` in prose found**, and none of the four
+could have been produced by a name resolver: one is about numbers, one is about the scope of a
+guard, one is about who owed whom a piece of work, and one is about the tense of a sentence. That
+is the evidence for the sentence below about 127 being a floor rather than a total.
 
 ### What the instrument cannot tell you
 
@@ -55,7 +55,7 @@ below say which side of that line each row sits on.
 
 ## Classification
 
-Every finding is one of ten kinds. The kind decides the action, and for seven of the ten the
+Every finding is one of eleven kinds. The kind decides the action, and for seven of the eleven the
 correct action is *record it and change nothing*.
 
 | | Kind | Meaning | Action |
@@ -70,6 +70,7 @@ correct action is *record it and change nothing*.
 | **H** | audit noise | the token was never a reference to this repository | fix the instrument, not the document |
 | **I** | stated wider than enforced | the sentence claims a repository-wide guarantee; the check that holds it is scoped to a directory | record, then widen the **check** — the sentence is the one that is right |
 | **J** | stale figure | a number that counts something in the code, published as prose, with nothing comparing the two | correct the number **only where it is stated in the present tense**; a dated measurement is evidence |
+| **K** | stale status | a sentence says a module is unbuilt, deferred, or future, and the file exists — usually with the same document describing the implementation further down | correct the tense; the document is arguing with itself and the later half agrees with the code |
 
 ## F1 — §11 EVENTS CONSUMED names events that no registry has (class C/D/E)
 
@@ -645,6 +646,82 @@ finished, so the next reader concludes the work was done. **Open question 8 belo
 re-assign it or retire it.** Whichever they choose, the comments at `:866` and `:883` must stop
 naming B6.
 
+## F16 — the architecture record argues with itself in five places (class K)
+
+`docs/system_architecture.md` is 564 lines and its own §19 ends "Update this file and
+`docs/development_state.md` whenever architecture changes." It carried five sentences saying a
+module was unbuilt while the file existed — and in every one of the five, a later section of the
+same document described the implementation:
+
+| Early sentence | Later section of the same file | The file |
+|---|---|---|
+| §3 "roadmap Module 7.1's unified research funnel dashboard is not yet implemented" | §20 Module 7.1: "the existing Tkinter Dashboard tab uses `UnifiedDashboardPanel` as the Trial Research Workbench" | `gui/components/unified_dashboard.py:86` |
+| §12 "**Future** 3.1 and 3.3 modules **will own** program-wide multiple-testing budget and simulation-slot negotiation" | §20 Modules 3.1 and 3.3, both with paths | `core/multiple_testing/budget_tracker.py`, `core/scheduling/slot_budget_negotiator.py` |
+| §14 "2.7 **will own** joining regimes to alpha PnL" | §11's 2.7 subsection, six lines of built behaviour | `core/defender/regime_breakdown.py` |
+| §17 "Sleep Mode remains deliberately deferred" | §20's "Sleep Mode 8.1 boundary": a fail-closed dry-run orchestrator, with the conditions on going live | `core/sleep_mode/sleep_mode.py` |
+| §20's opening "Module 2.15 Judge AI **remains deferred** […] or implement a Judge placeholder" | §20's own Module 2.15 entry, 12 lines later: "Implementation is complete" | `core/judge/judge_ai.py` |
+
+The last row is the sharpest: one section opens by forbidding a Judge placeholder and closes by
+describing the finished Judge. Nothing was wrong when each half was written. §20 is an
+append-only "Next Sequential Work" log, so every module that graduated out of it left the
+sentence that had deferred it standing in the body above.
+
+**Why the resolver scores this document perfectly.** Every repository name in it resolves —
+`core/judge/judge_ai.py` exists, which is the whole problem. `scripts/doc_code_audit.py:54` audits
+the file and finds nothing, because "will own" and "not yet implemented" are not names. This is
+F13's blindness in a second dimension: a number is not a name, and neither is a **tense**. The
+script does have a registry for a document out of step with the code — `FORWARD_LOOKING` at
+`scripts/doc_code_audit.py:99`, for documents whose *own status line* says they precede the code —
+but that is the opposite direction, and there was no slot for a document describing code that has
+since been overtaken.
+
+### The larger fact behind the five
+
+`B0`–`B8` and `core/runtime/` appear in this document **zero times**. Not as a section, not as a
+path, not as a word: no `core/fields/`, no `core/simulation/`, no `core/evidence/`, no
+`core/council/`, no Quartermaster. The document was added in one commit (`1446fc6`, "two-plane
+research architecture, B0-B5 backend, and the agent protocol") and has never been touched since;
+**30 commits have modified `core/` after it**, including the whole of B6, B7 and B8.
+
+Two authoritative documents give it two different maintenance contracts, and it fails both:
+
+- Its own §5 and §19 make it the living record — under that reading it is 30 commits stale.
+- `docs/ARCHITECTURE.md:16` registers it as *"Describes the existing miner as built | Authoritative
+  for the current system; will be superseded stage by stage"* — under that reading the absence of
+  B0–B8 is correct by design, and the label "authoritative for the current system" is what went
+  false, because the current system's entire backend is B0–B8.
+
+### What changed and what did not
+
+Fixed, because the document contradicted itself and its later half agreed with the code: the five
+sentences above are now in the present tense, each pointing at the section that describes the
+implementation. Added: a **Scope** paragraph under the header saying which generation the document
+records, naming `docs/backend/INDEX.md` as the backend's record, and quoting `ARCHITECTURE.md`'s
+"superseded stage by stage" so the label and the content agree.
+
+Not fixed, deliberately:
+
+- **No B0–B8 narrative was written into it.** Extending it to cover eight backend parts, or
+  retiring it in favour of `docs/backend/INDEX.md`, is a documentation-ownership decision about an
+  authoritative file. It is **open question 11** below, and the Scope paragraph says so in the
+  document itself rather than only here.
+- **§17's first bullet** — "All six real sub-check implementations 2.3–2.8 are constructed together
+  by the canonical production pipeline and verified end to end" — is a true sentence filed under
+  the heading "Important **incomplete** boundaries". The sentence is right and the placement is
+  wrong; moving it means restructuring §17, which is more than a tense fix.
+- **§20 is still called "Next Sequential Work"** and holds twenty subsections, every one of them a
+  finished module. That heading is the mechanism behind all five rows above, and renaming it would
+  invalidate every "§20" cross-reference in the document, including the five this pass just added.
+  It belongs with open question 11: whoever decides extend-or-retire decides this.
+
+`STALE_STATUS_CLAIMS` in `tests/test_doc_code_reconciliation.py` now holds the five phrases with
+the module each one denies. If a phrase comes back while the file exists, the test fails; if the
+module is legitimately deleted, the test fails too, naming the row to delete — a row whose module
+has vanished proves nothing and would sit there reading as coverage. The check is written as
+*absence of the stale phrase* rather than presence of the corrected one, so rewording the fix does
+not fail a gate. That is the lesson from F13's six registered figure citations, which do fail on a
+rewording.
+
 ## What changed in code during this pass
 
 Everything else above is recorded, not fixed. These are the exceptions:
@@ -699,6 +776,15 @@ None of these can be closed by reading more code.
     figure in every runbook — is still a hand-maintained tally next to machine-readable state,
     which `B8_RESULTS.md:80` says "drifts within one change". The question is whether the remaining
     ones get registered checks or get rewritten as dated measurements, which need none. (F13)
+11. **`docs/system_architecture.md`: extend it, or retire it.** It records the operational miner
+    and the module 1.x–8.x research-OS layer and names `B0`–`B8` and `core/runtime/` zero times,
+    while 30 commits have modified `core/` since the only commit that ever touched it. Its own §19
+    makes it the living record of the whole system; `docs/ARCHITECTURE.md:16` makes it the record
+    of "the existing miner as built", to be "superseded stage by stage". Both cannot be true. The
+    answer is either a section per backend part — which duplicates ten `B*_RESULTS.md` documents
+    that are already the evidence, and that this pass therefore did not write — or a formal
+    retirement pointing at `docs/backend/INDEX.md`. This pass added a Scope paragraph that states
+    the boundary truthfully in the meantime. (F16)
 
 ## The ceiling
 

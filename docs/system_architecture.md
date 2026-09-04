@@ -1,8 +1,20 @@
 # AlphaForge / WorldQuant Miner System Architecture
 
-Last updated: 2026-08-17
+Last updated: 2026-09-05
 
-This is the living architecture record for `generation_two`. Update it whenever a module is added, removed, integrated, or changes ownership. `docs/development_state.md` records chronological implementation history; this document records how the complete system is shaped and connected at the current repository state.
+**Scope.** This is the architecture record for the **operational miner and the module 1.x–8.x
+research-OS layer** — everything reached through `core/research_pipeline.py`. The `B0`–`B8`
+backend and the `core/runtime/` wiring layer built after 2026-08-17 are **not** described here;
+their records are `docs/backend/INDEX.md` and the ten `docs/backend/B*_RESULTS.md` documents.
+`docs/ARCHITECTURE.md` registers this file as "authoritative for the current system; will be
+superseded stage by stage", and eight stages have since happened — so it is authoritative for the
+generation it names and for nothing wider. Whether it should be extended to cover B0–B8 or
+formally retired in favour of the backend records is an open question for a human, recorded as
+number 11 in `docs/DOC_CODE_RECONCILIATION.md`.
+
+Update it whenever a module in that scope is added, removed, integrated, or changes ownership.
+`docs/development_state.md` records chronological implementation history; this document records
+how the generation above is shaped and connected.
 
 ## 1. What The System Is
 
@@ -85,7 +97,7 @@ Important state boundary: a successful simulation is evidence, not an automatic 
 - Step 5: submit and monitor simulations through `SimulatorTester`.
 - Step 6: continuous mining coordination and result handling.
 
-Other GUI panels expose current dashboards, configuration, monitoring, database inspection, logs, and governed evolution. These screens are part of the older operational interface; roadmap Module 7.1's unified research funnel dashboard is not yet implemented.
+Other GUI panels expose current dashboards, configuration, monitoring, database inspection, logs, and governed evolution. Module 7.1's unified research funnel is implemented: the Dashboard tab is `UnifiedDashboardPanel` over the `core/dashboard/funnel_view.py` data layer, described in §20's Module 7.1 entry. The remaining screens are the older operational interface.
 
 ## 4. Authentication And Provider Access
 
@@ -285,7 +297,7 @@ DefenderAI
 - `evolution/advanced_bandits.py` (3.6): idea scoring/priority ranking using measured field/operator evidence; does not consume simulation budget.
 - `evolution/alpha_quality_monitor.py` (3.4): alpha health/decay monitoring extension over the existing quality monitor.
 
-Future 3.1 and 3.3 modules will own program-wide multiple-testing budget and simulation-slot negotiation. Current bandit ranking must not be confused with budget allocation.
+3.1 and 3.3 are implemented as read-only/on-demand layers — `core/multiple_testing/budget_tracker.py` owns program-wide multiple-testing accounting and `core/scheduling/slot_budget_negotiator.py` owns simulation-slot negotiation (§20). Neither reserves a slot, increments a counter, or spends budget, so current bandit ranking must still not be confused with budget allocation, and atomic reservation at submission remains future work.
 
 ## 13. Memory And Learning Views
 
@@ -306,7 +318,7 @@ Storage-side historical analysis also exists in `storage/retrospect.py`, `storag
 
 ## 14. Market And Domain Intelligence
 
-- `core/market_regime.py` (4.1): classifies historical market windows through the canonical market-data interface. It does not evaluate alpha performance; 2.7 will own joining regimes to alpha PnL.
+- `core/market_regime.py` (4.1): classifies historical market windows through the canonical market-data interface. It does not evaluate alpha performance; 2.7 (`core/defender/regime_breakdown.py`, §11) owns joining regimes to alpha PnL.
 - `data_fetcher/dataset_drift_watchdog.py` (4.4): detects schema/coverage/cache drift without mutating caches.
 - 4.2 crowding/uniqueness and 4.3 region/universe advice are implemented as
   read-only advisory layers; 4.3 consumes 1.7 scope evidence and optional
@@ -367,7 +379,7 @@ Important incomplete boundaries:
 - Portfolio Manager, Skeptic, Planner, and Judge are implemented as advisory layers; Judge's real disagreement validation remains pending.
 - Module 2.10 Leakage-specific Bias Detector is implemented as a deterministic advisory agent outside the six-check Defender battery. It reads Trial Records through 1.3, consumes explicit metadata through the read-only DataFieldProvenanceCatalog adapter over DataFieldFetcher, and persists a canonical AgentVerdictEnvelope to leakage_verdict through 1.2. It distinguishes suspected point-in-time, survivorship, and revision risks from no detected evidence and insufficient provenance.
 - Module 2.9 Explainer AI is implemented as an advisory downstream agent. It reads survivor evidence through 1.3, uses the shared configured chat-model boundary, writes an AgentVerdictEnvelope to explainer_verdict through 1.2, and never changes Defender or keep/reject state. Its structured payload separates observed facts, tentative interpretations, mechanisms, and limitations. RAG remains deferred to 8.3.
-- Sleep Mode remains deliberately deferred.
+- Sleep Mode is implemented as the fail-closed dry-run orchestrator described in §20's 8.1 boundary. Live unattended execution remains deliberately deferred, and the conditions are stated there.
 
 ## 18. Quant Research Guarantees And Non-Guarantees
 
@@ -398,10 +410,10 @@ Correlation-to-fleet proves only redundancy relative to the stored active stable
 
 ## 20. Next Sequential Work
 
-Module 2.15 Judge AI remains deferred until a real persisted disagreement
-corpus exists across Critic, Defender, and Skeptic verdicts, with enough cases
-for held-out validation. Do not fabricate that corpus or implement a Judge
-placeholder.
+Module 2.15 Judge AI is implemented — `core/judge/judge_ai.py`, described in this section's
+Module 2.15 entry below. What remains deferred is its **validation**: a real persisted
+disagreement corpus across Critic, Defender, and Skeptic verdicts, with enough cases for
+held-out validation. Do not fabricate that corpus.
 ### Module 2.14 Planner AI
 
 Implemented as `core/planner/planner_ai.py`. It aggregates the real 3.6

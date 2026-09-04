@@ -579,6 +579,90 @@ def test_only_three_modules_in_the_repository_post_a_reservation() -> None:
     assert executors, "the receiver rule stopped matching any thread pool, so it proves nothing"
 
 
+#: F16, class K. Each row is a sentence that says a module is unbuilt, and the file that says
+#: otherwise. `docs/system_architecture.md` carried all five at once, every one of them
+#: contradicted further down the same document, because §20 is an append-only "Next Sequential
+#: Work" log: a module graduating out of it left the sentence that had deferred it standing above.
+#:
+#: The phrase is the *stale* wording, not the corrected wording. An absence check survives a
+#: rewrite of the fix and fails only if the claim comes back; the six `FLOOR_CITATIONS` above are
+#: presence checks and do fail on a rewording, which is the cost of pinning an exact figure.
+STALE_STATUS_CLAIMS: tuple[tuple[str, str, str], ...] = (
+    (
+        "docs/system_architecture.md",
+        "Module 7.1's unified research funnel dashboard is not yet implemented",
+        "gui/components/unified_dashboard.py",
+    ),
+    (
+        "docs/system_architecture.md",
+        "Future 3.1 and 3.3 modules will own",
+        "core/multiple_testing/budget_tracker.py",
+    ),
+    (
+        "docs/system_architecture.md",
+        "2.7 will own joining regimes to alpha PnL",
+        "core/defender/regime_breakdown.py",
+    ),
+    (
+        "docs/system_architecture.md",
+        "Sleep Mode remains deliberately deferred",
+        "core/sleep_mode/sleep_mode.py",
+    ),
+    (
+        "docs/system_architecture.md",
+        "Module 2.15 Judge AI remains deferred",
+        "core/judge/judge_ai.py",
+    ),
+)
+
+
+@pytest.mark.parametrize(("document", "phrase", "module"), STALE_STATUS_CLAIMS)
+def test_no_document_says_a_module_is_unbuilt_while_the_file_exists(
+    document: str, phrase: str, module: str
+) -> None:
+    """A tense is not a name, so `scripts/doc_code_audit.py` scores these documents perfectly.
+
+    Every repository name in `system_architecture.md` resolves — `core/judge/judge_ai.py` exists,
+    which is exactly the problem. The audit reads names; "will own" and "not yet implemented" are
+    not names, so a document can hold five false status claims at zero unresolved references. This
+    is the same blindness as F13's drifted figures in a second dimension.
+
+    The module's existence is asserted first and separately. A row whose file has been deleted
+    would pass vacuously for ever while reading as coverage, so a legitimate deletion has to come
+    here and delete the row.
+    """
+    target = REPO_ROOT / module
+    assert target.exists(), (
+        f"{module} is gone, so this row proves nothing: delete it from STALE_STATUS_CLAIMS, "
+        f"and check whether {document} now needs the opposite correction"
+    )
+    text = (REPO_ROOT / document).read_text(encoding="utf-8")
+    assert phrase not in text, (
+        f"{document} says {phrase!r} but {module} exists — class K, stale status. "
+        "Correct the tense; do not delete the module to make the sentence true."
+    )
+
+
+def test_the_architecture_record_names_what_supersedes_it_for_the_backend() -> None:
+    """`system_architecture.md` names B0-B8 zero times and 30 commits have touched `core/` since.
+
+    Its §19 makes it the living record of the whole system; `docs/ARCHITECTURE.md:16` makes it the
+    record of "the existing miner as built", to be "superseded stage by stage". Both cannot be
+    true, and which one wins is open question 11 — a human's call, because the answer is either a
+    section per backend part or a formal retirement.
+
+    Until then the one thing a reader must not lose is the pointer out. This asserts the pointer,
+    not the prose around it: a path, so rewording the Scope paragraph is free and deleting the
+    successor's name is not.
+    """
+    text = (REPO_ROOT / "docs/system_architecture.md").read_text(encoding="utf-8")
+    assert "docs/backend/INDEX.md" in text, (
+        "the architecture record no longer names the backend's own record; a reader who trusts "
+        "its scope line will conclude B0-B8 does not exist"
+    )
+    assert (REPO_ROOT / "docs/backend/INDEX.md").exists(), "the successor document moved"
+
+
 
 
 
