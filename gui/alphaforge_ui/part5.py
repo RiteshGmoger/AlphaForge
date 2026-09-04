@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any, Iterable, Mapping
 
-from .components import EvidenceBadge, GateResult, MetricCell, ModelSeat, PALETTE, StatusBadge, UnknownStateBanner, label
+from .components import EvidenceBadge, GateResult, MetricCell, ModelSeat, PALETTE, StatusBadge, UnknownStateBanner, apply_density, label
 from .contracts import CouncilDTO, EvidencePacketDTO, GlobalState
 
 
@@ -208,6 +208,7 @@ class Part5Screens:
         table_panel = self._panel(content, "Results table")
         table_panel.pack(fill=tk.BOTH, expand=True, pady=4)
         tree = ttk.Treeview(table_panel, columns=[key for key, _, _ in RESULT_COLUMNS], show="headings", style="AlphaForge.Treeview", takefocus=True)
+        apply_density(tree, "scan")
         for key, heading, width in RESULT_COLUMNS:
             tree.heading(key, text=heading)
             tree.column(key, width=width, minwidth=65, anchor=tk.W)

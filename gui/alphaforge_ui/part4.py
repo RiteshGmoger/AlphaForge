@@ -17,6 +17,7 @@ from .components import (
     StateTimeline,
     StatusBadge,
     UnknownStateBanner,
+    apply_density,
     label,
 )
 from .contracts import GlobalState, QuartermasterDTO, SimulationCampaignDTO
@@ -248,6 +249,7 @@ class Part4Screens:
         panel.pack(fill=tk.BOTH, expand=True, pady=4)
         columns = ("position", "job_id", "parent", "child", "state", "lease", "worker", "retry_count", "capacity_cost", "error")
         tree = ttk.Treeview(panel, columns=columns, show="headings", style="AlphaForge.Treeview", takefocus=True)
+        apply_density(tree, "scan")
         for column in columns:
             tree.heading(column, text=column.replace("_", " ").title())
             tree.column(column, width=110, minwidth=75, anchor=tk.W)

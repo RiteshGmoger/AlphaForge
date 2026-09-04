@@ -15,7 +15,7 @@ from typing import Any, Iterable, Mapping
 
 from .components import (
     ApprovalConfirmationModal, ConfirmationModal, EvidenceBadge, GateResult,
-    PALETTE, StateTimeline, StatusBadge, UnknownStateBanner, label,
+    PALETTE, StateTimeline, StatusBadge, UnknownStateBanner, apply_density, label,
 )
 from .contracts import CommandEnvelope, GlobalState, SubmissionBoardDTO
 
@@ -442,6 +442,7 @@ class Part6Screens:
         panel.pack(fill=tk.BOTH, expand=True)
         label(panel, f"Rows: {len(rows)} | Source: constants/data_fields_cache_USA_1_TOP3000.json | Decisions remain fixture annotations.", fg=PALETTE["muted"], padx=8, pady=4).pack(anchor=tk.W)
         tree = ttk.Treeview(panel, columns=("id", "dataset", "category", "type", "decision", "provenance"), show="headings", style="AlphaForge.Treeview", takefocus=True)
+        apply_density(tree, "scan")
         for column in ("id", "dataset", "category", "type", "decision", "provenance"):
             tree.heading(column, text=column.title()); tree.column(column, width=130, minwidth=75, anchor=tk.W)
         tree.pack(fill=tk.BOTH, expand=True, padx=6, pady=6)

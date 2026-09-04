@@ -10,6 +10,8 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable, Mapping
 
+from .density import DENSITIES, density
+
 
 PALETTE = {
     "background": "#101214", "surface": "#1b1f22", "surface_alt": "#252a2e",
@@ -32,7 +34,19 @@ STATE_COLORS = {
     "CANCELLED": PALETTE["muted"], "PARTIAL": PALETTE["amber"],
     "PASSED": PALETTE["green"], "NOT_EVALUATED": PALETTE["muted"],
     "AUTH INTERACTION REQUIRED": PALETTE["amber"],
+    "FATAL": PALETTE["red"], "SEVERE": PALETTE["red"],
+    "ELEVATED": PALETTE["amber"], "ROUTINE": PALETTE["blue"],
 }
+
+
+def density_style(tier: str) -> str:
+    """The ttk style name for one named tier, refusing a tier that is not one of the three.
+
+    Goes through `density()` rather than formatting the name straight into a style string: a typo
+    would otherwise name a style ttk has never heard of, and ttk answers an unknown style with the
+    widget's default rather than an error — the silent wrong tier `density.py` exists to refuse.
+    """
+    return f"AlphaForge.Treeview.{density(tier).name.capitalize()}"
 
 
 def configure_style(root: tk.Misc) -> None:
@@ -40,8 +54,28 @@ def configure_style(root: tk.Misc) -> None:
     style = ttk.Style(root)
     style.theme_use("clam")
     style.configure("AlphaForge.Treeview", background=PALETTE["surface"], foreground=PALETTE["text"], fieldbackground=PALETTE["surface"], rowheight=26, bordercolor=PALETTE["border"])
+    # Built from `density.DENSITIES`, not from numbers repeated here. Two copies of the row heights
+    # would let a tier be widened in one place and stay narrow on screen, which is the failure the
+    # tokens module was written to prevent.
+    base_layout = style.layout("AlphaForge.Treeview")
+    for tier in DENSITIES.values():
+        name = f"AlphaForge.Treeview.{tier.name.capitalize()}"
+        style.configure(name, rowheight=tier.row_height, font=tier.font)
+        style.layout(name, base_layout)
     style.configure("AlphaForge.Treeview.Heading", background=PALETTE["surface_alt"], foreground=PALETTE["text"], relief="flat")
     style.map("AlphaForge.Treeview", background=[("selected", "#214b52")], foreground=[("selected", PALETTE["text"])])
+
+
+def apply_density(widget: tk.Misc, tier: str) -> None:
+    """Apply a named density tier to a ttk tree.
+
+    A non-tree widget is left alone rather than refused: the three tiers also carry paddings, and a
+    frame or label takes those through its own `pack`/`configure` call rather than through a style.
+    The tier name is still validated, so a typo fails at the call site either way.
+    """
+    name = density_style(tier)
+    if isinstance(widget, ttk.Treeview):
+        widget.configure(style=name)
 
 
 def label(parent: tk.Misc, text: str, *, fg: str | None = None, font: tuple = ("TkDefaultFont", 10), **kwargs: Any) -> tk.Label:

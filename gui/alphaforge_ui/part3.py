@@ -10,7 +10,7 @@ try:  # Supports both ``generation_two.gui`` and legacy top-level ``gui`` import
     from ...data_fetcher.smart_search import SmartSearchEngine
 except ImportError:  # pragma: no cover - exercised by legacy top-level imports
     from generation_two.data_fetcher.smart_search import SmartSearchEngine
-from .components import PALETTE, StatusBadge, UnknownStateBanner, label
+from .components import PALETTE, StatusBadge, UnknownStateBanner, apply_density, label
 
 
 PART3_INERT_COMMANDS = {
@@ -186,6 +186,7 @@ class Part3Screens:
 
     def _tree(self, parent: tk.Misc, columns: tuple[tuple[str, str, int], ...]) -> ttk.Treeview:
         tree = ttk.Treeview(parent, columns=[key for key, _, _ in columns], show="headings", style="AlphaForge.Treeview", selectmode="browse", takefocus=True)
+        apply_density(tree, "scan")
         for key, heading, width in columns:
             tree.heading(key, text=heading)
             tree.column(key, width=width * 8, minwidth=70, anchor=tk.W)

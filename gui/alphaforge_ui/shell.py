@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable
 
 from .components import PALETTE, EvidenceDrawer, StatusBadge, UnknownStateBanner, configure_style, label
@@ -65,12 +66,23 @@ class AlphaForgeShell:
 
     marker = "MOCK DATA — NOT CONNECTED TO CONTROL PLANE"
 
+    #: The repository's knowledge base, indexed into §2.1's fourth palette category. `docs/` rather
+    #: than the repository root because that is where the thirteen topic files and their `INDEX.md`
+    #: live; `PaletteIndex.knowledge` answers a missing directory with no rows, so a wrong path here
+    #: would be an empty category that looks exactly like a category nobody wired.
+    KNOWLEDGE_ROOT = Path(__file__).resolve().parents[2] / "docs" / "worldquant_knowledge"
+
     def __init__(self, parent: tk.Misc, *, provider: Any | None = None, emitter: FixtureEventEmitter | None = None, legacy_callback: Callable[[], None] | None = None, layout_state: LayoutState | None = None) -> None:
         self.provider = provider or FixtureReadModelProvider()
+        self.marker = str(getattr(self.provider, "marker", self.__class__.marker))
         self.emitter = emitter or FixtureEventEmitter()
         self.legacy_callback = legacy_callback
         self.layout_state = layout_state or LayoutState()
-        self.palette_index = PaletteIndex(self.provider, ROUTES)
+        # A marker means fixture data, and fixture mode reads no real file: a palette that mixed
+        # thirteen genuine platform rules into a surface captioned NOT CONNECTED would be the one
+        # place in this UI where a mock screen showed something true, which is the confusion the
+        # marker exists to prevent. Live composition gets the real directory.
+        self.palette_index = PaletteIndex(self.provider, ROUTES, None if self.marker else self.KNOWLEDGE_ROOT)
         self._palette_window: tk.Toplevel | None = None
         self._palette_query: tk.StringVar | None = None
         self._palette_list: tk.Listbox | None = None
@@ -119,6 +131,10 @@ class AlphaForgeShell:
         self.context_rail.pack(side=tk.RIGHT, fill=tk.Y)
         self.context_rail.pack_propagate(False)
         self._create_nav()
+        self.pinned_bar = tk.Frame(self.frame, bg=PALETTE["surface_alt"], height=30)
+        self.pinned_bar.pack(fill=tk.X, before=body)
+        self.pinned_bar.pack_propagate(False)
+        self._render_pinned()
         self._create_context_rail()
         self.breadcrumb = label(self.header, "Control Tower", bg=PALETTE["surface_alt"], fg=PALETTE["muted"])
         self.breadcrumb.pack(side=tk.LEFT, padx=8)
@@ -133,14 +149,81 @@ class AlphaForgeShell:
     def _create_nav(self) -> None:
         previous_group: str | None = None
         self.nav_buttons: dict[str, tk.Button] = {}
+        self._group_buttons: dict[str, list[tk.Button]] = {}
+        self._group_headers: dict[str, tk.Button] = {}
         for route in ROUTES:
             if route.group != previous_group and route.group is not None:
-                label(self.nav, route.group, fg=PALETTE["muted"], font=("TkDefaultFont", 8, "bold"), padx=10, pady=7).pack(fill=tk.X)
+                group = route.group
+                header = tk.Button(self.nav, text="v " + group, command=lambda name=group: self._toggle_group(name), anchor=tk.W, bg=PALETTE["surface"], fg=PALETTE["muted"], relief=tk.FLAT, padx=10, pady=7, takefocus=True)
+                header.pack(fill=tk.X)
+                self._group_headers[group] = header
+                self._group_buttons[group] = []
             previous_group = route.group
             button = tk.Button(self.nav, text=route.label, command=lambda key=route.key: self.navigate(key), anchor=tk.W, bg=PALETTE["surface"], fg=PALETTE["text"], activebackground=PALETTE["surface_alt"], activeforeground=PALETTE["cyan"], relief=tk.FLAT, padx=12, pady=4, takefocus=True)
             button.pack(fill=tk.X)
             button.configure(highlightthickness=1, highlightbackground=PALETTE["surface"], highlightcolor=PALETTE["cyan"])
             self.nav_buttons[route.key] = button
+            if route.group is not None:
+                self._group_buttons[route.group].append(button)
+        tk.Label(self.nav, text="RECENT", bg=PALETTE["surface"], fg=PALETTE["muted"], anchor=tk.W, padx=10, pady=7).pack(side=tk.BOTTOM, fill=tk.X)
+        self._recent_frame = tk.Frame(self.nav, bg=PALETTE["surface"])
+        self._recent_frame.pack(side=tk.BOTTOM, fill=tk.X)
+        self._render_recent()
+        for group in self._group_buttons:
+            if group in self.layout_state.data.get("collapsed_groups", []):
+                self._set_group_visible(group, False)
+
+    def _set_group_visible(self, group: str, visible: bool) -> None:
+        for button in self._group_buttons.get(group, []):
+            if visible:
+                button.pack(fill=tk.X)
+            else:
+                button.pack_forget()
+        header = self._group_headers.get(group)
+        if header is not None:
+            header.configure(text=("> " if not visible else "v ") + group)
+
+    def _toggle_group(self, group: str) -> None:
+        collapsed = set(self.layout_state.data.get("collapsed_groups", []))
+        visible = group in collapsed
+        if visible:
+            collapsed.remove(group)
+        else:
+            collapsed.add(group)
+        self.layout_state.data["collapsed_groups"] = sorted(collapsed)
+        self.layout_state.save()
+        self._set_group_visible(group, visible)
+
+    def _render_recent(self) -> None:
+        for child in self._recent_frame.winfo_children():
+            child.destroy()
+        by_key = {route.key: route for route in ROUTES}
+        for key in self.layout_state.data.get("recent_routes", []):
+            route = by_key.get(str(key))
+            if route is not None:
+                tk.Button(self._recent_frame, text=route.label, command=lambda value=route.key: self.navigate(value), anchor=tk.W, bg=PALETTE["surface"], fg=PALETTE["muted"], relief=tk.FLAT, padx=12, pady=2, takefocus=True).pack(fill=tk.X)
+
+    def pin_entity(self, entity_id: str, route: str, label_text: str) -> None:
+        self.layout_state.pin(entity_id, route, label_text)
+        self._render_pinned()
+
+    def unpin_entity(self, entity_id: str) -> None:
+        self.layout_state.data["pinned_entities"] = [item for item in self.layout_state.data.get("pinned_entities", []) if item.get("entity_id") != entity_id]
+        self.layout_state.save()
+        self._render_pinned()
+
+    def _render_pinned(self) -> None:
+        if not hasattr(self, "pinned_bar"):
+            return
+        for child in self.pinned_bar.winfo_children():
+            child.destroy()
+        items = self.layout_state.data.get("pinned_entities", [])
+        if not items:
+            label(self.pinned_bar, "Pinned entities: none", bg=PALETTE["surface_alt"], fg=PALETTE["muted"], padx=10).pack(side=tk.LEFT)
+            return
+        label(self.pinned_bar, "Pinned:", bg=PALETTE["surface_alt"], fg=PALETTE["muted"], padx=8).pack(side=tk.LEFT)
+        for item in items:
+            tk.Button(self.pinned_bar, text=str(item.get("label") or item.get("entity_id")), command=lambda route=item.get("route"): self.navigate(str(route)), bg=PALETTE["surface_alt"], fg=PALETTE["cyan"], relief=tk.FLAT, takefocus=True).pack(side=tk.LEFT, padx=2)
 
     def _create_context_rail(self) -> None:
         label(self.context_rail, "CONTEXT", font=("TkDefaultFont", 10, "bold"), padx=10, pady=10).pack(anchor=tk.W)
@@ -167,6 +250,7 @@ class AlphaForgeShell:
             return
         self.current_route = key
         self.layout_state.remember_route(key)
+        self._render_recent()
         route = next(route for route in ROUTES if route.key == key)
         self.breadcrumb.configure(text=" / ".join(item for item in (route.group, route.label) if item))
         for route_key, button in self.nav_buttons.items():

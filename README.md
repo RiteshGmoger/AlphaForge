@@ -82,7 +82,7 @@ Each part ships when a specific thing can be proven, not when it feels finished.
 | Part | Name | Ships when you can prove | State |
 |---|---|---|---|
 | B0 | Pre-Flight Gap Closure | Every verified platform fact is embedded in code, not just documented | done |
-| B0.5 | UI Navigation & Density Pass | The cockpit is findable: command palette, search, density, grouping | tests written, five rows half-closed |
+| B0.5 | UI Navigation & Density Pass | The cockpit is findable: command palette, search, density, grouping | built; five rows carry a named remainder |
 | B1 | Capability Profile & Compliance Gate | The system knows every real platform limit and refuses a prohibited action | done |
 | B2 | Contracts, Read Models & AI Tool Surface | UI DTOs are backend-typed, commands validate, events replay | done |
 | B3 | Quartermaster | No double-spend, no burnt quota, no duplicate submission after a crash | done |
@@ -221,12 +221,15 @@ Worth stating plainly, because the absences are design decisions rather than gap
   locally screened result is recorded, costs budget, and can never be promoted
 - **Sleep Mode is dry-run only** and refuses live unattended execution
 - **Self-evolution stops at a governance gate** until a human approves the exact diff
-- **B0.5's navigation pass is half built.** The palette index, ranking, search, aggregated
-  queue and layout persistence are closed; the density tiers exist as constants that no
-  screen applies, and the breadcrumb is a route path rather than §2.5's entity path. The
-  five half-closed rows are named in `docs/backend/B0_5_RESULTS.md` as the absences they
-  are, and asserted as absences in `tests/test_alphaforge_ui_navigation.py`, so the day one
-  is filled the claim gets corrected rather than quietly becoming true
+- **B0.5's navigation pass is built, with five named remainders.** The palette, provider-neutral
+  search, attention aggregation, layout persistence, density tokens and the styles built from
+  them, recent routes, collapsible groups, the pinned strip, breadcrumbs and the keyboard
+  accelerators are wired into the shell. Still open: no screen calls `pin_entity`, so a real
+  session pins nothing; only the `scan` tier is applied and `part7` applies none; the breadcrumb
+  is a route path rather than §2.5's entity path; closing the palette restores focus nowhere; and
+  an inert action result navigates nowhere. Each is asserted as the absence it is in
+  `tests/test_alphaforge_ui_navigation.py` and named in `docs/backend/B0_5_RESULTS.md`, so the day
+  one is filled the claim gets corrected rather than quietly becoming true
 
 Five acceptance items in `docs/backend/B8_RESULTS.md` and six in
 `docs/backend/B7_RESULTS.md` are human-only by construction and are recorded as open

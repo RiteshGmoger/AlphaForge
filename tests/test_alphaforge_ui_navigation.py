@@ -3,30 +3,35 @@
 `docs/backend/B0_5.md` §5 names this file and §6 lists the eighteen rows it should hold. Where each
 one stands, because the count is the part a reader most needs and least gets:
 
-* Closed here with no display: **2, 3, 4, 5, 8** — the palette index and ranking, the inert action
-  row, search, the aggregated queue, and layout persistence.
+* Closed here with no display: **2, 4, 5, 8** — the palette index and ranking, search, the aggregated
+  queue, and layout persistence — plus **7**'s tokens, three ordered tiers that
+  `components.configure_style` turns into one ttk style each, asserted as the absence of a second copy
+  of their row heights.
 * Closed here behind a Tk display: **1, 12** and the shell halves of **3, 8** — the accelerators,
-  the `g c` prefix, the rendered `BACKEND REQUIRED` row, and `navigate` writing layout memory. Those
-  tests skip when `tk.Tk()` cannot open, rather than letting a headless run report them as checked.
-* Half closed, because the other half is missing from the product rather than from this file:
-  **6, 7, 9, 10, 11** — see below.
+  the `g c` prefix, the rendered `BACKEND REQUIRED` row, and `navigate` writing layout memory — plus
+  **9, 10, 11**'s three widgets: the pinned strip, per-group collapse and the recent-routes list, each
+  round-tripped through the layout file rather than only through memory. Those tests skip when
+  `tk.Tk()` cannot open, rather than letting a headless run report them as checked.
+* Carrying a remainder, because the missing part is missing from the product rather than from this
+  file: **1**'s second half, **3**'s navigation rule, **6**, **7** and **9, 10, 11** — see below.
 * Not this file's to close: **13** (a colour audit over 30 rendered routes), **14** (empty vs unknown
   vs zero renderings, which the `test_alphaforge_ui_part*.py` modules carry), **15** (no copy
   affordance exists yet), **16** (keyboard traversal), **17** (the twenty-five §43 criteria, also in
   the `part*` modules) and **18** (a suite floor a full run reports, not an assertion).
 
-The five half-closed rows, stated as the absences they are:
+The five remainders, stated as the absences they are:
 
 * Row 6 — a queue item carries the route and the entity id, and `part2`'s `Open source` button reads
   the route only, so "jumps to the correct route with the entity selected" is one subscript short at
   the call site, not a gap in the data.
-* Row 7 — the three tiers exist as constants and no screen applies them. Six of §5's eight
-  "Modified" rows promise one (`components`, `part3`–`part7`); none of those modules imports
-  `density`. Asserted below as the empty set, so the day one of them does, this file is where the
-  claim gets corrected.
+* Row 7 — four screens apply a tier and every one of them asks for `scan`. §5's per-surface promises
+  (part4's Read cockpit, part5's Focus drawer, part6's Focus modal) and `part7` entirely are
+  unapplied, asserted below as `DENSITY_APPLIED` and an empty `part7`, so the day one lands this file
+  is where the claim gets corrected.
 * Rows 9–11 — the breadcrumb is a route path (`EVIDENCE / Submission Board`), not §2.5's entity
-  path, and its segments are a label rather than buttons; the shell has no pinned strip, per-group
-  collapse, count badge or attention dot, though `LayoutState` already persists the first two.
+  path, and its segments are a label rather than buttons; **no screen calls `pin_entity`**, so a real
+  session's `pinned_entities` stays empty however long it runs; there is no count badge and no
+  attention dot.
 * Row 1's second half — closing the palette destroys it and restores focus nowhere.
 * Row 3's navigation rule — §2.1 says an action result "navigates to it, still inert"; the shell
   navigates nowhere at all for a result whose `actionable` is `False`.
@@ -43,6 +48,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -108,9 +114,27 @@ def test_row2_the_palette_indexes_routes_entities_actions_and_knowledge(
     assert all(entry.route == "worldquant_rules" for entry in index.knowledge())
     assert not [entry for entry in index.knowledge() if entry.key.endswith(".txt")]
     assert PaletteIndex(FixtureReadModelProvider(), ROUTES).knowledge() == (), (
-        "no root, no topics: the shell builds the index without one, so KNOWLEDGE is empty in the "
-        "running app until a caller supplies `knowledge_root`"
+        "no root, no topics: a caller that supplies none gets an empty KNOWLEDGE category rather "
+        "than a guessed directory"
     )
+
+
+def test_row2_the_knowledge_root_the_shell_ships_is_a_directory_that_exists() -> None:
+    """`AlphaForgeShell.KNOWLEDGE_ROOT`, checked against the disk, because a typo is silent.
+
+    `PaletteIndex.knowledge` answers a missing directory with no rows — correct, since a palette must
+    not crash over a checkout that trimmed `docs/` — which means a wrong path renders as a KNOWLEDGE
+    category nobody wired rather than as an error. The constant is therefore asserted to name a real
+    directory with real topics in it, and the previous value (`generation_two/worldquant_knowledge`,
+    which does not exist) is named so this test explains what it caught.
+    """
+    from generation_two.gui.alphaforge_ui.shell import AlphaForgeShell
+
+    root = AlphaForgeShell.KNOWLEDGE_ROOT
+    assert root.is_dir(), f"{root} is not a directory; KNOWLEDGE would be silently empty"
+    assert root.parents[0].name == "docs" and root.name == "worldquant_knowledge"
+    entries = PaletteIndex(FixtureReadModelProvider(), ROUTES, root).knowledge()
+    assert len(entries) >= 10 and all(entry.route == "worldquant_rules" for entry in entries)
 
 
 def test_row2_typing_the_name_of_each_kind_of_thing_puts_that_thing_first(index: PaletteIndex) -> None:
@@ -475,8 +499,10 @@ def test_row5_aggregating_over_the_live_adapter_neither_loses_nor_repeats_a_find
     assert twice == once
 
 
-#: §5's "Modified" rows that promise a density tier, and the tier each one names. Written down here
-#: because the promise is the only record of it: nothing in the package reads these constants yet.
+#: §5's "Modified" rows that promise a density tier, and the tier each one names. Kept as the record
+#: of what was promised, so the assertions below can say which half of each promise is kept: every
+#: module here now applies a tier to its *tables*, and the per-surface tiers — a Read cockpit, a Focus
+#: drawer, a Focus modal — are still owed.
 DENSITY_DEBT = {
     "components.py": "density tiers applied",
     "part3.py": "dataset funnel -> Scan",
@@ -485,6 +511,11 @@ DENSITY_DEBT = {
     "part6.py": "approval modal -> Focus; submission ladder -> Read",
     "part7.py": "density applied to Part 7 surfaces",
 }
+
+#: The modules that apply a tier today, and the only tier any of them asks for. Written as a mapping
+#: rather than a set because the *value* is the remaining debt: §5 promised three tiers across these
+#: screens and one of the three is in use.
+DENSITY_APPLIED = {"part3.py": {"scan"}, "part4.py": {"scan"}, "part5.py": {"scan"}, "part6.py": {"scan"}}
 
 
 def test_row7_the_three_tiers_are_distinct_and_ordered_from_scan_to_focus() -> None:
@@ -524,31 +555,66 @@ def test_row7_a_tier_is_looked_up_by_name_in_any_case_and_never_guessed() -> Non
         density("")
 
 
-def test_row7_no_screen_applies_a_density_tier_yet_and_this_is_the_record_of_it() -> None:
-    """The other half of row 7, asserted as an emptiness so it cannot stay quietly false.
+def test_row7_the_tokens_are_the_only_source_of_the_rendered_row_heights() -> None:
+    """The other half of row 7: the constants now reach the screen, and by one route only.
 
-    §6 row 7 is "the three tiers change row height and padding", which reads as a claim about
-    rendered screens. Only the first half is true: the constants exist and differ, and no module in
-    the package imports them, so every table in the app still renders at the single `rowheight` that
-    `components.configure_style` sets. This is reported rather than fixed because applying a tier is
-    a per-screen design decision — which table is for scanning and which for deciding — and §5 names
-    six modules whose authors get to make it.
+    §6 row 7 is "the three tiers change row height and padding", which is a claim about rendered
+    screens rather than about a dataclass. `components.configure_style` builds one ttk style per
+    member of `DENSITIES`, reading `row_height` and `font` off the token — so the assertion here is a
+    *negative* about duplication: no second copy of those numbers exists in `components.py`. A copy
+    would let `density.py` be widened while every table on screen stayed narrow, which is the exact
+    failure the tokens module was written to prevent and the one a passing style test would miss.
 
-    The scan is over source text rather than `sys.modules`, since an import inside a method would
-    still be an application and would still need this list corrected.
+    Scanned as source text because the duplicate this guards against is a literal, and a literal is
+    visible in the source whether or not the branch that renders it is ever taken headlessly.
     """
     package = Path(attention_module.__file__).parent
-    assert (package / "density.py").is_file(), "the scan below is over the right directory"
-    importers = {
-        path.name
+    source = (package / "components.py").read_text(encoding="utf-8")
+    assert re.search(r"^\s*from \.density import\b", source, re.MULTILINE), "the tokens are imported"
+    for tier in DENSITIES.values():
+        assert f"rowheight={tier.row_height}" not in source, (
+            f"{tier.name}'s row height is written twice; delete the copy in components.py"
+        )
+        assert repr(tier.font) not in source, f"{tier.name}'s font is written twice"
+
+
+def test_row7_a_screen_cannot_ask_for_a_tier_that_does_not_exist() -> None:
+    """`apply_density` refusing an unknown name, which is why it goes through `density()`.
+
+    ttk answers an unknown style name with the widget's default rather than an error, so formatting a
+    tier straight into a style string would render a typo as "the normal density" and look
+    deliberate. The `KeyError` moves that to the call site. Asserted without a display because the
+    lookup happens before any widget is touched — which is also the reason it is written that way.
+    """
+    from generation_two.gui.alphaforge_ui.components import apply_density, density_style
+
+    assert density_style("scan") == "AlphaForge.Treeview.Scan"
+    assert density_style("FOCUS") == "AlphaForge.Treeview.Focus"
+    with pytest.raises(KeyError, match="unknown density 'compact'"):
+        density_style("compact")
+    with pytest.raises(KeyError):
+        apply_density(None, "compact")
+
+
+def test_row7_the_screens_that_apply_a_tier_are_named_and_the_rest_is_still_owed() -> None:
+    """Which screens apply a tier, and which half of §5's promise is still open.
+
+    Four of the six modules §5 names now apply a tier, and every one of them asks for `scan` — the
+    tables. The per-surface tiers in the same promise (part4's Read cockpit, part5's Focus drawer,
+    part6's Focus modal) and part7 entirely are **not** applied, so they are asserted as absences
+    here for the same reason the whole row was before: a row that is two thirds closed must not read
+    as closed. An implementation that applies one fails this test and gets these constants corrected.
+    """
+    package = Path(attention_module.__file__).parent
+    applied = {
+        path.name: set(re.findall(r"apply_density\([^,]+,\s*[\"'](\w+)[\"']\)", path.read_text(encoding="utf-8")))
         for path in sorted(package.glob("*.py"))
-        if path.name != "density.py"
-        and re.search(r"^\s*(from\s+\.?density\s+import|from\s+\.\s+import\s+density|import\s+.*\bdensity\b)",
-                      path.read_text(encoding="utf-8"), re.MULTILINE)
+        if path.name not in {"density.py", "components.py"}
     }
-    assert importers == set(), f"a screen now applies a tier: {sorted(importers)} — update row 7"
+    assert {name: tiers for name, tiers in applied.items() if tiers} == DENSITY_APPLIED
+    assert not applied.get("part7.py"), "part7 still owes §5's tier"
     assert set(DENSITY_DEBT) <= {path.name for path in package.glob("*.py")}, (
-        "the modules §5 promised a tier for still exist, so the debt is still owed"
+        "the modules §5 promised a tier for still exist, so the rest of the debt is still owed"
     )
 
 
@@ -943,32 +1009,66 @@ def test_row8_the_shell_reloads_the_layout_it_wrote_last_session(shell, tk_root,
     assert restarted.current_route == "control_tower"
 
 
-def test_rows9to11_the_shell_has_no_pinned_strip_no_collapse_and_no_counts_yet(shell) -> None:
-    """§6 rows 9–11, reported as absences so the rows are not read as closed.
+def test_rows9to11_the_pinned_strip_the_group_collapse_and_the_recent_list_are_rendered(shell) -> None:
+    """§6 rows 9–11, the halves that landed: three widgets over the memory `LayoutState` already had.
 
-    Three claims, each about a §2.5/§2.6 seam §5 promised in `shell.py`:
+    `LayoutState.pin`, `collapsed_groups` and `recent_routes` were closed before any of them had a
+    caller, which is why this test is about *widgets*. Each of the three is asserted through the
+    layout file rather than only in memory, because all three are session memory — a pinned entity
+    that vanishes on restart is not pinned — and `pack`/`pack_forget` is asserted through
+    `winfo_manager` rather than `winfo_ismapped`, since the test root is withdrawn and nothing under
+    a withdrawn toplevel is ever mapped.
+    """
+    shell.pin_entity("hyp-1", "results", "Momentum reversal")
+    assert [child.cget("text") for child in shell.pinned_bar.winfo_children()][1:] == ["Momentum reversal"]
+    assert LayoutState(Path(shell.layout_state.path)).data["pinned_entities"][0]["entity_id"] == "hyp-1"
+    shell.unpin_entity("hyp-1")
+    assert LayoutState(Path(shell.layout_state.path)).data["pinned_entities"] == []
+    assert "none" in shell.pinned_bar.winfo_children()[0].cget("text")
+
+    members = shell._group_buttons["EVIDENCE"]
+    assert members and all(button.winfo_manager() == "pack" for button in members)
+    shell._toggle_group("EVIDENCE")
+    assert all(button.winfo_manager() == "" for button in members), "collapsing unpacks the members"
+    assert shell._group_headers["EVIDENCE"].cget("text").startswith(">")
+    assert LayoutState(Path(shell.layout_state.path)).data["collapsed_groups"] == ["EVIDENCE"]
+    shell._toggle_group("EVIDENCE")
+    assert all(button.winfo_manager() == "pack" for button in members)
+    assert LayoutState(Path(shell.layout_state.path)).data["collapsed_groups"] == []
+
+    shell.navigate("results")
+    assert [child.cget("text") for child in shell._recent_frame.winfo_children()][0] == "Results"
+
+
+def test_rows9to11_the_entity_breadcrumb_the_counts_and_a_widget_that_pins_are_still_absent(shell) -> None:
+    """The rest of rows 9–11, reported as absences so the rows are not read as closed.
+
+    Three claims, each about a §2.5/§2.6 seam that is still open:
 
     * the breadcrumb is a *route* path (`EVIDENCE / Submission Board`), not §2.5's entity path
       (`program -> hypothesis -> round -> candidate`), and the shell holds the two ids that would
       start one in `selected_program` and `selected_workspace` without putting either in the label;
-    * nothing pins. `LayoutState.pin` exists and works, and no widget calls it, so `pinned_entities`
-      stays empty however long a session runs;
-    * the nav has one button per route and no group collapse, no count badge and no attention dot —
-      asserted over the whole attribute set rather than by name, so an implementation that adds any
-      of them fails here and gets this docstring corrected.
+    * `pin_entity` is called by no screen. The strip renders and the method works — the test above is
+      the proof — and nothing in the app reaches either, so a real session's `pinned_entities` stays
+      empty however long it runs. A shell method with no caller is a seam, not a feature;
+    * the nav has no count badge and no attention dot — asserted over the attribute set rather than by
+      name so an implementation that adds either fails here and gets this docstring corrected.
     """
     shell.navigate("submission_board")
     assert shell.breadcrumb.cget("text") == "EVIDENCE / Submission Board"
     assert shell.selected_program is None and shell.selected_workspace is None
 
-    assert shell.layout_state.data["pinned_entities"] == []
-    assert shell.layout_state.data["collapsed_groups"] == []
-    assert callable(shell.layout_state.pin), "the seam exists; no caller does"
+    package = Path(attention_module.__file__).parent
+    callers = {
+        path.name
+        for path in sorted(package.glob("*.py"))
+        if path.name != "shell.py" and "pin_entity(" in path.read_text(encoding="utf-8")
+    }
+    assert callers == set(), f"a screen now pins: {sorted(callers)} — update rows 9-11"
 
-    absent = {"pinned_strip", "pinned_frame", "group_buttons", "collapsed", "count_badges",
-              "attention_dots", "recent_frame", "recent_buttons"}
+    absent = {"count_badges", "attention_dots", "entity_breadcrumb"}
     assert absent.isdisjoint(vars(shell)), f"a rows 9–11 seam landed: {absent & set(vars(shell))}"
-    assert set(shell.nav_buttons) == ROUTE_KEYS, "one flat button per route"
+    assert set(shell.nav_buttons) == ROUTE_KEYS, "one button per route, and the groups are headers"
 
 
 def test_the_legacy_workflow_route_delegates_out_and_changes_no_shell_state(tk_root, tmp_path) -> None:
@@ -1004,6 +1104,24 @@ def test_the_legacy_workflow_route_delegates_out_and_changes_no_shell_state(tk_r
     assert inert.current_route == "legacy_workflow"
 
 
+class _MarkerlessProvider:
+    """The fixture provider with its mock-data marker removed, and nothing else changed.
+
+    Stands in for live composition in one assertion only: whether the shell hands `PaletteIndex` the
+    real knowledge root. `provider_adapter.LiveReadModelProvider` sets ``marker = ""`` and that empty
+    string is the whole signal the shell reads, so wrapping the fixture is enough here and avoids a
+    test in this file depending on B8's adapter. Every DTO call is delegated untouched.
+    """
+
+    marker = ""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
 def test_every_route_a_palette_or_queue_row_names_is_one_navigate_accepts(shell, tk_root) -> None:
     """The crash this file's route assertions exist to prevent, demonstrated once.
 
@@ -1014,9 +1132,13 @@ def test_every_route_a_palette_or_queue_row_names_is_one_navigate_accepts(shell,
 
     The header count and the empty KNOWLEDGE category are asserted in passing, since both are read off
     this shell: the count is `aggregate_attention` over the same provider, and knowledge is empty
-    because the shell builds `PaletteIndex` with no `knowledge_root` — §2.1's fourth category has no
-    rows in the running app until a caller supplies one.
+    because this shell's provider is the fixture one — a marker means mock data, and mock data is not
+    mixed with the thirteen real platform topics. The live branch of that same decision is asserted
+    here too, over a marker-free provider, because "fixture mode indexes nothing" and "nothing is ever
+    indexed" render identically and only one of them is intended.
     """
+    from generation_two.gui.alphaforge_ui.shell import AlphaForgeShell
+
     with pytest.raises(KeyError, match="Unknown route: not_a_route"):
         shell.navigate("not_a_route")
 
@@ -1025,7 +1147,12 @@ def test_every_route_a_palette_or_queue_row_names_is_one_navigate_accepts(shell,
     for item in aggregate_attention(shell.provider):
         assert item.route in shell.nav_buttons, f"{item.title} points at a missing route"
 
-    assert shell.palette_index.knowledge() == ()
+    assert shell.marker and shell.palette_index.knowledge() == ()
+    assert shell.palette_index.knowledge_root is None
+    live = AlphaForgeShell(tk_root, provider=_MarkerlessProvider(shell.provider),
+                           layout_state=LayoutState(Path(shell.layout_state.path).with_name("live.json")))
+    assert live.marker == "" and live.palette_index.knowledge_root == AlphaForgeShell.KNOWLEDGE_ROOT
+    assert live.palette_index.knowledge(), "a live provider indexes the real topics"
     assert shell.attention_button.cget("text") == (
         f"Attention: {len(aggregate_attention(shell.provider))}"
     )
