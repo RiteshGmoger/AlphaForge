@@ -791,6 +791,18 @@ class ChainedChatClient:
         #: Set to the link that answered the most recent successful call.
         self.last_endpoint: ModelEndpoint = self.endpoints[0]
         self.last_escalations: tuple[str, ...] = ()
+        #: The model name the gateway itself put in the reply, when it named one and it differs
+        #: from nothing else here. `last_endpoint.model` is what was *asked for*; a gateway is free
+        #: to serve something else and some of them do — measured live on this tree, where
+        #: `deepseek/DeepSeek-V4-Pro` answered as `nvidia/nemotron-3-ultra-550b-a55b`. The client
+        #: already parses it and `provider_probe` already reports it; nothing on the council path
+        #: read it, so a substituted model was recorded under the requested name.
+        #:
+        #: This matters beyond provenance. `core/runtime/independence.py` warns when two advisory
+        #: seats were answered by one model, and it compares requested names — so two seats asking
+        #: for two different models and both served the same substitute read as independent when
+        #: they were one opinion counted twice.
+        self.last_served_model: str = ""
 
     # -- ChatModel surface -------------------------------------------------
     @property
@@ -913,6 +925,9 @@ class ChainedChatClient:
                 continue
             self.breaker.record_recovery(endpoint)
             self.last_endpoint = endpoint
+            # Read from the client that answered, not from the endpoint that was asked. Empty when
+            # the gateway named no model, which is the common case and is not a substitution.
+            self.last_served_model = str(getattr(client, "last_served_model", "") or "")
             self.last_escalations = tuple(escalations)
             if escalations:
                 logger.info(
@@ -971,6 +986,7 @@ class ChainedChatClient:
                 clone._clients = {endpoint.key: self._clients[endpoint.key]}
                 clone.last_endpoint = endpoint
                 clone.last_escalations = ()
+                clone.last_served_model = ""
                 return clone
         raise KeyError(f"model {model!r} is not part of this chain")
 
@@ -978,6 +994,10 @@ class ChainedChatClient:
         return {
             "chain": [endpoint.describe() for endpoint in self.endpoints],
             "active_model": self.last_endpoint.model,
+            # What the gateway said it served, when it said anything. Empty is the common case and
+            # means "not stated", never "the same as active_model" — conflating those two is how a
+            # substitution becomes invisible in the one report someone reads to check for it.
+            "served_model": self.last_served_model,
             "cooling_down": self.breaker.snapshot(),
         }
 

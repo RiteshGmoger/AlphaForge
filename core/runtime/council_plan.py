@@ -609,17 +609,37 @@ def advisory_worker(
 
 
 def _model_link(chain: Any) -> str | None:
-    """Which model answered, named without a credential (I7).
+    """Which model *answered*, named without a credential (I7).
 
     `ModelEndpoint` carries an `api_key` field, so the endpoint object never becomes the link. Its
     `provider` and `model` are two of the six keys `describe()` publishes as credential-free, and
     `base_url` is left out because a gateway URL is where a key ends up when someone embeds one.
+
+    `last_served_model` takes precedence over `last_endpoint.model` and that ordering is the whole
+    correction. The endpoint says what was *requested*; a gateway is free to serve something else and
+    they do — measured live on this tree, where the link configured as `deepseek/DeepSeek-V4-Pro`
+    answered as `nvidia/nemotron-3-ultra-550b-a55b`. `provider_probe` already called that a
+    substitution and printed it; nothing on the council path read it, so the record named a model
+    that had not answered.
+
+    That is not only a provenance nicety. `independence.py` decides whether two counted advisory
+    opinions came from one model by comparing these strings, so under substitution two seats asking
+    for two different models and both served the same one compared as distinct — one opinion counted
+    twice, reported as two. Naming the served model makes those two strings equal, which is what
+    makes the warning fire.
+
+    What is deliberately *not* done here is carrying both names. `SeatOutcome.model_link` is one
+    string, B8 owns its schema, and a second field would be a B8 contract change rather than a
+    correction to this layer's reading of an existing one. The requested name stays recoverable from
+    the chain configuration, and the open question is recorded rather than answered.
     """
     endpoint = getattr(chain, "last_endpoint", None)
     if endpoint is None:
         return None
     provider = str(getattr(endpoint, "provider", "") or "").strip()
-    model = str(getattr(endpoint, "model", "") or "").strip()
+    requested = str(getattr(endpoint, "model", "") or "").strip()
+    served = str(getattr(chain, "last_served_model", "") or "").strip()
+    model = served or requested
     if not model:
         return None
     return f"{provider}:{model}" if provider else model
