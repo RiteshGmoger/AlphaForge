@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-04T15:19:38.559554+00:00",
+  "generated_at": "2026-09-04T20:03:05.413540+00:00",
   "quick": false,
   "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python3",
   "all_ok": true,
@@ -12,7 +12,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.000315,
+      "duration_seconds": 0.000307,
       "ok": true,
       "reason": "19 B8 modules, all named",
       "detail": {
@@ -31,7 +31,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.002676,
+      "duration_seconds": 0.002385,
       "ok": true,
       "reason": "11 files, digest matches",
       "detail": {
@@ -50,12 +50,14 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.004599,
+      "duration_seconds": 0.004003,
       "ok": true,
-      "reason": "0 added, 0 B8 modules modified",
+      "reason": "1 added, 0 B8 modules modified",
       "detail": {
         "why": "\u00a736 item 4 / N-83 \u2014 tests/ shows added files only",
-        "added": [],
+        "added": [
+          "tests/test_runtime_research_quality.py"
+        ],
         "b8_modules_modified": [],
         "other_modules_changed": []
       }
@@ -75,11 +77,11 @@
       "passed": 18,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 2.242033,
+      "duration_seconds": 2.004472,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "18 passed in 1.46s"
+        "summary": "18 passed in 1.32s"
       }
     },
     {
@@ -114,11 +116,11 @@
       "passed": 1277,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 13.070447,
+      "duration_seconds": 11.703468,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "1277 passed in 12.14s"
+        "summary": "1277 passed in 10.92s"
       }
     },
     {
@@ -131,14 +133,14 @@
         "-q"
       ],
       "returncode": 0,
-      "passed": 4874,
+      "passed": 4891,
       "failed": 0,
       "warnings": 5,
-      "duration_seconds": 195.456409,
+      "duration_seconds": 212.336883,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "4874 passed, 1 skipped, 5 warnings in 194.15s"
+        "summary": "4891 passed, 1 skipped, 5 warnings in 211.11s"
       }
     }
   ]
