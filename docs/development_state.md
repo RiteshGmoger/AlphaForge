@@ -14,6 +14,10 @@ This file is a restart checkpoint, not a replacement for the authoritative
 documents above. When this file and an authoritative document disagree, the
 authoritative document wins and this file must be corrected.
 
+A multi-session recovery pass is in flight. Read **Recovery Pass Checkpoint — 2026-09-05**
+below before starting work: it carries the pass's framing, its standing prohibitions, which
+of its phases are closed, and the one gap that no test in this repository can close.
+
 ## Current State
 
 - Current implementation track: AlphaForge backend/control plane.
@@ -57,8 +61,83 @@ authoritative document wins and this file must be corrected.
   boundary is supplied — runs both startup reconciles, and drives one hypothesis through
   B5→B6→B7→B8 to a terminal report. The other nine declared job kinds have no handler
   anywhere and are refused rather than stubbed. Human-only actions stay human-only.
+  Re-declaring one hypothesis is now reported as a repeat in the warnings and can be charged
+  to one trial ceiling with `--program-id`; it is not refused. See the Recovery Pass checkpoint.
 - Legacy Workflow: preserved and reachable from the AlphaForge navigation route.
 - Repository root has unrelated pre-existing changes. Do not revert them.
+
+## Recovery Pass Checkpoint — 2026-09-05
+
+**Read this before the older checkpoints.** A single multi-session pass is in flight and it is
+not ordinary feature work: a 19-phase *final recovery + complete build + discovery pass*. Its
+framing lives nowhere in the repository, so it is recorded here. Assume nothing is remembered.
+The repository, git history, tests and the authoritative documents are the only source of truth;
+a previous claim in a document is not evidence that the code does it.
+
+The target UX is one sentence and every phase serves it: **open AlphaForge → enter research →
+start → the system does all legitimately automatable work → only genuinely human-required
+actions interrupt → final result.** Nobody should have to operate B0–B8 by hand.
+
+**Standing prohibitions. All still in force.**
+
+- Do not weaken tests to make them pass. `min_passed` in the three review gates is a **floor**:
+  raise it when the suite grows, never lower it to make a run go green.
+- Do not remove genuine human-only requirements. Binding deterministic seats stay deterministic.
+  No AI may override a gate, modify a frozen preregistration, grant itself budget, rewrite
+  historical evidence, or submit without authorisation.
+- Use the existing provider architecture. Do not create a duplicate provider system.
+- Do not fake external WorldQuant success. Do not create an infinite "find perfect alpha" loop.
+  Do not turn this into an uncontrolled agent swarm. Do not create features to increase code size.
+- Production UI must use authoritative runtime state. Do not fake values with fixtures.
+- Never print, expose or request secret values. `generation_two/.env` is the local source.
+- Do not begin another architecture-ideation cycle. This is the final completion pass.
+- One gateway in the configured provider set is known to be down. It is not a defect to chase.
+
+**Phases closed:** 0 (state recovery) · 2 (dependency graph) · 5–7's automation and the six
+stopping states · 8 (provider audit) · 9 (security, measured at the composed layer) · 12–16 ·
+11's first item (below).
+
+**Phases remaining:** the tail of 1 — read and reconcile the whole B0–B8 doc set,
+`AGENTS.md`, `docs/FOUNDATION.md`, `docs/system_architecture.md`,
+`docs/UI_DESIGN_SPECIFICATION.md`, every `B*_EXPANDED.md` and `B*_RESULTS.md`, and the remaining
+~2,200 lines of `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`, recording every doc-vs-code
+discrepancy · the rest of 3's reviewer roles · 4's salvage-and-redesign rule · 10 crash/recovery
+at the boundaries not yet covered (a crash after packets exist but before assessment, a crash
+after gate rows are written, an unobserved outcome reaching quarantine through a real run, two
+processes over one store) · the rest of 11's research-quality audit · 17 the human-only checklist
+as concrete now-actions · 18 a 20-section report ending in exactly one verdict from READY FOR
+REAL RESEARCH / READY WITH EXPLICIT LIMITATIONS / NOT READY.
+
+**The largest gap, and it is not a defect to fix quietly:** nothing has run against the live
+WorldQuant platform. Every end-to-end figure in this repository comes from the integration rig
+with the two credentialed seams scripted. Phase 18's verdict has to say so.
+
+### What Phase 11's first item found, and what it did about it
+
+Every id minted in `core/runtime/intake.py:admit` is a fresh `uuid4`. So one declaration admitted
+twice wrote two `HypothesisVersion`s, two families and — unless the caller named one — two
+`ResearchProgram`s. `BudgetGate._reserve_locked` is the **only** cross-family trial bound in the
+repository and it bounds per program, so a new program per run meant it never bound more than the
+run that created it. The comment above `family_id` claimed the opposite; it was wrong and is fixed.
+
+Measured with a control, at a ceiling of 100: **one** program → family A reserves 80 (allowed),
+family B reserves 80 (**refused**, `family_remaining=80, program_remaining=20`); **two** programs,
+which was the behaviour before this change → both allowed, 160 trials against a declaration
+budgeted for 80.
+
+What landed: `prior_declarations` in `core/runtime/intake.py` reports earlier FROZEN
+preregistrations matching on hypothesis text, `config_hash` and `rule_bundle_hash`, read *before*
+this run writes anything so a run is never its own prior; two new `Intake` fields
+(`program_reused`, `repeated`); a repeat warning that survives to `RunResult.warnings`;
+`--program-id` on the CLI and the same field on the cockpit, both sending it *absent* rather than
+blank, because `admit` reads `""` as "write a new program". Evidence:
+`tests/test_runtime_research_quality.py`, 17 tests. Commits `ab8ea09` and `69fa1fa`.
+
+**Deliberately not done, and this is the point:** it reports; it does not refuse the repeat, reuse
+the earlier family, or raise a bound. Which of those is correct is a research-policy question a
+human owns — legitimate replication and accidental double-spend look identical from inside the
+process. The row is in `docs/future/ALPHAFORGE_FINAL_SYSTEM_TARGET.md`'s open table with the three
+defensible answers. Do not close it by picking one.
 
 ## Runtime Layer Checkpoint — 2026-09-03
 
