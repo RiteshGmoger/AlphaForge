@@ -94,6 +94,7 @@ from ..sweep.sweep_ledger import sweep as record_sweep
 from .council_plan import AdvisoryBrief, CouncilFacts, build_council_plan
 from .discovery import Discovery, narrow, pin_catalogue
 from .intake import Intake, IntakeRefused, ResearchInput, admit
+from .lessons import record_advisory_faults
 from .metrics_adapter import evidence_from_packet, trial_count_for
 from .proposer import ProposalAttempt, proposer_for
 from .pump import PumpReport, pump
@@ -1226,6 +1227,7 @@ class Controller:
             self._warn(f"the council did not assemble for {result.candidate_id}: {failure}")
             return None
         record_council(self.runtime.b8, council, created_at=self.clock())
+        faults = self._record_advisory_faults(council)
         report = quorum_report(council)
         self._emit(
             "COUNCIL",
@@ -1238,9 +1240,32 @@ class Controller:
                 "advises_proceed": report.advises_proceed,
                 "disagreement": list(council.disagreement),
                 "disabled": sorted(plan.disabled),
+                "schema_faults": [fault.seat_name for fault in faults],
             },
         )
         return council
+
+    def _record_advisory_faults(self, council: Any) -> tuple[Any, ...]:
+        """Advisory seats that answered outside their declared shape, written to the lessons ledger.
+
+        After `record_council` and never before it: the council result is the evidence, and a fold
+        that wrote a derived observation first would have a ledger row pointing at a council that a
+        crash could still lose. Ordered this way, a lost row is a lost note about a recorded council.
+
+        Nothing here can fail the run. `record_advisory_faults` swallows a ledger error and returns
+        the faults it found, so a missing or unwritable ledger costs the note and not the research —
+        which is the correct weighting for a bystander observing work that already succeeded.
+        """
+        try:
+            return record_advisory_faults(
+                getattr(self.runtime, "lessons", None),
+                council.outcomes,
+                packet_hash=council.packet_hash,
+                clock=self.clock,
+            )
+        except Exception as failure:  # noqa: BLE001 - reported, never raised past the council
+            self._warn(f"advisory faults were not recorded for {council.result_id}: {failure}")
+            return ()
 
     # -- one candidate, gates then council then judge --------------------------
 

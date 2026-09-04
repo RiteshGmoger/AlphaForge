@@ -48,6 +48,7 @@ from ..queue import job_kinds
 from ..queue.job_store import JobStore
 from ..queue.worker import QueueWorker
 from .calibration import CalibrationReport, load_calibration
+from .lessons import lessons_ledger
 
 __all__ = [
     "B6_COLLABORATOR_KEYWORD",
@@ -261,6 +262,12 @@ class Runtime:
     #: multiplier it uses changes a grade, so which prior was in force has to be a property of the
     #: composed system a status panel can print, not an argument one function happened to receive.
     calibration: CalibrationReport = field(default_factory=load_calibration)
+    #: `core.lessons.LessonsLedger`, on the governance database. The one thing written to it is an
+    #: advisory seat that answered outside its declared shape — see :mod:`core.runtime.lessons` for
+    #: why that is the only category one council run can prove. ``None`` when the package could not
+    #: be opened, which the controller treats as "nowhere to write" and never as a reason to stop:
+    #: a ledger of past mistakes is not a prerequisite for doing research.
+    lessons: Any | None = None
 
     def worker(self, *, worker_id: str, **options: Any) -> QueueWorker:
         """A `QueueWorker` over this runtime's queue, holding this runtime's Quartermaster.
@@ -798,6 +805,12 @@ def build_runtime(
     # that exists. `load_calibration` reads no disk at all when `empirical_decay` is false.
     calibration = load_calibration(requested=bool(empirical_decay), source=calibration_source)
 
+    # Into `where.governance` rather than an eighth database. `RuntimePaths` publishes seven names
+    # and every one of them is read by something outside this module; an eighth would be a schema
+    # change to a written contract for a table that `CREATE TABLE IF NOT EXISTS` can add to a file
+    # B5 already owns. Never raises: `lessons_ledger` returns ``None`` if the package cannot open.
+    lessons = lessons_ledger(where.governance)
+
     journal = SubmissionJournal(simulations, on_event=on_event)
     quarantine = Quarantine(journal, on_event=on_event)
     if gateway is None and quartermaster is not None:
@@ -886,6 +899,7 @@ def build_runtime(
         preregistrations=preregistrations,
         attempts=attempts,
         calibration=calibration,
+        lessons=lessons,
     )
 
 

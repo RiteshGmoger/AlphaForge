@@ -54,6 +54,12 @@ from .intake import (
     admit,
     human_author,
 )
+from .lessons import (
+    AdvisoryFault,
+    lessons_ledger,
+    record_advisory_faults,
+    schema_fault,
+)
 from .metrics_adapter import (
     ADAPTER_REASONS,
     CALLER_ONLY_METRICS,
@@ -187,6 +193,7 @@ __all__ = [
     "UNMEASURED",
     "YEARLY_STATS_ALIASES",
     "AdapterContractViolation",
+    "AdvisoryFault",
     "CalibrationReport",
     "CandidateReport",
     "Controller",
@@ -239,6 +246,7 @@ __all__ = [
     "human_author",
     "job_readings",
     "latest_candidate_id",
+    "lessons_ledger",
     "link_description",
     "link_note",
     "load_calibration",
@@ -252,12 +260,14 @@ __all__ = [
     "provenance_from_preregistrations",
     "pump",
     "rate_readings",
+    "record_advisory_faults",
     "register_handlers",
     "register_sentinel_handler",
     "resolve_session",
     "retry_after_seconds",
     "run",
     "runtime_status",
+    "schema_fault",
     "scope_for",
     "scrub",
     "sentinel_sweep_handler",
