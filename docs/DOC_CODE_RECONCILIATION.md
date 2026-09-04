@@ -476,7 +476,7 @@ Three kinds, and only the first is a defect.
 **(a) Stated in the present tense, and now false.** Each of these tells a reader what the
 repository *is*, and each is wrong today.
 
-| Where | Says | Is | Why it matters |
+| Where | Says | Corrected to | Why it matters |
 |---|---|---|---|
 | `B6_RESULTS.md:50` | "It is `4237` **now** that B7 and B8 have landed, and the gate's floor was raised with it" | 5,005 | the sentence's whole purpose is to be current |
 | `B6_RESULTS.md:51` | "`python scripts/b6_review_gate.py` (baselines `62 / 344 / 4237`)" | `62 / 344 / 5005` | a claim about three constants in a named file |
@@ -491,10 +491,12 @@ repository *is*, and each is wrong today.
 
 The floor those five rows are measured against moved *again* inside this pass: 4,996 when the eleven
 rows were found, 5,005 once the checks described below were added — nine new tests, so nine more
-passing. That is not an argument for leaving figures alone. It is the reason the check below reads
-`FULL.min_passed` out of the gate instead of comparing a document against a literal, and the reason
-correcting these by hand was worth doing exactly once: a number nobody checks is wrong again within
-one commit of somebody adding a test.
+passing — and **5,011** after F16's six. Three moves in one pass. That is why the third column says
+"corrected to" and not "is": these rows are the record of a completed correction, and the live
+number is the one `FULL.min_passed` holds, which the check below reads out of the gate instead of
+comparing a document against a literal. Correcting the five by hand was worth doing exactly once. A
+number nobody checks is wrong again within one commit of somebody adding a test, and this table
+proves it twice over.
 
 Row 7 is worth its own paragraph, because it is the one I got wrong first and it is the shape of
 mistake this document exists to prevent. An AST walk over `tests/test_b8_*.py` counts **1,008**
@@ -538,7 +540,7 @@ The three review gates each hold the same whole-suite floor as a private constan
 
 | File | Constant |
 |---|---|
-| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5005, max_warnings=5)` |
+| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5011, max_warnings=5)` |
 | `scripts/b7_review_gate.py` | same |
 | `scripts/b8_review_gate.py` | same |
 
