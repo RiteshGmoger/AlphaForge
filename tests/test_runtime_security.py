@@ -96,11 +96,18 @@ PLANTED_IDS = [name for name, _, _ in PLANTED]
 def test_every_planted_credential_shape_dies_at_the_link_boundary(_id: str, text: str, secret: str) -> None:
     """The regression this module was written for, one shape per case.
 
-    Nine of these twelve survived the previous implementation intact: it had no name for
-    ``authorization``, ``bearer``, ``api_key``, ``credential``, ``private_key``, a bare JWT, a
-    forty-character opaque run, a ``?k=v`` query string, or a keyword whose value is separated by a
-    space rather than by ``=``. Each one is a string a `requests` exception can carry, which is
-    exactly the text `resolve_session` interpolates into a `detail`.
+    Seven of these twelve survived the previous implementation intact — bearer-header, bare-jwt,
+    api-key-spaced, api-key-hyphen, credential-word, private-key and opaque-run — because its
+    keyword rule was ``\\b(?:token|password|secret|cookie|session)\\s*[=:]\\s*\\S+`` and that set
+    has no word for ``authorization``, ``bearer``, ``api_key``, ``credential`` or ``private_key``,
+    no rule for a bare JWT or a forty-character opaque run, and no way to reach a value separated
+    from its keyword by a space rather than by ``=`` or ``:``. The other five were caught, and by
+    which rule is worth knowing: the two ``inquiry=`` cases by the local pattern that survives
+    today, ``url-with-token`` by the URL rule, and ``query-string`` and ``cookie-pair`` by
+    ``token=`` and ``session=`` landing inside the five words it did have.
+
+    Each one is a string a `requests` exception can carry, which is exactly the text
+    `resolve_session` interpolates into a `detail`.
     """
     scrubbed = scrub_link_text(text)
 
@@ -170,6 +177,57 @@ def test_foreign_text_is_bounded_where_authored_text_is_not() -> None:
     assert len(link_module._foreign(body)) == MAX_TEXT_CHARS
     assert len(scrub_link_text(body)) > MAX_TEXT_CHARS
     assert link_module._foreign(RuntimeError("api_key sk-live-9XQ2p7fVb0nZ")) == "[REDACTED]"
+
+
+#: Credential names B7's keyword rule cannot reach, and the reason is one character wide: every
+#: alternative in `_CREDENTIAL_SHAPED` is anchored with ``\b``, and ``_`` is a word character, so
+#: ``\btoken`` does not match the ``token`` inside ``access_token``. Bare ``token=`` is covered;
+#: ``access_token=`` is not. Underscore only — the hyphenated forms are fine, which is why the
+#: planted ``x-api-key:`` case above dies and this one does not.
+UNREACHED = (
+    ("access_token", "token"),
+    ("refresh_token", "token"),
+    ("id_token", "token"),
+    ("client_secret", "secret"),
+    ("auth_token", "token"),
+    ("x_api_key", "api_key"),
+)
+
+#: Long enough for `_LONG_OPAQUE` to catch on shape alone, which is what saves the realistic case.
+LONG_VALUE = "ya29.a0AfH6SMBx7Qd2LmN9pRtUvWxYz1234567890abcdefGHIJ"
+
+#: Short enough that no shape rule fires, which is what leaves the gap open.
+SHORT_VALUE = "9XQ2p7fVb0nZs3KyQQ"
+
+
+@pytest.mark.parametrize(("name", "bare"), UNREACHED, ids=[name for name, _ in UNREACHED])
+def test_an_underscore_prefixed_credential_name_is_a_recorded_gap_not_a_covered_case(name: str, bare: str) -> None:
+    """Asserted as the absence it is, in the idiom B0.5's remainders use.
+
+    This is a B7 contract question and it is written down as one — the row is in
+    `docs/future/ALPHAFORGE_FINAL_SYSTEM_TARGET.md`'s open table, beside the four words
+    `SECRET_KEY_PARTS` covers as keys and `_CREDENTIAL_SHAPED` does not cover as text. It is the
+    same defect seen from the other side: that one is a missing word, this one is a missing word
+    *boundary*, and ``access_token`` is the most common credential parameter name there is.
+
+    Pinned rather than fixed for the reason CLAUDE.md gives about B7's other open divergences:
+    widening the patterns edits a scope whose evidence maps are keyed to the current set, so it
+    needs a decision rather than a passing patch. Pinning it means the day somebody makes that
+    decision, this test fails and names the document that owns it.
+
+    Two things keep the exposure narrow and both are asserted, because a gap reported without its
+    mitigation reads as worse than it is: a URL context is covered by `_URL` whatever the parameter
+    is called, and any value of `MAX`-shaped length is covered by `_LONG_OPAQUE` whatever its key
+    is called. What leaks is a short value under a prefixed key outside a URL.
+    """
+    assert SHORT_VALUE in scrub_document(f"{name}={SHORT_VALUE}"), f"{name} is covered now — update the doc row"
+    assert SHORT_VALUE in scrub_link_text(f"{name}={SHORT_VALUE}"), "the link boundary inherits B7's reach, no more"
+
+    assert LONG_VALUE not in scrub_link_text(f"{name}={LONG_VALUE}"), "a long value is covered by shape"
+    assert SHORT_VALUE not in scrub_link_text(f"https://api.test/x?{name}={SHORT_VALUE}"), "a URL is covered"
+    assert SHORT_VALUE not in scrub_link_text(f"{bare}={SHORT_VALUE}"), (
+        f"{bare}= must still be covered, or the gap is wider than the document row says"
+    )
 
 
 # =============================================================================
