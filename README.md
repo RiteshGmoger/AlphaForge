@@ -14,7 +14,7 @@ an expanded test specification with numbered acceptance cases, and a results doc
 recording each place the implementation deliberately reads differently from the spec —
 with the reason and the test that pins the behaviour actually built. Across the part
 specs, expanded test specs and results documents that is ~17,800 lines under
-`docs/backend/`, and 4,874 tests holding the code to it.
+`docs/backend/`, and 4,891 tests holding the code to it.
 
 The agents run under `agent_coord.py`: per-file leases, role assignment, SOLO/COLLAB
 detection and shared coordination state on disk, so two agents cannot silently overwrite
@@ -161,8 +161,8 @@ Measured on this interpreter, not carried forward from an older run:
 | B8 evidence maps + determinism | 18 passed |
 | B8 focused set (19 modules including the gate's own tests) | 1,277 passed |
 | B8's three non-pytest checks | inventory, frozen digest, test tree — all pass |
-| `core/runtime/` (20 modules, 11,541 lines) — `tests/test_runtime_*.py` | 469 passed |
-| Full repository (183 test modules) | 4,874 passed, 1 skipped, 5 warnings |
+| `core/runtime/` (20 modules, 11,673 lines) — `tests/test_runtime_*.py` | 486 passed |
+| Full repository (184 test modules) | 4,891 passed, 1 skipped, 5 warnings |
 
 The 5 warnings are pre-existing `PytestReturnNotNoneWarning`s in two legacy test files.
 The gate's ceiling is set at 5, so a sixth fails the run.
@@ -288,6 +288,17 @@ fail at the platform for a reason no gate here could explain. `--universe` and
 `--neutralization` are derived from the region, and the derivation is printed rather than
 applied silently. Variants come only from `--sweep`; a dimension nobody declared is not
 searched.
+
+**`--program-id` is the flag that decides what a re-run costs.** Every identifier a run
+writes is a fresh uuid, so testing the same hypothesis twice creates two families under two
+research programs — and the program trial ceiling is the only bound in this repository that
+spans families. Two programs means two full ceilings and no arithmetic connecting them. Pass
+the same `--program-id` to every run of one hypothesis and the ceiling is shared, so the
+fourth attempt can be refused for the reason it should be. Either way the run reports the
+repeat: it names each earlier frozen declaration of the same search and says which pool the
+trials were charged to. It reports and does not refuse, because whether replication should
+cost budget, inherit the first family's remainder, or be blocked outright is a research
+decision — `docs/future/ALPHAFORGE_FINAL_SYSTEM_TARGET.md` carries it as an open row.
 
 Or the same controller from the cockpit — the Research panel builds everything inside its
 worker thread, streams the events, and reaches the identical `run()`:

@@ -35,6 +35,17 @@ The one thing this module will not do under any argument is name a machine as th
 freeze` routes through `require_human_actor`, and both refusals are load-bearing: an automation
 that can author its own hypothesis and then freeze its own preregistration has preregistered
 nothing.
+
+**On admitting the same thing twice.** Every identifier here comes from `new_id`, which is a
+`uuid4`, so one declaration admitted twice writes two versions, two families and — unless the
+caller names a program — two programs. The second of those matters: `BudgetGate._reserve_locked`
+refuses a reservation that exceeds the family's allocation *or* the program's, and the program
+ceiling is the only thing in the repository that bounds trials across families. A new program per
+run means it never bounds more than one run, so the same hypothesis can be tested repeatedly, each
+time against a full budget, with nothing adding the attempts up. :func:`prior_declarations` is the
+read that notices; the warning it produces names the earlier version and the remedy. It refuses
+nothing, because whether a repeat should be refused, should inherit the earlier family, or is
+legitimate is a research-policy question with a named owner, not a wiring defect.
 """
 
 from __future__ import annotations
@@ -62,6 +73,7 @@ __all__ = [
     "ResearchInput",
     "admit",
     "preregistration_fields",
+    "prior_declarations",
 ]
 
 #: What an undeclared research choice looks like in a stored preregistration. Deliberately not a
@@ -202,6 +214,14 @@ class Intake:
     base_config: SimulationConfig
     budget: Any = None
     warnings: tuple[str, ...] = ()
+    #: ``True`` when the caller named a program that already existed, so this run's trials are
+    #: charged against a pool an earlier run has already drawn from. ``False`` means a fresh
+    #: program row was written and `gov_budget_program`'s ceiling starts again at full — which is
+    #: the default, and the reason :func:`prior_declarations` exists.
+    program_reused: bool = False
+    #: The `hypothesis_version_id` of every earlier **frozen** preregistration that declared this
+    #: same search, oldest first. Empty on a first admission.
+    repeated: tuple[str, ...] = ()
 
     @property
     def frozen(self) -> bool:
@@ -296,6 +316,68 @@ def preregistration_fields(request: ResearchInput, *, base: SimulationConfig) ->
     }
 
 
+def prior_declarations(
+    entities: Any,
+    *,
+    hypothesis_text: str,
+    config_hash: str,
+    rule_bundle_hash: str,
+) -> tuple[str, ...]:
+    """Earlier **frozen** preregistrations that declared exactly this search, oldest first.
+
+    Three hashes have to agree before two admissions are the same experiment, and each covers a
+    different part of the declaration: ``hypothesis_text`` is the idea, ``config_hash`` is the base
+    settings the platform would receive — region, universe, delay, decay, truncation, expression —
+    and ``rule_bundle_hash`` is the bound, which `admit` builds over the allowed datasets, fields,
+    operators, settings ranges and the stopping rule. Two of the three matching is a *related*
+    experiment and this function says nothing about those; all three matching is the same one, run
+    again.
+
+    Why this is worth a read at all: nothing else notices. `Hypothesis`, `HypothesisVersion`,
+    `Preregistration` and `ResearchProgram` all take their identity from `new_id`, which is a
+    `uuid4`, so re-running one declaration writes a fresh version, a fresh family and — unless the
+    caller names one — a fresh **program**. `BudgetGate._reserve_locked` refuses a reservation that
+    exceeds either the family's allocation *or* the program's, which is the one mechanism in the
+    repository that bounds trials across families; a new program per run means it never binds to
+    more than the run that created it. So a hypothesis can be tested any number of times, each time
+    against a full budget, and no record adds those attempts up. That is p-hacking by restart, and
+    the answer here is I3's answer: count it and say so.
+
+    Only `FROZEN` rows count. A `DRAFT` is a declaration somebody started and did not commit to —
+    `--dry-run` leaves exactly that — and holding an abandoned draft against a later real run would
+    make the preview a penalty.
+
+    **Scope, deliberately narrow.** This reports. It does not refuse the repeat, does not reuse the
+    earlier family and does not raise a bound, because which of those is right is a research-policy
+    question a human owns; the row is in `docs/future/ALPHAFORGE_FINAL_SYSTEM_TARGET.md`'s open
+    table. `core/runtime/independence.py` takes the same position for the same reason, and its
+    docstring argues it at length.
+
+    Cost is one `list` plus one `get` per stored preregistration — measured at ~0.15 ms a row on
+    this tree, so 73 ms at five hundred. A run is minutes, so that is paid once at admission and
+    never in a loop; if a store ever holds enough history for it to matter, an indexed read belongs
+    in B4's store rather than a narrower question here.
+    """
+    if entities is None or not hasattr(entities, "list"):
+        return ()
+    wanted = str(hypothesis_text)
+    found: list[str] = []
+    for record in entities.list(Preregistration) or ():
+        if str(getattr(record, "state", "")) != "FROZEN":
+            continue
+        if str(getattr(record, "config_hash", "")) != str(config_hash):
+            continue
+        if str(getattr(record, "rule_bundle_hash", "")) != str(rule_bundle_hash):
+            continue
+        fields = getattr(record, "fields", None) or {}
+        if str(dict(fields).get("hypothesis_text", "")) != wanted:
+            continue
+        version_id = str(getattr(record, "hypothesis_version_id", "") or "")
+        if version_id:
+            found.append(version_id)
+    return tuple(found)
+
+
 def admit(
     runtime: Any,
     request: ResearchInput,
@@ -352,6 +434,14 @@ def admit(
     )
     config_hash = base.config_hash
 
+    # Read before anything is written, so this run's own declaration is not one of its own priors.
+    repeated = prior_declarations(
+        entities,
+        hypothesis_text=str(request.hypothesis_text),
+        config_hash=config_hash,
+        rule_bundle_hash=rule_bundle_hash,
+    )
+
     program = ResearchProgram(
         entity_id=str(request.program_id or ""),
         global_fwer_budget=float(request.global_fwer_budget),
@@ -359,7 +449,8 @@ def admit(
         config_hash=config_hash,
         rule_bundle_hash=rule_bundle_hash,
     )
-    if request.program_id and entities.get(request.program_id) is not None:
+    program_reused = bool(request.program_id) and entities.get(request.program_id) is not None
+    if program_reused:
         program = replace(program, entity_id=str(request.program_id))
     else:
         entities.save(program)
@@ -396,8 +487,11 @@ def admit(
     entities.save(entity_prereg)
 
     # The family id is the budget's key, so it is chosen once and used by both records. Derived
-    # from the version rather than random when the caller does not name one, so a re-run of the
-    # same declaration is recognisably the same family instead of a second budget.
+    # from the version rather than drawn at random, so the identifier a reader sees in a budget row
+    # points back at the version it belongs to. It is **not** stable across re-runs of one
+    # declaration and must not be read as though it were: `version.entity_id` is `new_id`'s
+    # `uuid4`, so the same declaration admitted twice yields two families and two budgets.
+    # :func:`prior_declarations` is what notices that, and the warning below is what says it.
     family_id = str(request.family_id or f"fam-{stable_hash([version.entity_id, rule_bundle_hash])[:12]}")
 
     record = None
@@ -431,6 +525,21 @@ def admit(
         warnings.append(
             "no B5 preregistration store was wired, so no family budget was registered and no"
             " round is startable; this run can only be a declaration"
+        )
+    if repeated:
+        warnings.append(
+            f"this exact declaration — same hypothesis text, same base settings, same bounds — has"
+            f" been frozen {len(repeated)} time(s) before, most recently as {repeated[-1]}."
+            f" This run is family {family_id}"            + (
+                f" under the existing program {program.entity_id}, so `gov_budget_program`'s"
+                " ceiling is shared with those earlier attempts"
+                if program_reused
+                else " under a new program, so both the family and the program trial ceilings start"
+                " again at full and the earlier attempts count against neither. Name a program"
+                " (--program-id, or ResearchInput.program_id) to charge a repeated test to one"
+                " pool; otherwise re-running one hypothesis is unbounded and nothing adds the"
+                " attempts up"
+            )
         )
 
     if freeze:
@@ -466,6 +575,8 @@ def admit(
         base_config=base,
         budget=state,
         warnings=tuple(warnings),
+        program_reused=program_reused,
+        repeated=repeated,
     )
 
 

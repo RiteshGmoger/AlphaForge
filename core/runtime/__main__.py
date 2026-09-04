@@ -273,6 +273,18 @@ def _add_bounds(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         metavar="PATH",
         help="a decay corpus other than the packaged one (implies nothing on its own)",
     )
+    governance.add_argument(
+        "--program-id",
+        default=None,
+        metavar="ID",
+        help=(
+            "charge this run to an existing research program instead of writing a new one."
+            " The program trial ceiling is the only bound in the repository that spans families,"
+            " and every run without this flag gets its own program and therefore its own full"
+            " ceiling — so re-running one hypothesis is unbounded unless the runs share a program."
+            " A repeated declaration is reported either way"
+        ),
+    )
 
     models = parser.add_argument_group(
         "advisory models",
@@ -427,6 +439,12 @@ def request_from_args(args: argparse.Namespace) -> ResearchInput:
         value = getattr(args, flag, None)
         if value is not None:
             optional[field_name] = value
+    # Empty is not the same as absent for this one: `admit` reads a blank `program_id` as "write a
+    # new program" and a named one as "charge to that program if it exists", so a flag left off must
+    # not arrive as the empty string by way of `str(None or "")`.
+    program_id = str(getattr(args, "program_id", "") or "").strip()
+    if program_id:
+        optional["program_id"] = program_id
     return ResearchInput(
         hypothesis_text=research_text(args.research),
         author=str(args.author),
@@ -577,6 +595,8 @@ def render_dry_run(
         "wiring": wiring.to_dict(),
         "startup": startup.to_dict(),
         "intake_warnings": list(intake.warnings),
+        "program_reused": bool(getattr(intake, "program_reused", False)),
+        "repeated_declarations": list(getattr(intake, "repeated", ()) or ()),
     }
     if as_json:
         return json.dumps(payload, indent=2, sort_keys=True, default=str)

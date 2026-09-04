@@ -74,6 +74,12 @@ class RunFields:
     max_rounds: str = ""
     max_variants: str = ""
     trial_budget: str = ""
+    #: An existing `ResearchProgram` to charge this run to. Blank writes a new one, which is what
+    #: every run did before this field existed — and since the program trial ceiling is the only
+    #: bound that spans families, a blank here means a re-test of one hypothesis starts again at a
+    #: full ceiling. Not validated as an identifier: `admit` writes the program when the name is
+    #: unknown, so a typo is a new pool rather than an error, and the run reports which it was.
+    program_id: str = ""
     use_models: bool = False
     #: Load the empirical decay prior for `family_historian`, a **binding** seat. Off by default
     #: and the checkbox says why: it lowers every candidate's selection-adjusted Sharpe using a
@@ -342,6 +348,7 @@ class ResearchRun:
             limits = RunLimits(**supplied)
 
         budget = _positive_int(fields.trial_budget)
+        program_id = fields.program_id.strip()
         request = ResearchInput(
             hypothesis_text=fields.hypothesis.strip(),
             author=fields.author.strip(),
@@ -350,6 +357,10 @@ class ResearchRun:
             universe=fields.universe.strip(),
             expression=fields.expression.strip(),
             **({"trial_budget": budget} if budget is not None else {}),
+            # Absent rather than blank, for the reason the CLI has the same conditional: `admit`
+            # reads `""` as "write a new program" and a name as "charge to that program if it
+            # exists", so an untouched field must not arrive as the empty string.
+            **({"program_id": program_id} if program_id else {}),
         )
         chain_factory = None
         if fields.use_models:
@@ -502,6 +513,12 @@ class ResearchPanel:
         self._entry(form, "region", "Region (required)", 3)
         self._entry(form, "universe", "Universe (optional — the region's default)", 4)
         self._entry(form, "rationale", "Economic rationale", 5)
+        self._entry(
+            form,
+            "program_id",
+            "Research program (optional — blank starts a new trial ceiling)",
+            6,
+        )
 
         bounds = tk.Frame(self.frame, bg=COLORS["bg_panel"])
         bounds.pack(fill=tk.X, padx=10, pady=(6, 0))
@@ -609,6 +626,7 @@ class ResearchPanel:
             max_rounds=str(self._vars["max_rounds"].get()),
             max_variants=str(self._vars["max_variants"].get()),
             trial_budget=str(self._vars["trial_budget"].get()),
+            program_id=str(self._vars["program_id"].get()),
             use_models=bool(self._vars["use_models"].get()),
             empirical_decay=bool(self._vars["empirical_decay"].get()),
         )
