@@ -14,7 +14,7 @@ an expanded test specification with numbered acceptance cases, and a results doc
 recording each place the implementation deliberately reads differently from the spec —
 with the reason and the test that pins the behaviour actually built. Across the part
 specs, expanded test specs and results documents that is ~17,800 lines under
-`docs/backend/`, and 4,891 tests holding the code to it.
+`docs/backend/`, and 4,996 tests holding the code to it.
 
 The agents run under `agent_coord.py`: per-file leases, role assignment, SOLO/COLLAB
 detection and shared coordination state on disk, so two agents cannot silently overwrite
@@ -162,7 +162,7 @@ Measured on this interpreter, not carried forward from an older run:
 | B8 focused set (19 modules including the gate's own tests) | 1,277 passed |
 | B8's three non-pytest checks | inventory, frozen digest, test tree — all pass |
 | `core/runtime/` (20 modules, 11,673 lines) — `tests/test_runtime_*.py` | 486 passed |
-| Full repository (184 test modules) | 4,891 passed, 1 skipped, 5 warnings |
+| Full repository (186 test modules) | 4,996 passed, 1 skipped, 5 warnings |
 
 The 5 warnings are pre-existing `PytestReturnNotNoneWarning`s in two legacy test files.
 The gate's ceiling is set at 5, so a sixth fails the run.

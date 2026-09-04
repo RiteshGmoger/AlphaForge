@@ -8,7 +8,7 @@ Every part file below is both the build instruction it was written as and the co
 code is now held to.
 
 **Baseline when these specs were written:** UI Parts 1–7 complete · 585 tests passing ·
-zero backend. **Now:** 4,891 tests passing, 1 skipped.
+zero backend. **Now:** 4,996 tests passing, 1 skipped.
 
 ---
 

@@ -3,12 +3,16 @@
 There is no model in this file and no combined "probability this alpha is real".
 Six evidence channels are reported separately, because collapsing them into one
 number invents a calibration nobody measured.
+
+Every refusal carries both a sentence and a `§6.3` enum code. See
+:mod:`core.governance.reason_codes` for why both.
 """
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
 from .labels import EvidenceLabel
+from .reason_codes import INTERPRETABILITY_REASON_SENTENCES, InterpretabilityReason
 
 
 @dataclass(frozen=True)
@@ -25,6 +29,10 @@ class InterpretabilityVerdict:
     budget_state: Any
     label: str
     losers_complete: bool = True
+    #: §6.3's enum reasons, in the same order as `reasons`. Last and defaulted so that every
+    #: existing positional construction keeps working — two binding council seats read this object
+    #: and a seat whose input changes shape reports a missing input instead of an opinion.
+    reason_codes: tuple[str, ...] = ()
 
 
 class ExperimentStatistician:
@@ -61,31 +69,36 @@ class ExperimentStatistician:
         if losers_complete is None:
             losers_complete = self._derive_losers_complete(family_id)
         state = self.budget_gate.state(family_id)
-        reasons: list[str] = []
+        # Codes and sentences are built from one list so they cannot fall out of order. §6.3's
+        # remaining four codes — `DSR_MINIMUM_UNCONFIGURED`, `PBO_MINIMUM_UNKNOWN`,
+        # `ALPHA_UNCONFIGURED` and `LEDGER_SOURCES_DISAGREE` — are defined in `reason_codes` and
+        # deliberately not fired here: each needs a threshold or a cross-source comparison this
+        # repository does not yet compute, and inventing the condition would change whether real
+        # evidence counts as interpretable. Recorded in `docs/DOC_CODE_RECONCILIATION.md`.
+        found: list[InterpretabilityReason] = []
         if not dsr:
-            reasons.append(
-                "DSR requires at least two recorded trials and three PnL observations"
-            )
+            found.append(InterpretabilityReason.TRIALS_BELOW_DSR_MINIMUM)
         if not pbo:
-            reasons.append("PBO/CSCV lacks sufficient aligned strategies or observations")
+            found.append(InterpretabilityReason.PNL_TOO_SHORT_FOR_CSCV)
         if not losers_complete:
-            reasons.append("losing attempts are missing from the ledger")
+            found.append(InterpretabilityReason.LOSERS_MISSING)
         if not confirmation_intact:
-            reasons.append("confirmation period was varied")
+            found.append(InterpretabilityReason.CONFIRMATION_VARIED)
         if state.consumed + state.reserved > state.allocated:
-            reasons.append("family exceeded its authorized budget")
+            found.append(InterpretabilityReason.BUDGET_EXHAUSTED)
         if getattr(including_losers, "unclassified", 0):
-            reasons.append("some attempts sit on an unclassified simulation path")
-        interpretable = not reasons
+            found.append(InterpretabilityReason.UNATTRIBUTED_ATTEMPTS_PRESENT)
+        reasons = tuple(INTERPRETABILITY_REASON_SENTENCES[item] for item in found)
+        interpretable = not found
         label = (
             EvidenceLabel.ELIGIBLE_UNDER_CONFIGURED_RULES
             if interpretable
             else EvidenceLabel.INSUFFICIENT_EVIDENCE
         ).value
         return InterpretabilityVerdict(
-            interpretable, tuple(reasons), int(survivors), total, paths, dsr, pbo,
+            interpretable, reasons, int(survivors), total, paths, dsr, pbo,
             effective_sample_size, confirmation_intact, state, label,
-            bool(losers_complete),
+            bool(losers_complete), tuple(item.value for item in found),
         )
 
     def _derive_losers_complete(self, family_id: str) -> bool:

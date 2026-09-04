@@ -1,0 +1,428 @@
+"""`docs/DOC_CODE_RECONCILIATION.md` is evidence, so its tables are resolved rather than trusted.
+
+Phase 1 of the recovery pass asks for every doc-vs-code discrepancy to be *recorded* rather than
+silently patched. A record like that is only worth having if it stays true, and it decays in two
+directions that are both silent:
+
+* somebody implements one of the class-E absences, and the document still says nothing implements
+  it — so the next reader re-derives a finding that was closed months ago, or worse, trusts it;
+* somebody renames a registered event, and the document's "registered instead" column now points at
+  a second name that does not exist either, which reads as a *worse* divergence than the real one.
+
+So here the document is the input and the code is the oracle: each test parses one of its tables out
+of the markdown and resolves every row against the live registries and DDL. A row that goes stale
+fails. A row deleted to make a test pass shows up as a deletion inside an authoritative document,
+which is exactly where a reviewer looks.
+
+The audit ceiling is pinned for the same reason `min_passed` is pinned in the three review gates,
+inverted: 127 unresolved references is a defect count, not a proof count, so the number may only
+come down.
+"""
+from __future__ import annotations
+
+import functools
+import importlib.util
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+from core.contracts.events import ALL_EVENT_TYPES, NEW_EVENT_TYPES
+from core.governance.contracts import B5_EVENT_TYPES
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DOCUMENT = REPO_ROOT / "docs" / "DOC_CODE_RECONCILIATION.md"
+TEXT = DOCUMENT.read_text(encoding="utf-8")
+
+#: Every event name any registry in `core/` holds. Two modules define one — `core/contracts/events.py`
+#: (whose per-part tuples all roll up into `ALL_EVENT_TYPES`) and `core/governance/contracts.py`. The
+#: union is the right oracle because the document's claim is "no registry has it", and checking one
+#: registry would turn B5's separate vocabulary into a false finding.
+REGISTERED: frozenset[str] = frozenset(ALL_EVENT_TYPES) | frozenset(B5_EVENT_TYPES)
+
+#: Every `CREATE TABLE` in `core/`, for F5's existence column. Scanned across the whole tree rather
+#: than `core/governance/` alone: the claim in that table is "this table exists", and a table created
+#: by a different part would still make the row wrong.
+CORE_SOURCE = "\n".join(
+    path.read_text(encoding="utf-8")
+    for path in sorted((REPO_ROOT / "core").rglob("*.py"))
+    if "__pycache__" not in path.parts
+)
+
+
+def _audit_module():
+    """`scripts/doc_code_audit.py` by path, because `scripts/` is not an importable package.
+
+    Same loader the gate tests use for `scripts/b8_review_gate.py`, and for the same reason: the
+    script is executable rather than installed, and a test that shells out to it would measure its
+    exit code instead of its constants.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "doc_code_audit", REPO_ROOT / "scripts" / "doc_code_audit.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _section(number: int) -> str:
+    """One `## F<n> — …` section, up to the next heading of the same level."""
+    match = re.search(rf"^## F{number} —.*?(?=^## |\Z)", TEXT, re.MULTILINE | re.DOTALL)
+    assert match is not None, f"the document has no F{number} section"
+    return match.group(0)
+
+
+def _rows(body: str) -> list[list[str]]:
+    """The data rows of every markdown table in one section.
+
+    A table's header precedes its `|---|` separator, so nothing is collected until a separator has
+    been seen — which also means a section with prose pipes in it contributes nothing rather than a
+    row of nonsense.
+    """
+    rows: list[list[str]] = []
+    in_body = False
+    for line in body.splitlines():
+        if not line.startswith("|"):
+            in_body = False
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if cells and all(cell and set(cell) <= {"-", ":"} for cell in cells):
+            in_body = True
+            continue
+        if in_body:
+            rows.append(cells)
+    return rows
+
+
+def _ticked(cell: str) -> list[str]:
+    return re.findall(r"`([^`]+)`", cell)
+
+
+def _first(cell: str) -> str:
+    ticked = _ticked(cell)
+    assert ticked, f"no backticked name in {cell!r}"
+    return ticked[0]
+
+
+F1_ROWS = _rows(_section(1))
+F2_ROWS = _rows(_section(2))
+F3_ROWS = _rows(_section(3))
+F5_ROWS = _rows(_section(5))
+
+
+def test_the_document_still_has_every_section_a_test_or_a_comment_cites() -> None:
+    """Twelve findings and four closing sections, checked as a set.
+
+    Six call sites in `core/` and `tests/` say "Recorded in `docs/DOC_CODE_RECONCILIATION.md`"
+    without naming a section, so a deleted section turns those into citations of a document that no
+    longer contains the finding — the exact failure mode F10 catalogues for missing files.
+    """
+    missing = [number for number in range(1, 13) if f"\n## F{number} — " not in TEXT]
+    assert missing == []
+    for heading in (
+        "## Classification",
+        "## What changed in code during this pass",
+        "## Open questions for a human",
+        "## The ceiling",
+    ):
+        assert heading in TEXT, f"the document no longer has {heading!r}"
+    assert F1_ROWS and F2_ROWS and F3_ROWS and F5_ROWS
+
+
+@pytest.mark.parametrize("row", F1_ROWS, ids=lambda row: _first(row[0]))
+def test_no_event_f1_reports_as_unregistered_is_in_any_registry(row: list[str]) -> None:
+    """F1's operational claim: a §11 consumer cannot subscribe to these names.
+
+    The table's third column is the document asserting `no` for itself, so it is checked too — a row
+    that said `yes` would be a finding about nothing, and there is no reason for one to exist.
+    """
+    names = _ticked(row[0])
+    assert names
+    assert row[2] == "no", f"F1 row {names} no longer claims the name is unregistered"
+    assert [name for name in names if name in REGISTERED] == []
+
+
+@pytest.mark.parametrize("row", F2_ROWS, ids=lambda row: _first(row[0]))
+def test_every_f2_row_is_exactly_a_transliteration(row: list[str]) -> None:
+    """Class B is a *mechanical* relationship, and that is what makes it safe to leave alone.
+
+    Asserting the case conversion — not merely that both names exist — is what separates F2 from F3:
+    if a B5 event were ever genuinely renamed, this fails and the row belongs in the other table.
+    """
+    declared, registered = _first(row[0]), _first(row[1])
+    assert declared not in REGISTERED
+    assert registered in B5_EVENT_TYPES
+    assert registered == "".join(part.capitalize() for part in declared.split("_"))
+
+
+def test_f2_and_the_four_events_section_10_forgot_account_for_all_of_b5s_vocabulary() -> None:
+    """Sixteen registered names = F2's twelve + §8.3 and §6.3's four. Closure, not a spot check.
+
+    An equality here rather than a subset, because the point of the F2 table is to be *complete*: a
+    seventeenth B5 event added without a row would otherwise be a divergence nobody recorded, which
+    is how F2 came to exist in the first place.
+    """
+    unlisted = ("BudgetExhausted", "BudgetStateCorrupt", "ProgramBudgetExhausted", "LedgerSourcesDisagree")
+    assert [name for name in unlisted if name not in B5_EVENT_TYPES] == []
+    assert len(B5_EVENT_TYPES) == len(F2_ROWS) + len(unlisted)
+    assert len(set(B5_EVENT_TYPES)) == len(B5_EVENT_TYPES)
+
+
+def test_budget_reserved_is_registered_outside_b5s_own_vocabulary() -> None:
+    """The seventeenth §10 name, and the one that is not a straight transliteration.
+
+    B5 emits `BudgetReserved` more often than any other event and `B5_EVENT_TYPES` does not contain
+    it. Harmless today because `ALL_EVENT_TYPES` is what `Event.__post_init__` validates against;
+    recorded because a reader auditing B5's vocabulary from B5's own tuple will not find it.
+    """
+    assert "BudgetReserved" in NEW_EVENT_TYPES
+    assert "BudgetReserved" not in B5_EVENT_TYPES
+    assert "BudgetReserved" in ALL_EVENT_TYPES
+
+
+@pytest.mark.parametrize("row", F3_ROWS, ids=lambda row: _first(row[0]))
+def test_every_f3_row_names_an_absent_event_and_a_registered_replacement(row: list[str]) -> None:
+    """Class C: the doc's name resolves to nothing and a differently-worded one carries the fact.
+
+    *Every* backticked name in the second column is checked, not just the first, because three rows
+    answer one declared name with two real ones — `AI_TOOL_CALLED` splits into `AI_TOOL_ALLOWED` and
+    `AI_TOOL_DENIED`, which is a stronger design than the doc's and the reason that row is class C
+    rather than a defect. `COUNCIL_DISAGREEMENT` is the row worth knowing about: its CamelCase
+    transliteration *is* registered alongside `QUORUM_DISAGREEMENT`, so it is class B and C at once,
+    and the parenthetical in the document is what keeps that visible.
+    """
+    declared = _first(row[0])
+    replacements = _ticked(row[1])
+    assert declared not in REGISTERED
+    assert replacements
+    assert [name for name in replacements if name not in REGISTERED] == []
+
+
+#: The class-E absences the document states in prose rather than in a table, with the section that
+#: claims each. An absence test, like `test_four_declared_reasons_are_defined_and_deliberately_never_emitted`
+#: in `tests/test_governance_reason_codes.py`: implementing any of these is a scope decision, and the
+#: day somebody makes it, this fails and names the row to delete.
+DECLARED_AND_ABSENT: tuple[tuple[str, str], ...] = (
+    # F3: a seat that finishes or times out leaves no event of its own. `SEAT_FAILED` exists, so the
+    # failure path is recorded and the slow path is not — the pair that would matter in an incident.
+    ("COUNCIL_SEAT_COMPLETED", "F3"),
+    ("COUNCIL_SEAT_TIMEOUT", "F3"),
+    ("SEAT_COMPLETED", "F3"),
+    ("SEAT_TIMEOUT", "F3"),
+    # F3: B8 §10 names with no mechanism anywhere.
+    ("THIN_EVIDENCE", "F3"),
+    ("GATE_INSUFFICIENT_TRIALS", "F3"),
+    ("JUDGE_UNRESOLVED", "F3"),
+    ("SWEEP_DIMENSION_REFUSED", "F3"),
+    ("PYRAMID_MULTIPLIER_UNAVAILABLE", "F3"),
+    ("AI_PROPOSAL_PREVIEWED", "F3"),
+    ("DETERMINISM_DRIFT_DETECTED", "F3"),
+    # F2: three B5 names that are not §10 or §11 rows and resolve to nothing in `core/`.
+    ("WAIT_FOR_QUARTER", "F2"),
+    ("NON_FINITE_STATISTIC", "F2"),
+    ("GOVERNANCE_RECONCILED", "F2"),
+    # F4: the code's claim, which is the correct one.
+    ("REPLAY_MISMATCH", "F4"),
+)
+
+
+@pytest.mark.parametrize("name,section", DECLARED_AND_ABSENT, ids=[item[0] for item in DECLARED_AND_ABSENT])
+def test_a_name_the_document_calls_absent_is_still_absent(name: str, section: str) -> None:
+    assert name in _section(int(section[1:])), f"{section} no longer mentions {name}"
+    assert name not in REGISTERED
+
+
+def test_determinism_drift_has_a_registered_name_that_is_not_the_documented_one() -> None:
+    """The one row above where "absent" would be misleading on its own.
+
+    `DETERMINISM_DRIFT_DETECTED` is unregistered and `DETERMINISM_VIOLATION` is registered, so drift
+    detection has an event and only the doc's spelling is missing. Pinned separately so the absence
+    above is never read as "B8 cannot report drift".
+    """
+    assert "DETERMINISM_VIOLATION" in REGISTERED
+
+
+@pytest.mark.parametrize("row", F5_ROWS, ids=lambda row: _first(row[0]))
+def test_every_f5_table_row_agrees_with_the_ddl(row: list[str]) -> None:
+    """§7.1's ten tables against the `CREATE TABLE` statements that actually run.
+
+    The document's own yes/no column is the assertion, so this fails in both directions: a table that
+    appears (somebody implements `gov_family_adjustment`) and a table that vanishes are both changes
+    to what §7.1 means, and both need the row updated.
+    """
+    table, claimed = _first(row[0]), row[1]
+    assert claimed in {"yes", "no"}, f"F5 row {table} has an unreadable existence column"
+    created = re.search(rf"CREATE TABLE (?:IF NOT EXISTS )?{re.escape(table)}\b", CORE_SOURCE)
+    assert (created is not None) is (claimed == "yes")
+
+
+def test_f5s_three_unnamed_tables_exist_and_the_migration_scratch_table_does_not_persist() -> None:
+    """The three tables the code creates and §7.1 does not name, plus the one that is not a table.
+
+    `gov_attempt_ledger_migrated` also appears in a `CREATE TABLE`, and it is deliberately not a row
+    in F5: the same transaction renames it over `gov_attempt_ledger`, so it never survives a
+    connection. Pinned here so a future reader counting DDL statements does not add a fourth row.
+    """
+    for table in ("gov_attempt_ledger", "gov_audit_event", "gov_budget_program"):
+        assert re.search(rf"CREATE TABLE (?:IF NOT EXISTS )?{table}\b", CORE_SOURCE)
+    assert "ALTER TABLE gov_attempt_ledger_migrated RENAME TO gov_attempt_ledger" in CORE_SOURCE
+
+
+def test_f4s_two_sentences_still_contradict_each_other() -> None:
+    """The open question, pinned in the only form that cannot rot: both sentences, verbatim.
+
+    This test fails the day a human answers open question 2, and that is the design. Whichever way it
+    is answered, one of these two strings changes, and the row in F4 must come out of the document in
+    the same commit. A divergence recorded in prose alone would quietly become a lie about the code.
+    """
+    results = (REPO_ROOT / "docs" / "backend" / "B8_RESULTS.md").read_text(encoding="utf-8")
+    contracts = (REPO_ROOT / "core" / "readmodels" / "contracts.py").read_text(encoding="utf-8")
+    assert "Registered, emitted nowhere, on purpose." in results
+    assert "it is registered nowhere and emitted nowhere," in contracts
+    assert "REPLAY_MISMATCH" not in REGISTERED
+
+
+def test_f12s_confirmation_axis_helpers_are_still_the_dead_copy() -> None:
+    """One policy, two definitions, and B5's is the one with no production caller.
+
+    The sweep itself is protected — `NEVER_SWEEPABLE` is consulted in `core/sweep/enumerator.py`
+    before the `Dimension` allow-list — so this is a drift risk rather than a hole: an axis added to
+    B5's list would change nothing, which is the worst kind of false comfort in a governance module.
+    Asserted as an absence of callers so that wiring B5's copy up *closes* the finding loudly.
+    """
+    callers = [
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in sorted((REPO_ROOT / "core").rglob("*.py"))
+        if "__pycache__" not in path.parts
+        and "assert_sweep_axes_allowed" in path.read_text(encoding="utf-8")
+    ]
+    assert callers == ["core/governance/confirmation_firewall.py"]
+    assert "NEVER_SWEEPABLE" in (REPO_ROOT / "core" / "sweep" / "enumerator.py").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_the_audit_reports_no_more_than_its_recorded_ceiling() -> None:
+    """`scripts/doc_code_audit.py` run for real, because a ceiling nobody measures is a comment.
+
+    Costs about one and a half seconds: it indexes every module in the code trees and resolves ~4,000
+    backticked tokens across 45 documents. That is worth paying on every run — the failure it catches
+    is a rename that orphans a documentation reference, and nothing else in the suite looks for one.
+
+    `unparsed` is asserted empty separately from the count. A module that fails to parse silently
+    removes every name it defines from the index, which would *raise* the unresolved count for
+    reasons that have nothing to do with the documents.
+    """
+    audit = _audit_module()
+    findings, counts, index = audit.audit()
+    counted = [item for item in findings if item.doc not in audit.FORWARD_LOOKING]
+
+    assert index.unparsed == []
+    assert counts["claims"] > 3000
+    assert len(counted) <= audit.MAX_UNRESOLVED
+    assert audit.MAX_UNRESOLVED <= 127, "the ceiling only ever comes down"
+
+
+def test_this_module_cannot_resolve_the_names_it_pins_as_absent() -> None:
+    """The circularity guard, and it is here because this file created the problem it fixes.
+
+    `DECLARED_AND_ABSENT` pins fourteen names by writing each one as a string. `scripts/doc_code_audit.py`
+    indexes the string literals of every module under `tests/`, so on the first run after this file
+    was added the unresolved count fell from 127 to 113 — fourteen documentation references started
+    resolving against the test that asserts nothing implements them. Nothing had been reconciled.
+
+    `NON_DEFINING_MODULES` skips this module's literals and keeps its AST names, and this test is
+    what keeps the exemption honest: it fails if the entry is dropped, and it fails if the exemption
+    is ever widened into "skip the file", because the module's own functions must still be indexed.
+    """
+    audit = _audit_module()
+    assert __name__.split(".")[-1] == "test_doc_code_reconciliation"
+    relative = "tests/test_doc_code_reconciliation.py"
+    assert relative in audit.NON_DEFINING_MODULES
+    assert audit.NON_DEFINING_MODULES[relative].strip()
+
+    index = audit.build_index()
+    quoted = [name for name, section in DECLARED_AND_ABSENT if section != "F4"]
+    assert quoted, "nothing is pinned as absent, so this guard is measuring nothing"
+    assert [name for name in quoted if name in index.literals] == []
+    # F4's `REPLAY_MISMATCH` is excluded from the list above rather than exempted: it *is* a string
+    # in the code — an error `code` at `core/readmodels/errors.py:90` and a `reason_code` at
+    # `replay_guard.py:211` — and F4's claim is only that it is not a registered *event*. A name
+    # existing somewhere and meaning what a document says are different questions, which is the
+    # caveat this whole report opens with.
+    assert "REPLAY_MISMATCH" in index.literals
+    assert "REPLAY_MISMATCH" not in REGISTERED
+    # The AST half still has to work: a document citing a test in this module must resolve.
+    assert "test_this_module_cannot_resolve_the_names_it_pins_as_absent" in (
+        index.functions_by_file[relative]
+    )
+
+
+
+def test_the_reconciliation_document_is_excluded_from_its_own_audit_with_a_stated_reason() -> None:
+    """Auditing the report would double every finding it records.
+
+    Every backticked name in the document is, by construction, a name that does not resolve — that is
+    what the document *is*. It is not in `AUDITED_DOCS` and does not match `BACKEND_GLOB`, so it is
+    already unscanned; the row in `EXCLUDED_REASONS` is there so the reason is on the record rather
+    than being an accident of two list definitions, and this test is what keeps the two in step.
+    """
+    audit = _audit_module()
+    key = "docs/DOC_CODE_RECONCILIATION.md"
+    assert key in audit.EXCLUDED_REASONS
+    assert audit.EXCLUDED_REASONS[key].strip()
+    audited = [path.relative_to(REPO_ROOT).as_posix() for path in audit._audited_paths()]
+    assert key not in audited
+    assert all(reason.strip() for reason in audit.EXCLUDED_REASONS.values())
+
+
+@functools.lru_cache(maxsize=1)
+def _basenames() -> frozenset[str]:
+    """Every filename in the repository, `.git` and build caches excluded."""
+    skip = {".git", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache", "node_modules"}
+    return frozenset(
+        path.name
+        for path in REPO_ROOT.rglob("*")
+        if path.is_file() and not skip & set(path.parts)
+    )
+
+
+@pytest.mark.parametrize("row", _rows(_section(10)), ids=lambda row: _first(row[0]))
+def test_every_f10_artefact_is_still_missing(row: list[str]) -> None:
+    """Class F, and the row to delete is the row that starts passing something else.
+
+    Resolved by basename as well as by path, the same way `scripts/doc_code_audit.py` resolves a
+    reference, so the two instruments cannot disagree about whether a file exists. Half of these are
+    fixtures a future change might legitimately check in — at which point the reference stops being
+    dangling, the ceiling drops, and this test says which row to remove.
+    """
+    for token in _ticked(row[0]):
+        name = token[len("generation_two/") :] if token.startswith("generation_two/") else token
+        assert not (REPO_ROOT / name).exists(), f"F10 lists {name}, which now exists"
+        assert name.rsplit("/", 1)[-1] not in _basenames(), f"F10 lists {name}, now in the tree"
+
+
+def test_f11s_one_row_with_a_real_behavioural_claim_resolves_both_ways() -> None:
+    """`Funnel._resolve_prereg` is gone and `Funnel._config_for` does what the paragraph describes.
+
+    The interesting half of this row is not the rename — it is that `_config_for`'s own docstring
+    cites the same §35.1 adversarial finding `B6_ADVERSARIAL_PASS.md:118` does, so the *behaviour* the
+    document describes is present line for line and only the name a reader would grep for is wrong.
+    That is class C at its most benign, and it is worth one test to keep it distinguishable from
+    class E, which reads identically in a grep.
+    """
+    funnel = (REPO_ROOT / "core" / "fields" / "funnel.py").read_text(encoding="utf-8")
+    assert "def _resolve_prereg" not in funnel
+    assert "def _config_for" in funnel
+    for absent in ("def compile_rules", "def to_row", "fld_funnel_survivor"):
+        assert absent not in CORE_SOURCE, f"F11 calls {absent} absent"
+    assert "def reauthorize" in CORE_SOURCE and "def evaluate" in CORE_SOURCE
+
+
+
+
+
+
+

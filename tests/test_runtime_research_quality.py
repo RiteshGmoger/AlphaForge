@@ -324,7 +324,13 @@ def test_one_program_refuses_the_second_familys_overrun_and_two_programs_allow_i
     assert allowed.allowed is True
     assert refused.allowed is False
     assert refused.reason == "statistical budget exhausted"
-    assert refused.reason_code == "BUDGET_EXHAUSTED"
+    # The code names *which* ceiling bound, and here it is the program's while the family still
+    # holds all 80 trials it was allocated. That distinction is the finding: a refusal reported as
+    # plain `BUDGET_EXHAUSTED` sends the operator to re-authorise a family that is not the
+    # constraint. The remedy stays `REQUEST_REAUTHORISATION` because a named human raising the
+    # program ceiling is still the only thing that clears it.
+    assert refused.reason_code == "PROGRAM_BUDGET_EXHAUSTED"
+    assert refused.remedy == "REQUEST_REAUTHORISATION"
     assert (refused.family_remaining, refused.program_remaining) == (80, 20)
 
     own_a = admitted(current.runtime, trial_budget=80)

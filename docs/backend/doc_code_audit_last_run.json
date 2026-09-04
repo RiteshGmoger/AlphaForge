@@ -1,0 +1,1427 @@
+{
+  "generated_at": "2026-09-04T22:07:20.464611+00:00",
+  "documents": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/CONFIRM.md",
+    "docs/FOUNDATION.md",
+    "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+    "docs/UI_DESIGN_SPECIFICATION.md",
+    "docs/backend/B0.md",
+    "docs/backend/B0_5.md",
+    "docs/backend/B0_5_RESULTS.md",
+    "docs/backend/B0_RESULTS.md",
+    "docs/backend/B1.md",
+    "docs/backend/B1_RESULTS.md",
+    "docs/backend/B2.md",
+    "docs/backend/B2_RESULTS.md",
+    "docs/backend/B3.md",
+    "docs/backend/B3_RESULTS.md",
+    "docs/backend/B4.md",
+    "docs/backend/B4_RESULTS.md",
+    "docs/backend/B5.md",
+    "docs/backend/B5_EXPANDED.md",
+    "docs/backend/B5_RESULTS.md",
+    "docs/backend/B6.md",
+    "docs/backend/B6_ADVERSARIAL_PASS.md",
+    "docs/backend/B6_COVERAGE_QUICK_CMDS.md",
+    "docs/backend/B6_EXPANDED.md",
+    "docs/backend/B6_EXPANDED_COVERAGE_MAP.md",
+    "docs/backend/B6_RESULTS.md",
+    "docs/backend/B6_REVIEW_RUNBOOK.md",
+    "docs/backend/B6_SPEC_CASE_MAP.md",
+    "docs/backend/B7.md",
+    "docs/backend/B7_EXPANDED.md",
+    "docs/backend/B7_EXPANDED_COVERAGE_MAP.md",
+    "docs/backend/B7_RESULTS.md",
+    "docs/backend/B7_SPEC_CASE_MAP.md",
+    "docs/backend/B8.md",
+    "docs/backend/B8_EXPANDED.md",
+    "docs/backend/B8_EXPANDED_COVERAGE_MAP.md",
+    "docs/backend/B8_RESULTS.md",
+    "docs/backend/B8_SPEC_CASE_MAP.md",
+    "docs/backend/INDEX.md",
+    "docs/development_state.md",
+    "docs/future/ALPHAFORGE_FINAL_SYSTEM_TARGET.md",
+    "docs/system_architecture.md"
+  ],
+  "excluded": {
+    "docs/archive/": "archived/superseded by design",
+    "docs/internal_details_of_worldquant/": "external platform reference",
+    "docs/worldquant_knowledge/": "external platform reference",
+    "docs/agent_sync.md": "generated coordination state",
+    "docs/agent_decisions.md": "generated coordination state",
+    "docs/agent_log_archive.md": "generated coordination state",
+    "docs/DOC_CODE_RECONCILIATION.md": "the report of these findings; its dangling names are the subject"
+  },
+  "forward_looking": {
+    "docs/FOUNDATION.md": "Status: SPECIFICATION. No code written yet. (2026-08-20)",
+    "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md": "Status: architecture proposal for work after the current B0-B8 program is complete."
+  },
+  "counts": {
+    "path": 1355,
+    "claims": 3977,
+    "dir": 184,
+    "flag": 27,
+    "constant": 943,
+    "call": 153,
+    "class_member": 91,
+    "table": 85,
+    "dotted_call": 23,
+    "module": 12,
+    "test_id": 1104
+  },
+  "max_unresolved": 127,
+  "unresolved": [
+    {
+      "doc": "docs/ARCHITECTURE.md",
+      "line": 444,
+      "token": "project_tree.txt",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/ARCHITECTURE.md",
+      "line": 462,
+      "token": "ace_lib.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/UI_DESIGN_SPECIFICATION.md",
+      "line": 598,
+      "token": "VALIDATING",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/UI_DESIGN_SPECIFICATION.md",
+      "line": 601,
+      "token": "INVALID",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/UI_DESIGN_SPECIFICATION.md",
+      "line": 1541,
+      "token": "ace_lib.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B0_RESULTS.md",
+      "line": 125,
+      "token": "generation_two/BUILD.md",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B1_RESULTS.md",
+      "line": 186,
+      "token": "BUILD.md",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B4.md",
+      "line": 78,
+      "token": "tests/test_entities_store.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B4.md",
+      "line": 78,
+      "token": "tests/test_entity_lifecycle.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B4.md",
+      "line": 81,
+      "token": "tests/test_lessons_ledger.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B4_RESULTS.md",
+      "line": 75,
+      "token": "_probe_b4.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 124,
+      "token": "tests/fixtures/defender_hashes.json",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 149,
+      "token": "gov_local_attempt",
+      "kind": "table",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 151,
+      "token": "gov_family_adjustment",
+      "kind": "table",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 153,
+      "token": "gov_calibration_prior",
+      "kind": "table",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 161,
+      "token": "core/governance/budget_store.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 162,
+      "token": "core/governance/reauthorisation.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 163,
+      "token": "core/governance/fork_guard.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 168,
+      "token": "tests/fixtures/five_md_expected.json",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 248,
+      "token": "thaw()",
+      "kind": "call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 249,
+      "token": "edit()",
+      "kind": "call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 249,
+      "token": "unfreeze()",
+      "kind": "call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 275,
+      "token": "to_row()",
+      "kind": "call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 316,
+      "token": "WAIT_FOR_QUARTER",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 373,
+      "token": "fork_guard.compute_rule_bundle_hash()",
+      "kind": "dotted_call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 421,
+      "token": "gov_budget_consumption",
+      "kind": "table",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 423,
+      "token": "gov_prescreen_rejection",
+      "kind": "table",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 426,
+      "token": "gov_interpretability_verdict",
+      "kind": "table",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 470,
+      "token": "gov_schema_version",
+      "kind": "table",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 509,
+      "token": "CONSUMED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 527,
+      "token": "UNALLOCATED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 530,
+      "token": "REAUTHORISED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 532,
+      "token": "CORRUPT",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 692,
+      "token": "PREREGISTRATION_DRAFTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 693,
+      "token": "PREREGISTRATION_FROZEN",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 694,
+      "token": "PREREGISTRATION_FORKED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 695,
+      "token": "BUDGET_ALLOCATED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 696,
+      "token": "BUDGET_RESERVED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 697,
+      "token": "BUDGET_CONSUMED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 698,
+      "token": "BUDGET_RESERVATION_EXPIRED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 699,
+      "token": "BUDGET_REFUSED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 702,
+      "token": "BUDGET_REAUTHORISED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 704,
+      "token": "CONFIRMATION_VIOLATION_BLOCKED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 705,
+      "token": "INTERPRETABILITY_ASSESSED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 706,
+      "token": "FAMILY_ADJUSTMENT_COMPUTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 707,
+      "token": "CALIBRATION_SEEDED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 723,
+      "token": "SIMULATION_COMPLETED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 723,
+      "token": "SIMULATION_FAILED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 724,
+      "token": "PRE_ACCEPTANCE_FAILED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 724,
+      "token": "SIMULATION_PRE_ACCEPTANCE_FAILED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 725,
+      "token": "LOCAL_SCREEN_COMPLETED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 726,
+      "token": "CANDIDATE_PRE_SCREEN_REJECTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 728,
+      "token": "HYPOTHESIS_VERSION_CREATED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 1006,
+      "token": "NON_FINITE_STATISTIC",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 1112,
+      "token": "reauthorise()",
+      "kind": "call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 1114,
+      "token": "assess()",
+      "kind": "call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/backend/B5_EXPANDED.md",
+      "line": 1189,
+      "token": "GOVERNANCE_RECONCILED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B6.md",
+      "line": 336,
+      "token": "PLATFORM_POLICY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B6_ADVERSARIAL_PASS.md",
+      "line": 118,
+      "token": "Funnel._resolve_prereg",
+      "kind": "class_member",
+      "detail": "Funnel has no _resolve_prereg"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 164,
+      "token": "tests/fixtures/catalogue_snapshot_small.json",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 166,
+      "token": "tests/fixtures/paired_vectors_expected.json",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 305,
+      "token": "compile_rules()",
+      "kind": "call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 754,
+      "token": "PREREG_FROZEN",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 755,
+      "token": "PREREG_FORKED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 756,
+      "token": "RATE_LIMIT_OBSERVED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 757,
+      "token": "SESSION_EXPIRED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 759,
+      "token": "JOB_CANCEL_REQUESTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 760,
+      "token": "DATASET_DECOMMISSIONED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B6_EXPANDED.md",
+      "line": 808,
+      "token": "fld_funnel_survivor",
+      "kind": "table",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7.md",
+      "line": 357,
+      "token": "brain.simulate()",
+      "kind": "dotted_call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 549,
+      "token": "ASSUMED_FAILED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 709,
+      "token": "BUDGET_REFUSED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 710,
+      "token": "BUDGET_RESERVED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 711,
+      "token": "PREREG_FROZEN",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 712,
+      "token": "PREREG_FORKED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 716,
+      "token": "RATE_LIMIT_OBSERVED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 717,
+      "token": "JOB_CANCEL_REQUESTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 718,
+      "token": "JOB_LEASE_EXPIRED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 719,
+      "token": "DATASET_DECOMMISSIONED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_EXPANDED.md",
+      "line": 973,
+      "token": "PACKET_PENDING",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B7_SPEC_CASE_MAP.md",
+      "line": 158,
+      "token": "PACKER_FULL",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 780,
+      "token": "THIN_EVIDENCE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 838,
+      "token": "QUESTION",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 992,
+      "token": "COUNCIL_STARTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 993,
+      "token": "COUNCIL_SEAT_COMPLETED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 994,
+      "token": "COUNCIL_SEAT_FAILED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 995,
+      "token": "COUNCIL_SEAT_TIMEOUT",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 997,
+      "token": "COUNCIL_DISAGREEMENT",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 998,
+      "token": "COUNCIL_INCOMPLETE_EVIDENCE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1001,
+      "token": "GATE_INSUFFICIENT_TRIALS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1002,
+      "token": "LADDER_REPORTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1003,
+      "token": "WEIGHT_BAND_WARN_OS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1006,
+      "token": "JUDGE_DECISION_ACTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1007,
+      "token": "JUDGE_UNRESOLVED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1009,
+      "token": "SWEEP_CAP_REFUSED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1010,
+      "token": "SWEEP_DIMENSION_REFUSED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1012,
+      "token": "PYRAMID_MULTIPLIER_UNAVAILABLE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1013,
+      "token": "SUBMISSION_DAY_COUNTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1016,
+      "token": "TAG_CHECKLIST_ISSUED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1017,
+      "token": "POST_SUBMISSION_TRANSITION",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1018,
+      "token": "SENTINEL_FINDING",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1021,
+      "token": "DETERMINISM_DRIFT_DETECTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1022,
+      "token": "AI_TOOL_CALLED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1025,
+      "token": "AI_PROPOSAL_PREVIEWED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1027,
+      "token": "READ_MODEL_UNKNOWN",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1043,
+      "token": "PACKET_SEALED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1046,
+      "token": "UNKNOWN_EXTERNAL_STATE_ENTERED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1047,
+      "token": "RECORD_SET_UNAVAILABLE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1048,
+      "token": "BUDGET_REFUSED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1049,
+      "token": "PREREG_FROZEN",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1050,
+      "token": "PREREG_FORKED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1051,
+      "token": "FAMILY_DISCOUNT_APPLIED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1052,
+      "token": "FIELD_CATEGORY_DISABLED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1053,
+      "token": "PYRAMID_MULTIPLIER_READ",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1055,
+      "token": "DATASET_DECOMMISSIONED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1056,
+      "token": "JOB_STATE_CHANGED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1057,
+      "token": "MISTAKE_RECORDED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1058,
+      "token": "SLOT_RELEASED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1058,
+      "token": "SLOT_RESERVED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1320,
+      "token": "secrets.yaml",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/backend/B8_EXPANDED.md",
+      "line": 1404,
+      "token": "SUPERSEDES",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_RESULTS.md",
+      "line": 178,
+      "token": "PROD_DATE_SET",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/backend/B8_SPEC_CASE_MAP.md",
+      "line": 212,
+      "token": "WEIGHT_BAND_WARN_OS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/development_state.md",
+      "line": 1103,
+      "token": "BUILD.md",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/development_state.md",
+      "line": 1177,
+      "token": "ace_lib.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/development_state.md",
+      "line": 1279,
+      "token": "tests/_probe_worldquant_capability.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/development_state.md",
+      "line": 1517,
+      "token": "generation_two/BUILD.md",
+      "kind": "path",
+      "detail": "no such file"
+    }
+  ],
+  "forward_looking_unresolved": [
+    {
+      "doc": "docs/FOUNDATION.md",
+      "line": 292,
+      "token": "ace_lib.py",
+      "kind": "path",
+      "detail": "no such file"
+    },
+    {
+      "doc": "docs/FOUNDATION.md",
+      "line": 919,
+      "token": "COUNCIL_CRITIC",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/FOUNDATION.md",
+      "line": 920,
+      "token": "COUNCIL_DEFENDER",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/FOUNDATION.md",
+      "line": 921,
+      "token": "COUNCIL_SKEPTIC",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/FOUNDATION.md",
+      "line": 922,
+      "token": "COUNCIL_PROSECUTOR",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/FOUNDATION.md",
+      "line": 923,
+      "token": "HYPOTHESIS_JUDGE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 249,
+      "token": "MANIFEST_DRIFT",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 322,
+      "token": "EVENT_GAP",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 425,
+      "token": "CALLS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 425,
+      "token": "CONSUMES",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 425,
+      "token": "DEPENDS_ON",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 425,
+      "token": "DERIVES",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 425,
+      "token": "EMITS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 425,
+      "token": "IMPORTS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 426,
+      "token": "GOVERNED_BY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 426,
+      "token": "HOLDS_LEASE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 426,
+      "token": "INVALIDATES",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 426,
+      "token": "PROTECTED_BY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 426,
+      "token": "TESTED_BY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 426,
+      "token": "USES_MODEL",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 427,
+      "token": "CAUSED_BY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 427,
+      "token": "CITES",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 427,
+      "token": "OWNS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 427,
+      "token": "PROJECTS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 427,
+      "token": "REPAIRED_BY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 427,
+      "token": "SUPERSEDES",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 427,
+      "token": "VERIFIED_BY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 439,
+      "token": "UNDECLARED_WRITE_PATH",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 440,
+      "token": "EGRESS_SURFACE_CHANGED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 443,
+      "token": "ORPHAN_COMPONENT",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 444,
+      "token": "UNOWNED_STATE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 617,
+      "token": "CAUSE_CANDIDATE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 657,
+      "token": "O0_READ",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 658,
+      "token": "O1_DIAGNOSE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 659,
+      "token": "O2_CONTAIN",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 660,
+      "token": "O3_REPAIR",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 661,
+      "token": "O4_CONFIRM",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 662,
+      "token": "O5_FORBIDDEN",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 695,
+      "token": "ABSTAIN",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 801,
+      "token": "VERIFIED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 803,
+      "token": "PARTIAL_REPAIR",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 804,
+      "token": "CONTAINED_NOT_REPAIRED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 805,
+      "token": "ROLLED_BACK",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 806,
+      "token": "VERIFICATION_FAILED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 832,
+      "token": "CONTRADICTS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 832,
+      "token": "DERIVED_FROM",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 832,
+      "token": "FAILS_UNDER",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 832,
+      "token": "SUPPORTS",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 833,
+      "token": "APPLIES_TO",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 833,
+      "token": "INVALIDATED_BY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 853,
+      "token": "LINEAGE_INCOMPLETE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1038,
+      "token": "INTENT_DRIFT",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1103,
+      "token": "NO_CONVERGENCE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1245,
+      "token": "INCOMPATIBLE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1245,
+      "token": "SUPPORTED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1486,
+      "token": "PUBLIC_RULE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1487,
+      "token": "INTERNAL_OPERATIONAL",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1488,
+      "token": "ALPHA_SECRET",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1489,
+      "token": "CREDENTIAL",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1490,
+      "token": "HUMAN_ONLY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1521,
+      "token": "BLIND",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1634,
+      "token": "CONTAINED",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1635,
+      "token": "RECOVERY",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1636,
+      "token": "MAINTENANCE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 1991,
+      "token": "UNKNOWN_CAUSE",
+      "kind": "constant",
+      "detail": "not defined and not a string literal in the code"
+    }
+  ],
+  "unparsed": [],
+  "ok": true
+}

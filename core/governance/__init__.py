@@ -50,6 +50,12 @@ from .experiment_statistician import (
 from .family_historian import FamilyAdjustment, FamilyHistorian, empirical_decay
 from .labels import EvidenceLabel, validate_label
 from .preregistration import FROZEN_FIELDS, PreregistrationRecord, PreregistrationStore
+from .reason_codes import (
+    INTERPRETABILITY_REASON_SENTENCES,
+    InterpretabilityReason,
+    RefusalReason,
+    Remedy,
+)
 
 __all__ = [
     "Attempt", "AttemptLedger", "TrialCount", "classify_path",
@@ -63,6 +69,8 @@ __all__ = [
     "ExperimentStatistician", "InterpretabilityVerdict", "independent_evidence_checks",
     "FamilyAdjustment", "FamilyHistorian", "empirical_decay",
     "EvidenceLabel", "validate_label",
+    "InterpretabilityReason", "RefusalReason", "Remedy",
+    "INTERPRETABILITY_REASON_SENTENCES",
     "FROZEN_FIELDS", "PreregistrationRecord", "PreregistrationStore",
     "B5_EVENT_TYPES", "SYSTEM_ACTORS", "GovernanceCommand", "HumanCommand",
     "require_human_actor",

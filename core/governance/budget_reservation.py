@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
 from uuid import uuid4
 
+from .reason_codes import RefusalReason, Remedy
+
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -733,10 +735,28 @@ class BudgetGate:
         family_remaining = int(family["allocated"]) - family_used
         program_remaining = int(program["allocated"]) - program_used
         if trials > family_remaining or trials > program_remaining:
+            program_bound = trials > program_remaining
+            # §8.3's remedy column, which used to be a class default sent for every cause. The
+            # three answers are genuinely different and two of them were wrong: re-authorising the
+            # family cannot clear a *program* ceiling — in that case the family still has every
+            # trial it was given — and a negative remainder means the ledger and the allocation
+            # disagree, where granting more budget would stack trials on an arithmetic error.
+            corrupt = family_remaining < 0 or program_remaining < 0
+            if corrupt:
+                reason_code = RefusalReason.BUDGET_STATE_CORRUPT
+                remedy = Remedy.NONE
+            elif program_bound:
+                reason_code = RefusalReason.PROGRAM_BUDGET_EXHAUSTED
+                remedy = Remedy.REQUEST_REAUTHORISATION
+            else:
+                reason_code = RefusalReason.BUDGET_EXHAUSTED
+                remedy = Remedy.REQUEST_REAUTHORISATION
             self._emit(
                 connection,
-                "ProgramBudgetExhausted"
-                if trials > program_remaining
+                "BudgetStateCorrupt"
+                if corrupt
+                else "ProgramBudgetExhausted"
+                if program_bound
                 else "BudgetRefused",
                 family_id=family_id,
                 program_id=family["program_id"],
@@ -751,6 +771,8 @@ class BudgetGate:
                 trials,
                 max(0, family_remaining),
                 max(0, program_remaining),
+                reason_code=reason_code.value,
+                remedy=remedy.value,
                 at=now_iso(),
             )
         reservation_id = uuid4().hex
