@@ -491,7 +491,7 @@ repository *is*, and each is wrong today.
 
 The floor those five rows are measured against moved *again* inside this pass: 4,996 when the eleven
 rows were found, 5,005 once the checks described below were added — nine new tests, so nine more
-passing — and **5,011** after F16's six. Three moves in one pass, and three more since: **5,014**, when
+passing — and **5,011** after F16's six. Three moves in one pass, and six more since: **5,014**, when
 the distributed-systems review pass gave the Quartermaster's journal mode the three tests
 `docs/REVIEW_PASSES.md` D-1 describes, **5,017** for the three that role 2's Q-1 and Q-2 added, and
 **5,022** for role 3's A-1 — two new functions plus three more cases of a parametrized test, because
@@ -501,6 +501,20 @@ remove from a model's expression — and **5,037** for role 4's R-1, which is on
 several because the claim needs both halves of a discrimination in one place: an unreachable
 platform and a drained queue, both ending with an empty shortlist and required to report different
 states.
+
+The ninth move is the largest and the last: **5,052** for role 5's fifteen — fourteen in one new
+module, `tests/test_alphaforge_ui_live_provider.py`, and one in `tests/test_b8_security.py`. The
+single one is a perimeter rather than a case: no module in B8 scope reads the environment, asserted
+over the whole scope, because a rule of that shape is only worth having if nothing has to remember
+to apply it. The fourteen exist because that role drove the shell over a *live* provider instead of
+reading the adapter, and four of the thirty screens raised before they rendered anything — so eight
+hold the shapes a screen subscripts and the six S-6 added hold the empty-collection branch that the
+shape checks never reached (`docs/REVIEW_PASSES.md` S-1…S-6). Nine moves across two passes is the
+argument for reading the floor out of the gate rather than out of a document: the paragraph above
+had already miscounted its own list — "three more since" was written when there were three and grew
+to six without anybody re-counting — and the number that decides whether a gate passes was never in
+either sentence.
+
 That is why the third column says
 "corrected to" and not "is": these rows are the record of a completed correction, and the live
 number is the one `FULL.min_passed` holds, which the check below reads out of the gate instead of
@@ -550,7 +564,7 @@ The three review gates each hold the same whole-suite floor as a private constan
 
 | File | Constant |
 |---|---|
-| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5037, max_warnings=5)` |
+| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5052, max_warnings=5)` |
 | `scripts/b7_review_gate.py` | same |
 | `scripts/b8_review_gate.py` | same |
 

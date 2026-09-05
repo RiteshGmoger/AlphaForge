@@ -334,7 +334,15 @@ class Part2Screens:
         else: label(surface, "NOT YET IMPLEMENTED — belongs to a later UI part.", fg=PALETTE["muted"], padx=8, pady=8).pack(anchor=tk.W)
         rail = self._panel(body, "Attention and next action"); rail.pack(side=tk.RIGHT, fill=tk.Y, padx=(5, 0))
         label(rail, f"Blocker: {dto.evidence_summary['state']}\nHuman action: Review evidence\nNext backend action: BACKEND REQUIRED\nBudget: {dto.budget['remaining']}\nQuota impact: UNKNOWN\nStrong evidence: none claimed", fg=PALETTE["muted"], justify=tk.LEFT, padx=8, pady=6).pack(anchor=tk.W)
-        for control in controls_for_state(dto.lifecycle["state"]):
+        # `controls_for_state` raises on a word it does not know, and a live workspace's word is
+        # `UNKNOWN` — the adapter fills the shape the line above subscripts, and an unmeasured
+        # lifecycle has no state to fill it with. Naming the reason rather than showing an empty
+        # rail: every control below is a consequential action, and "no control is offered" and "this
+        # entity has no controls in this state" are different sentences (`docs/REVIEW_PASSES.md` S-6).
+        offered = controls_for_state(dto.lifecycle["state"]) if dto.lifecycle["state"] in STATE_CONTROLS else ()
+        if not offered:
+            label(rail, f"No control is offered: lifecycle state is {dto.lifecycle['state']}", fg=PALETTE["amber"], wraplength=200, justify=tk.LEFT, padx=8, pady=4).pack(anchor=tk.W)
+        for control in offered:
             if control in FIXTURE_NAVIGATION:
                 tk.Button(rail, text=control, command=lambda route=FIXTURE_NAVIGATION[control]: self.shell.navigate(route), bg=PALETTE["surface_alt"], fg=PALETTE["cyan"], relief=tk.FLAT, takefocus=True).pack(fill=tk.X, padx=8, pady=2)
             else: self._inert(rail, control).pack(fill=tk.X, padx=8, pady=2)

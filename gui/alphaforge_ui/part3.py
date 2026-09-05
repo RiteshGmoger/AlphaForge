@@ -400,6 +400,18 @@ class Part3Screens:
 
     def template_surface(self, parent: tk.Misc) -> None:
         data = self.provider.template_lab()
+        if not data["families"]:
+            # `template_lab()` already answers with `state` and `message` for exactly this case, and
+            # nothing read either: the next line took `families[0]` and raised `IndexError` on any
+            # provider that has no template read model — which is every live one, since B8 persists
+            # no template family (`docs/REVIEW_PASSES.md` S-6). Banner rather than an empty panel,
+            # because "no design space has been generated" is a state a human acts on.
+            UnknownStateBanner(
+                parent, what=str(data.get("message", "NO TEMPLATE READ MODEL")),
+                why=f"Template state is {data.get('state', 'UNKNOWN')}",
+                blocked="No family, candidate or comparison can be shown",
+            ).pack(fill=tk.X, padx=6, pady=6)
+            return
         family = data["families"][0]
         left = self._panel(parent, "Template Family — design space")
         left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(6, 3), pady=6)

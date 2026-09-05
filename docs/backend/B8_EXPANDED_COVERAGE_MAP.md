@@ -189,7 +189,7 @@ I7 and the authorisation wall. A capability's absence cannot be proven by a pass
 | SEC-15 | `test_read_tools_use_an_allow_list` \| adding a new secret-shaped file does not become readable | `tests/test_b8_ai_interface.py::test_read_tools_use_an_allow_list` | — |
 | SEC-16 | `test_describe_repository_excludes_credential_files` \| `B8.md` test 63, plus `.backup` variants | `tests/test_b8_ai_interface.py::test_describe_repository_excludes_credential_files` | — |
 | SEC-17 | ~~`test_no_http_library_in_b8`~~ \| import scan | `tests/test_b8_security.py::test_no_security_module_can_reach_the_environment_or_the_network` | — |
-| SEC-18 | ~~`test_no_environ_access_in_b8`~~ \| import/attribute scan | `tests/test_b8_security.py::test_no_security_module_can_reach_the_environment_or_the_network` | — |
+| SEC-18 | ~~`test_no_environ_access_in_b8`~~ \| import/attribute scan | `tests/test_b8_security.py::test_no_security_module_can_reach_the_environment_or_the_network`<br>`tests/test_b8_security.py::test_no_b8_module_anywhere_in_scope_reads_the_environment` | the first test checks `core/security/`; the second checks rule 9 at its documented width — fourteen packages, three modules and the UI adapter (`docs/REVIEW_PASSES.md` S-1) |
 | SEC-19 | `test_authorization_denied_paths` \| every §18 "nobody" row raises for every caller, **including an admin-shaped one** | `tests/test_b8_ai_interface.py::test_authorization_denied_paths` | — |
 | SEC-20 | `test_audit_row_for_every_human_override` \| override without audit raises | `tests/test_b8_ai_interface.py::test_audit_row_for_every_human_override` | — |
 | SEC-21 | ~~`test_every_denial_audited_including_unknown_tools`~~ \| S-22 | `tests/test_b8_ai_interface.py::test_denied_and_unknown_tool_calls_both_audited`<br>`tests/test_b8_ai_interface.py::test_every_denial_is_a_new_row`<br>`tests/test_b8_integration.py::test_i28_final_submission_and_hypothesis_origination_are_both_denied_and_both_audited` | — |
@@ -278,8 +278,8 @@ Every id in §33, §33.1, §34, §35 and §35.1 names at least one test that exi
 | ids claimed by §36.1 | 160 |
 | ids parsed from §33–§35.1 | 160 |
 | ids with no test | 2 |
-| ids whose claim needs more than one test | 79 |
-| distinct test functions cited | 202 |
+| ids whose claim needs more than one test | 80 |
+| distinct test functions cited | 203 |
 | §35's canonical names that resolve | 9 |
 | §35.2 names that resolve | 1 |
 | divergences | 4 |

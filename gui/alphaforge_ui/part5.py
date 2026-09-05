@@ -36,6 +36,17 @@ RESULT_COLUMNS = (
 
 JUDGE_VERDICTS = ("KEEP", "REJECT", "UNRESOLVED")
 
+#: The evidence-sufficiency words that let :func:`hypothesis_judge_summary` order `CONTINUE`.
+#:
+#: An allow-list rather than a deny-list, and empty of anything a read model emits today on
+#: purpose. No module in `core/` or `gui/` writes the word `SUFFICIENT` — the vocabulary is
+#: `INSUFFICIENT` (fixtures), `UNVERIFIED` (this module's own default for a missing key) and
+#: `UNKNOWN` (`provider_adapter.governance`, which measures nothing). Listing the two negatives
+#: and continuing on everything else made `UNKNOWN` — the honest word for "nobody measured this"
+#: — the one value that ordered a research line to keep spending. `docs/REVIEW_PASSES.md` S-2 is
+#: the measurement: the fixture screen paused and the live screen continued, from the same helper.
+CONTINUE_ON_EVIDENCE = frozenset({"SUFFICIENT"})
+
 
 def metric_rows_with_evidence(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Expand consequential result metrics with their immutable evidence link."""
@@ -143,19 +154,52 @@ def contextual_evidence_views(packet: EvidencePacketDTO, council: CouncilDTO) ->
 
 
 def hypothesis_judge_summary(governance: Mapping[str, Any]) -> dict[str, Any]:
+    """The research-line order, which pauses for a human on anything short of measured sufficiency.
+
+    `order` is computed from :data:`CONTINUE_ON_EVIDENCE` rather than from a set of negatives. The
+    negatives were `INSUFFICIENT` and `UNVERIFIED`, and the live provider's word is neither: it is
+    `UNKNOWN`, so an unmeasured research line was ordered to `CONTINUE` on the live path while the
+    fixture path paused. :func:`deterministic_precedence` in this same module already treats
+    `UNKNOWN` and `UNVERIFIED` as one thing; this is that reading applied here.
+
+    `evidence_references` comes from `governance` and is empty when nothing supplied one. It used
+    to be the literal `["packet-child-01"]` — a fixture packet identifier printed by
+    `_render_hypothesis_judge` on a live screen next to the order, which is §11.2's fixture
+    identifier presented as a real one.
+    """
     attempts = governance.get("attempts", {})
     family = governance.get("selection_adjustment", {})
     evidence = str(governance.get("evidence_sufficiency", "UNVERIFIED"))
-    order = "PAUSE_FOR_HUMAN" if evidence in {"INSUFFICIENT", "UNVERIFIED"} else "CONTINUE"
+    order = "CONTINUE" if evidence.upper() in CONTINUE_ON_EVIDENCE else "PAUSE_FOR_HUMAN"
     return {
         "order": order, "attempts": attempts.get("total", "UNVERIFIED"),
         "failed_attempts": attempts.get("failed", "UNVERIFIED"), "family_size": family.get("family_size", "UNVERIFIED"),
         "budget_state": governance.get("family", {}).get("state", "UNVERIFIED"),
         "gates": "G2/G3/G4 INSUFFICIENT", "current_frontier": "PART 6 — NOT IMPLEMENTED",
         "evidence_sufficiency": evidence, "reason": "Incomplete council and statistical evidence require human review",
-        "evidence_references": ["packet-child-01"],
+        "evidence_references": [str(item) for item in governance.get("evidence_references", ())],
         "consequences": "No new sweep or promotion; submitted work may remain monitored; evidence is preserved.",
     }
+
+
+def trial_judge_seat(council: CouncilDTO) -> Mapping[str, Any]:
+    """The Trial Judge seat, or an empty mapping when the council has no such seat.
+
+    A default rather than `next()`'s `StopIteration`. Every other seat lookup in this module goes
+    through `seats.get(role, {})` — :func:`contextual_evidence_views` does it four times — and this
+    one did not, so a live council raised before the Model Council screen rendered anything.
+    `RealReadModelProvider.council` supplies `[row_for(found)]` when no `cn_seat_outcome` row was
+    folded, and that row is a projection-state record with no `role` key at all, so the miss is the
+    normal state of an empty store rather than a corner case. `docs/REVIEW_PASSES.md` S-4.
+
+    An absent seat reads as `UNRESOLVED` through the caller's own `seat.get("verdict", ...)`, which
+    is the same word :data:`JUDGE_VERDICTS` already reserves for "no judgement", so nothing has to
+    invent a verdict to render the panel.
+    """
+    for seat in council.seats:
+        if str(seat.get("role", "")) == "Trial Judge":
+            return seat
+    return {}
 
 
 class Part5Screens:
@@ -216,6 +260,18 @@ class Part5Screens:
         scroll = ttk.Scrollbar(table_panel, orient=tk.VERTICAL, command=tree.yview); scroll.pack(side=tk.RIGHT, fill=tk.Y, pady=6); tree.configure(yscrollcommand=scroll.set)
         for row in rows:
             tree.insert("", tk.END, iid=row["candidate_id"], values=tuple(row.get(key, "UNAVAILABLE") for key, _, _ in RESULT_COLUMNS))
+        if not rows:
+            # The empty table above is the answer; what follows it is not. `_render_result_detail`
+            # and `_selected_packet` both index `rows[0]`, so this screen raised `IndexError` on a
+            # store with no candidate — the first state the target UX passes through
+            # (`docs/REVIEW_PASSES.md` S-6). The two controls go with the detail panel on purpose:
+            # "Open Evidence" has no packet to open, and offering it would be a button whose only
+            # possible outcome is the same crash one click later.
+            UnknownStateBanner(
+                content, what="NO RESULT ROWS", why="No candidate has produced an evidence packet",
+                blocked="Evidence links, metric cells and binding precedence",
+            ).pack(fill=tk.X, pady=6)
+            return
         controls = tk.Frame(content, bg=PALETTE["background"]); controls.pack(fill=tk.X, pady=4)
         tk.Button(controls, text="Open Evidence", command=lambda: self._open_evidence(self._selected_packet(tree, rows)), bg=PALETTE["surface_alt"], fg=PALETTE["cyan"], relief=tk.FLAT, takefocus=True).pack(side=tk.LEFT)
         self._inert(controls, "Retry model review").pack(side=tk.LEFT, padx=4)
@@ -272,7 +328,7 @@ class Part5Screens:
             label(section, " | ".join(f"{key.replace('_', ' ')}: {value}" for key, value in views[role].items()), fg=PALETTE["muted"], wraplength=900, justify=tk.LEFT).pack(anchor=tk.W)
 
     def _render_trial_judge(self, parent: tk.Misc, council: CouncilDTO, packet: EvidencePacketDTO) -> None:
-        seat = next(seat for seat in council.seats if seat.get("role") == "Trial Judge")
+        seat = trial_judge_seat(council)
         verdict = str(seat.get("verdict", "UNRESOLVED"))
         panel = self._panel(parent, "Trial Judge · one candidate"); panel.pack(fill=tk.X, pady=4)
         StatusBadge(panel, verdict).pack(anchor=tk.W, padx=8, pady=3)

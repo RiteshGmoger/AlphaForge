@@ -485,6 +485,11 @@ class FixtureReadModelProvider:
             "pbo": {"state": "INSUFFICIENT", "cscv_ready": False},
             "selection_adjustment": {"state": "SELECTION ADJUSTMENT REQUIRED", "family_size": 2, "discount": "NOT COMPUTED IN UI"},
             "evidence_sufficiency": "INSUFFICIENT",
+            # The fixture packet this fixture governance is about. It lives here rather than as a
+            # literal inside `hypothesis_judge_summary`, because that helper also serves the live
+            # provider and a hardcoded fixture packet id there printed `packet-child-01` on a live
+            # screen (`docs/REVIEW_PASSES.md` S-5).
+            "evidence_references": ["packet-child-01"],
             "failed_attempts": [{"id": "candidate-fixture-002", "reason": "Child ERROR with syntax location", "counted": True}],
             "rejected_attempts": [{"id": "candidate-fixture-003", "reason": "Deterministic gate failure; loser counted", "counted": True}],
         }

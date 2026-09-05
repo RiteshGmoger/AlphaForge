@@ -875,3 +875,374 @@ Named because a reader should know the shape of the hole, not so it reads as cov
   the difference. `summary`'s own docstring says the same string reaches "a log, a journal entry and a
   GUI status bar", but no GUI surface was opened to check what it does with a `SYSTEM_BLOCKED` that is
   not a startup failure.
+
+## Role 5 — Security engineer
+
+### Surface read
+
+Read as the person who has to answer "could a credential get out, and could a screen tell a human
+something that is not true?" Those are one role because they are one mechanism: both are answered by
+whether a value on a screen or in a row is a *measurement* or a *default*.
+
+The approach was set by `core/security/leak_guard.py`'s own docstring — "a leak guard that is trusted
+as the whole answer is worse than none, because the eleven structural defences … are what actually
+make a leak impossible". So `scan` was not run. The eleven `DEFENCE_POINTS` were each measured
+against the tree instead, and the live UI path was driven with an empty store, because the fixture
+provider answers every question with a plausible value and is therefore the one thing that cannot
+show whether the live one is honest.
+
+The surface: `core/security/leak_guard.py`, `contracts.py`, `credential_pool.py`, `redaction.py`,
+`security_ledger.py`, `core/b8_store.py`'s `sec_key_usage` schema, `core/runtime/providers.py`'s
+credential read, `core/runtime/status.py`, `gui/alphaforge_ui/provider_adapter.py` — the module role 3
+recorded as unread — and the Part 5 and Part 6 helpers that render what it returns.
+
+### Verified strengths
+
+Each of these was measured, not read:
+
+- **Defence 9 is exactly true, at the width the rule claims.** An AST walk over every module in B8's
+  scope — fourteen packages, three `b8_*` modules, the UI adapter — finds zero evaluated `environ`,
+  `getenv` or `getpass` names. The one hit was `core/b8_store.py`'s `Path(raw).expanduser()`, which
+  resolves `~` in a *database path*; see S-1's closing note on why it is not in the rule's set.
+- **Defence 1 is exactly true.** Zero key-shaped annotated fields across 132 B8 dataclasses.
+- **Defence 6 is enforced by the database, not by discipline.** `sec_key_usage` has no key column,
+  and its `fingerprint` column carries `CHECK(length(fingerprint) = 6 AND fingerprint GLOB` six hex
+  classes`)` — the six-character fingerprint is what the schema will physically accept and a key is
+  not.
+- **Defences 2 and 5 hold for `KeyHandle`.** `core/security/contracts.py:360-415`: the fields are
+  `gateway, model, fingerprint, claimed_at` and nothing else, both `__repr__` and `__str__` are
+  overridden, and `reveal()` raises `CredentialWouldLeak` rather than returning anything.
+- **The one credential read in the runtime's call graph says so out loud.**
+  `core/runtime/providers.py:380-400`: `load_project_env` uses `os.environ.setdefault`, so a real
+  shell environment wins over the file; the file is gitignored; no value from it is returned, logged
+  or stored there.
+- **`core/runtime/status.py` projects named columns rather than passing rows through.** Its docstring
+  gives the reason an allow-list beats `dict(row)`: it keeps the claim true when somebody adds a
+  column later.
+
+### S-1 — the leak guard's perimeter claim was stated without its scope — **fixed**
+
+`core/security/leak_guard.py`'s module docstring listed the four structural defences it says are what
+actually make a leak impossible, and the fourth read "no `os.environ` read **anywhere**". Twenty lines
+later, `DEFENCE_POINTS` item 9 states the same defence correctly: "no **B8 module** reads os.environ,
+getenv, .env, a saved key file, or a keyring".
+
+The scoped version is true and the unscoped one is false. Measured: five modules outside B8 do read
+the environment, and every one of them is supposed to.
+
+| module | what it reads | why it is not a leak |
+| --- | --- | --- |
+| `core/provider_config.py:12,33` | `generation_two/.env` via `os.environ.setdefault` | the sanctioned mechanism; a real shell environment wins, and the file is gitignored |
+| `core/model_chain.py:565,655,698` | each gateway's credential *variable name* | `chain_env_names` returns "names only, never values" |
+| `core/llm_client.py:93`, `core/template_generator.py:67`, `gui/main_window.py:243` | a key into an attribute | not on the runtime's call graph; recorded, not defended |
+
+Why a docstring is worth a finding here and would not be elsewhere: this is the module whose entire
+argument is *trust the structure, not the scanner*. A structural claim that overstates its own
+perimeter is the one kind of error that makes the argument weaker rather than the code wrong — a
+reader who checks it finds it false, and the eleven defences that are true lose the sentence that was
+meant to introduce them.
+
+**The fix.** The docstring now states the defence at item 9's scope and names where the reads actually
+are. And the claim was made load-bearing rather than left as prose:
+`tests/test_b8_security.py::test_no_b8_module_anywhere_in_scope_reads_the_environment` walks B8's whole
+scope, where the existing
+`test_no_security_module_can_reach_the_environment_or_the_network` walks only `core/security/`. Both
+are now cited on SEC-18's row. Validated in the discriminating direction: the same walk over
+`core/model_chain.py` and `core/provider_config.py` reports `environ` and `getenv`, so a B8 module that
+started reading one would be caught rather than assumed absent.
+
+**One thing deliberately left out of the rule's set.** `expanduser` was in the first version of that
+test and it failed, on `core/b8_store.py:1471`'s `Path(raw).expanduser().parent` — a database path,
+not a credential. Rule 9 names three things and `expanduser` is none of them, so it came back out.
+Widening a rule until it catches something it was not written about is how a security test starts
+reporting noise, and the noise is what gets a real finding skimmed past.
+
+### S-2 — an unmeasured research line was ordered to continue, on the live path only — **fixed**
+
+`gui/alphaforge_ui/part5.py`'s `hypothesis_judge_summary` produces the Hypothesis Judge's order for a
+research line. It computed:
+
+```python
+order = "PAUSE_FOR_HUMAN" if evidence in {"INSUFFICIENT", "UNVERIFIED"} else "CONTINUE"
+```
+
+Two negatives listed, and continue on everything else. The word the live provider supplies is neither
+of them.
+
+| provider | `governance()["evidence_sufficiency"]` | order rendered |
+| --- | --- | --- |
+| `FixtureReadModelProvider` (`fixtures.py:487`) | `INSUFFICIENT` | `PAUSE_FOR_HUMAN` |
+| `LiveReadModelProvider` (`provider_adapter.py:263-274`) | `UNKNOWN` | **`CONTINUE`** |
+
+So the same helper paused a demo and told a live research line to keep going, and it did so *because*
+the live adapter is the more honest of the two: `UNKNOWN` is its word for "B8 measures no statistical
+governance yet", chosen deliberately over a zero, and it fell through a deny-list written against the
+fixture's vocabulary.
+
+Three things measured in the same module make it clear this was an omission and not a judgement:
+
+- `deterministic_precedence`, sixty lines up, already treats the two words as one thing:
+  `evidence in {"UNKNOWN", "UNVERIFIED"}` → `UNRESOLVED`. The module knows both mean "not measured".
+- `governance_labels` defaults a *missing* key to `UNVERIFIED`, which pauses. So an absent key was
+  safe and a present `UNKNOWN` was not — the more information the screen had, the less careful it got.
+- `part5.py:284`'s own fallback for a missing `order` is `PAUSE_FOR_HUMAN`. The screen's intended safe
+  default was already pause; only this line disagreed.
+
+And the sharpest measurement: **no module in `core/` or `gui/` writes the word `SUFFICIENT`.** There is
+no vocabulary for "enough evidence" in this system. The `CONTINUE` branch was therefore unreachable by
+any word a read model produces, and reachable only by a word meaning "nobody looked".
+
+**The fix.** An allow-list, `CONTINUE_ON_EVIDENCE = frozenset({"SUFFICIENT"})`, with the order
+inverted to `CONTINUE` only on a member. The branch stays meaningful for the day B8 measures
+sufficiency, and every word that exists today pauses. This is the I4 shape the rest of the system
+already uses — `submission_board`'s `human_review_state` keeps "NEEDS HUMAN REVIEW" whenever the fold
+has nothing, because "the safe answer to 'has a human looked at this?' is no".
+
+**Why this is the finding of the role.** It is the standing prohibition, reached by accident rather
+than by design: nothing here overrode a gate or granted itself budget, but a screen whose whole job is
+to say *stop and get a human* said *continue*, on the live path, for the state a fresh install starts
+in. No test could see it, because every existing test of these helpers used the fixture provider.
+
+### S-3 — four of the five entity-keyed provider methods named a fixture entity on a live store — **fixed**
+
+B2's method signatures default to fixture identifiers, and `RealReadModelProvider` echoes whatever
+identifier it is asked for. `LiveReadModelProvider` had already been fixed once for this, on
+`submission_board`, and its constructor comment states the problem exactly: "a no-argument call on a
+live store returns a board labelled `candidate-fixture-001` — a candidate that store has never seen."
+The fix stopped one hop short of the boundary it identified.
+
+Measured on the app's own delegate set — B8's store for the folded models, `EntityStore`,
+`SimulationReadModels` — over empty stores, with nobody naming a candidate:
+
+| call | before | after |
+| --- | --- | --- |
+| `workspace()` | `hyp-fixture` forwarded to a live lookup | `""` |
+| `simulation_campaign()` | `campaign_id="campaign-fixture"` **and** `hypothesis_id="campaign-fixture"` | both `""` |
+| `evidence_packet()` | `packet_id="packet-child-01"` | `""` |
+| `council()` | a provenance block for `candidate-fixture-001`, plus a synthetic seat row keyed to it | no candidate, `quorum_state="NO CANDIDATE SELECTED"` |
+| `submission_board()` | `candidate_id="candidate-fixture-001"` | `""` |
+| `simulation_campaigns()` | `["campaign-fixture"]` — one row tabled | `[]` |
+| `result_rows()` | `[]` (already correct) | `[]` |
+
+The two list methods are the finding at its sharpest. They are four lines apart and have the same
+guard shape — `result_rows` tests `if not self.candidate_id`, `simulation_campaigns` tests
+`if not campaign.campaign_id` — and only one of them worked, because the second tested a field the real
+provider had just filled in with a fixture default. **A guard cannot be defeated by a default it never
+sees**, which is why the correction is at the adapter boundary and not in either guard.
+
+Where it reached a human: `part6.py:313` renders `f"Candidate · {board.candidate_id}"` as a panel
+title, and `:342-344` bind three approval preview buttons to `entity=board.candidate_id`. So the
+Submission screen of a live session named a fixture candidate, and the buttons a human clicks were
+labelled with it.
+
+**What was *not* claimed.** No forged approval record was reachable. `part6.approval_binding` refuses
+any empty field by name, and on an empty store `rule_version` is `""` — so the binding was already
+refused, for a different reason, by R-8's design for a different field. The measured harm was a
+fabricated identifier on a live screen and on three buttons, not a bound approval. Stating it larger
+than that would be the inference this document's own rule forbids.
+
+**The fix, and its one bonus.** The five defaults become `""` at the adapter and the value is
+forwarded rather than omitted, so `approval_binding` now refuses on `candidate_id` *first* — an
+approval can no longer be offered against a candidate nobody named, which is §13 and I4 enforced by the
+same emptiness check that already protected `rule_version`. B2's own defaults are untouched: they are
+right for the fixture provider and are what the protocol's shape means.
+
+`council` is the one method that does not simply forward. `RealReadModelProvider.council` refuses an
+empty aggregate id on purpose — "a state with no aggregate is a number with nothing to attribute it
+to" — and letting that deliberate refusal fall into the adapter's generic `except` would have produced
+a council whose every count is `0`. That is precisely the reading `provider.py:533` documents
+`unavailable_count` as existing to prevent: zeros that look like no seat having failed. So the adapter
+states the absence itself, with `unavailable_count=1` — the same substitution the real provider makes
+when no seat row was folded — and `human_review_required=True`, because I1 and I4 do not depend on
+data. `SubmissionBoardDTO` needs no such handling: its field defaults are already the safe words.
+
+### S-4 — the Model Council screen raised before it rendered anything, on a live store — **fixed**
+
+`part5.py:275`, inside `_render_trial_judge`:
+
+```python
+seat = next(seat for seat in council.seats if seat.get("role") == "Trial Judge")
+```
+
+`next()` with no default. Measured on the live provider: the seat roles a live council supplies are
+`[None]` — `RealReadModelProvider.council` falls back to `[row_for(found)]` when no `cn_seat_outcome`
+row was folded, and that row is a projection-state record with no `role` key at all. So
+`model_council()` raised `StopIteration` before drawing a widget, and `_workspace_council`'s tab took
+the same call.
+
+This is not a corner case. An empty council is what a store with no council events produces, which is
+every store before the first council runs.
+
+Every other seat lookup in the same module already had a default — `contextual_evidence_views` does
+`seats.get(role, {})` four times, on the four advisory seats — so an absent seat was a rendered absence
+everywhere except on the one seat whose verdict the screen treats as binding.
+
+**The fix.** A module-level `trial_judge_seat(council)` returning `{}` on a miss, matching the file's
+existing structure (`council_counts`, `deterministic_precedence`, `governance_labels` and
+`contextual_evidence_views` are all module-level pure helpers, and the Tk methods call them). An absent
+seat reads as `UNRESOLVED` through the caller's own `seat.get("verdict", ...)` — already one of
+`JUDGE_VERDICTS`, so nothing invents a verdict to fill the panel. Extracting it is also what makes it
+testable: the assertion needs no display.
+
+### S-5 — a human-review order carried an evidence pointer to a packet that does not exist — **fixed**
+
+`hypothesis_judge_summary` returned `"evidence_references": ["packet-child-01"]` as a literal, for
+every caller. `_render_hypothesis_judge` joins every key of that summary onto the screen, so a live
+Model Council screen printed a fixture packet identifier next to the Hypothesis Judge's order.
+
+Worse there than in most places, and worth separating from S-3 for that reason: an evidence reference
+beside an order to stop is the thing a human would go and open. Following it on a live install finds
+nothing, and "the evidence link is broken" and "there is no evidence" are not the same message.
+
+**The fix.** The reference is read from `governance` and is empty when nothing supplied one; the
+literal moved into `fixtures.py`'s governance dict, where the fixture packet actually exists. The
+fixture screen keeps its demonstration and the live one offers nothing, which is what it has.
+
+### S-6 — four of the thirty live screens raised before they rendered anything, on six defects — **fixed**
+
+S-4 was one screen that raised on a live store, found by reading. This is the same question asked by
+measurement instead: build the shell over a live provider on a store with nothing in it, navigate all
+thirty routes and all twelve Hypothesis Workspace tabs, and record what raises.
+
+**Measured, before any fix.** Four routes raised, each in a different part module:
+
+| route | raise | site | the read |
+| --- | --- | --- | --- |
+| `hypothesis_workspaces` | `TypeError: workspace() takes from 1 to 2 positional arguments but 3 were given` | `part2.py:200` | `self.provider.workspace(hypothesis_id, state)` |
+| `template_lab` | `IndexError: list index out of range` | `part3.py:403` | `family = data["families"][0]` |
+| `results` | `IndexError: list index out of range` | `part5.py:266` | `self._render_result_detail(content, rows[0])` |
+| `system_health` | `KeyError: 'last_heartbeat'` | `part6.py:410` | `component['last_heartbeat']` |
+
+Fixing the first uncovered a fifth on the same screen — `KeyError: 'name'` at `part2.py:312`, raised
+while building the window *title* from `dto.hypothesis['name']`, so there was not yet a panel to
+render a banner into. And filling that shape made a sixth reachable four lines further down:
+`controls_for_state` raises `ValueError` on any word outside its fourteen lifecycle states, which is
+correct — a screen must not offer `Kill` or `Authorize sweep` for a state it cannot read — and
+`UNKNOWN` is the word a live workspace now has.
+
+**Why the existing tests could not see it.** `test_i31_every_screen_reads_the_same_shape_from_the_real_adapter_as_from_fixtures`
+checks exactly this class of defect, key by key, on both providers — and its own docstring names the
+gap: "**Not asserted here:** pixels. These screens are `tkinter`, so rendering one needs a display,
+and a test that skipped without one would be a test that never ran." Its compatibility-layer loop
+also guards each row with `assert live_rows`, so it is checking the keys of rows *that exist*. Every
+one of these six defects is in the branch taken when a collection is empty, and the shape of an empty
+list has no keys to disagree about.
+
+The `system_health` one is the exception worth stating separately: it is not an empty-store defect at
+all. `RealReadModelProvider.system_health` *appends* a `read_models` component describing the fold
+every other row on that screen was read through, and builds it from six different keys, so that
+screen raised on any live store, with or without data.
+
+**The fixes**, each at the layer that owns the shape:
+
+| site | fix |
+| --- | --- |
+| `provider_adapter.workspace` | accepts `state`, and does not honour it: a live workspace's state is folded from the store, and a screen asking to be shown a state the entity is not in turns a preview into a claim |
+| `provider_adapter.workspace` | fills the nine subscripted dict fields via `_WORKSPACE_KEYS`, measured by walking `part2`–`part6` for `dto.<field>['key']` rather than listed from the contract, whose fields are `dict[str, Any]` and say nothing about their keys |
+| `provider_adapter.system_health` | fills each component row via `_HEALTH_KEYS`, copying rows rather than mutating them, so the shape fill cannot write `UNKNOWN` back into the fold |
+| `provider_adapter.dataset_funnel` | accepts `catalogue_path` and cannot act on it — B8 measures no catalogue, and reading the file here would be a second catalogue reader beside the one that owns it |
+| `part2.workspace` | asks before calling `controls_for_state`, and says *why* no control is offered rather than showing an empty rail |
+| `part3.template_surface` | banners on no families, using the `message` and `state` that `template_lab()` was already returning and nothing read |
+| `part5.results` | banners on no rows, and drops the two controls with the detail panel: "Open Evidence" with no packet to open is a button whose only outcome is the same crash one click later |
+
+Three methods the fixture provider has and the adapter does not — `all_models`, `preregistration`,
+`get` — are **recorded, not fixed**, and the test asserts the reason: no screen calls any of them.
+`dataset_funnel`'s parameter was widened rather than exempted for the opposite reason: an exemption
+in a substitutability rule is how the next `TypeError` gets through.
+
+**Not claimed.** No fabricated measurement was found here; every one of these six is a raise, and a
+screen that crashes is not a screen that lies. Nothing was measured about what happens after a button
+is pressed on any of the thirty screens: the sweep navigates and renders, and the commands behind the
+rendered controls were not invoked.
+
+### Tests, and both directions of the proof
+
+One new module, `tests/test_alphaforge_ui_live_provider.py` (fourteen tests), plus one added to
+`tests/test_b8_security.py`. The new module composes the provider the way `gui/main_window.py` composes
+it and seeds nothing, because "nobody has started research yet" is the first state the target UX passes
+through and therefore the state these helpers have to be honest in.
+
+Twelve tests are display-free and check the shapes the screens read. Two need a real toplevel, because
+S-6's defects are raises *inside* a render method and the only honest proof that a screen renders is to
+render it; those skip when `tk.Tk()` cannot open, which follows
+`tests/test_alphaforge_ui_navigation.py`'s `tk_root` and its stated reason — a headless run that
+quietly reported them as checked would be the worst outcome available. The display-free half is what
+keeps that from meaning "unchecked in CI": the shapes are asserted either way, and only the two
+`[0]` guards depend on a display.
+
+Each fix was mutated back and the module re-run. Every mutation failed at least one test, each failure
+belongs to the finding it was mutating, and no mutation failed the module wholesale:
+
+| mutation | fails |
+| --- | --- |
+| order back to the deny-list | the S-2 pair (live-vs-fixture, and the allow-list's contents) |
+| `simulation_campaign` default back to `campaign-fixture` | the fixture-identifier sweep, and the two-guards test |
+| `submission_board` back to omitting its argument | the sweep, and the approval-binding refusal |
+| `trial_judge_seat` back to bare `next()` | the empty-council render test |
+| `evidence_references` back to the literal | the human-review-order test |
+| unnamed `council` forwarded to the provider anyway | the counts test — `unavailable_count` returns to `0` |
+| `workspace` loses its `state` parameter | the substitutability sweep, and the thirty-route render |
+| `workspace` stops filling its nine dict fields | four tests: the sweep, the workspace-shape test, the lifecycle-control test, and the render |
+| `system_health` stops filling its component rows | the health-shape test, and the render |
+| `dataset_funnel` loses its `catalogue_path` parameter | the substitutability sweep only — which is the recorded reason it was not a live crash |
+| the workspace rail calls `controls_for_state` unguarded | the thirty-route render |
+| `template_surface` indexes `families[0]` again | the render, and the "says so where the rows would be" test |
+| `results` indexes `rows[0]` again | the render, and the "says so where the rows would be" test |
+
+The fixture half of each test is the control: the fixture council still finds its Trial Judge seat with
+verdict `UNRESOLVED`, the fixture governance still pauses and still names `packet-child-01`, and the
+fixture Results and Template Lab screens still render their detail panels and do *not* show either
+absence banner. Without those halves each assertion would also pass against a provider that simply
+returned nothing at all — and the two banner assertions would pass against a guard that fired on every
+provider, which is the failure mode a rendered-text assertion has and a "did not raise" assertion
+does not.
+
+### Recorded, not changed — six "fixture" words on live Part 5 screens
+
+Part 5 renders six hardcoded strings that name the fixture provider whichever provider is behind
+them: the module docstring's "Fixture-only Part 5 …" (`part5.py:1`), the banner reason "Fixture read
+model is not live" shown for any non-`LIVE` state (`:227`), a header claiming "fixture values are not
+platform truth" (`:251`), a panel titled "Governance accounting · fixture read model" (`:347`),
+"Fixture results are attached to child evidence packets" (`:371`), and `contextual_evidence_views`'
+"Fixture perturbation review" and "Fixture mechanism only" (`:136`, `:149`). `_render_result_detail`
+also defaults a missing `metric_source` to the word `fixture` (`:292`), which the live adapter's own
+rows never reach because `result_rows` sets it to `B8 read model`.
+
+Not fixed, and the distinction is the point. These say *less* than the truth rather than more — a live
+screen labelled "fixture" understates its own data, where S-3's identifier overstated it. Nothing here
+is a fabricated measurement; they are stale labels from when Part 5 had only a fixture provider.
+Correcting them means deciding what each panel should say when it is live, which is copy for a human to
+write, not a defect to fix in passing. They are recorded here so a reader who sees the word on a live
+screen knows it is a label and not a claim about the data.
+
+### Not checked by this role
+
+Named because a reader should know the shape of the hole, not so it reads as covered:
+
+- **Five of the eleven defence points.** 1, 2, 5, 6 and 9 were measured against the tree. The
+  remaining six — the redaction patterns' completeness, the pool's claim/release lifecycle under
+  contention, the ledger's write path, and the three about what a *prompt* may carry — were read but
+  not driven. `credential_pool.py` and `security_ledger.py` in particular were read for their
+  contracts and not exercised.
+- **`scan` itself.** Deliberately: the role's premise was that the structural defences are the answer
+  and the scanner is the notifier. But that means nothing here measured whether `scan` still finds a
+  planted credential, or whether `MAX_SCAN_CHARS` truncates one that a real payload would carry.
+- **The compliance pair.** `core/compliance/untrusted_text.py` and `output_validator.py` were on the
+  intended surface and were not reached. Role 3's A-3 fixed the expression filter's *repair* behaviour;
+  whether every model-authored string reaches a validator at all is unmeasured here.
+- **`permissions.py` against `authorization.py`.** The two modules that decide what an AI seat may do
+  were not compared for a gap between what one grants and the other checks. This is the largest hole
+  in the role, because it is the one place where a defect would look like the prohibition itself
+  failing rather than a screen misreporting.
+- **What a screen does when it is pressed.** S-6 navigated all thirty routes and all twelve workspace
+  tabs and asserted they render; it invoked none of the commands behind the controls those screens
+  draw. A button whose handler raises, or worse whose handler acts, is not covered by anything here.
+  The eight interactive filter and sort states on the catalogue and timeline screens were left at
+  their defaults, so a screen that renders empty and raises once filtered would read as passing.
+- **Whether every live field is honest, as opposed to present.** S-3 ruled the fixture-identifier
+  class out for five signatures and S-6 filled twenty-seven keys across ten shapes — nine workspace
+  dict fields and one health row; neither asks
+  whether a value that *is* present is the right one. `dataset_catalogue`'s local JSON read and
+  `attention`'s aggregation were driven only as far as "the screen rendered".
+- **Whether a real gateway leaks.** Everything here is offline. No credential was claimed from a live
+  gateway, so no measurement in this role touches the path where a key is actually used.

@@ -25,6 +25,39 @@ _CAPACITY_KEYS = (
 )
 _QUOTA_KEYS = ("limit", "remaining", "reset", "source", "captured_at", "safety_floor", "status")
 
+#: The keys `part6`'s System Health screen reads off each `system_health().components` row with
+#: `[...]`. Filled for the same reason as the two above, but this row is the sharper case: the real
+#: provider *appends* a `read_models` component describing its own fold, and that row is built from
+#: six different keys (`renders_as`, `events_applied`, `not_fresh`, `detail`), so the screen raised
+#: `KeyError: 'last_heartbeat'` on every live store rather than only on an empty one. A fold has no
+#: heartbeat and never will; UNKNOWN is the true answer for it, not a placeholder for a missing one.
+_HEALTH_KEYS = (
+    "component", "last_heartbeat", "last_success", "current_error",
+    "affected_entities", "recovery_action",
+)
+
+#: Per dict field of `HypothesisWorkspaceDTO`, the keys the Hypothesis Workspace screen reads with
+#: `[...]`. Measured by walking `part2`–`part6` for `dto.<field>['key']` rather than listed from the
+#: contract, because the contract's fields are `dict[str, Any]` and say nothing about their keys.
+#:
+#: Every one of the nine was missing: on a live store `workspace()` returns the DTO's own defaults,
+#: which are empty dicts, so `part2.py:312` raised `KeyError: 'name'` while building the screen
+#: *title* — before any panel existed to show a banner in (`docs/REVIEW_PASSES.md` S-6). The three
+#: list fields (`pipeline_stages`, `failures`, `audit_summary`) need no entry: they come back empty
+#: and every reader loops over them.
+_WORKSPACE_KEYS = {
+    "hypothesis": ("id", "name", "statement", "economic_mechanism", "alpha_type",
+                   "submission_candidates"),
+    "version": ("number",),
+    "lifecycle": ("state",),
+    "preregistration": ("test_period", "test_period_state"),
+    "pyramid_target": ("bucket",),
+    "budget": ("attempted", "failed", "rejected", "remaining", "interpretability"),
+    "template_summary": ("families", "candidates"),
+    "evidence_summary": ("state",),
+    "judge_summary": ("recommendation", "source"),
+}
+
 
 def _with_unknowns(values: Any, keys: tuple[str, ...]) -> dict[str, Any]:
     """`values` with every missing key set to UNKNOWN. Present values are never overwritten."""
@@ -111,31 +144,115 @@ class LiveReadModelProvider:
         dto.quota_state = _with_unknowns(dto.quota_state, _QUOTA_KEYS)
         return dto
 
-    def workspace(self, hypothesis_id: str = "hyp-fixture"): return self._dto("workspace", hypothesis_id)
-    def simulation_campaign(self, campaign_id: str = "campaign-fixture"): return self._dto("simulation_campaign", campaign_id)
+    # The five entity-keyed B2 methods, each defaulting to `""` where the protocol defaults to a
+    # *fixture* identifier. The protocol's defaults are right for the fixture provider and are left
+    # alone there; on a live store they name an entity the store has never seen, and the real
+    # provider echoes whatever it is asked for. Measured (`docs/REVIEW_PASSES.md` S-3): on the app's
+    # own delegates over an empty store, `simulation_campaign()` came back
+    # `campaign_id="campaign-fixture"` *and* `hypothesis_id="campaign-fixture"`, `evidence_packet()`
+    # `packet_id="packet-child-01"`, `council()` a provenance block for `candidate-fixture-001`, and
+    # `submission_board()` `candidate_id="candidate-fixture-001"` — which `part6` renders as its
+    # panel title and binds its three approval preview buttons to.
+    #
+    # `""` reaches the real provider unchanged: every one of these is a lookup that finds nothing,
+    # which is the honest answer, and the DTO shape is identical either way.
+    def workspace(self, hypothesis_id: str = "", state: str | None = None):
+        """Forwarded. `state` is accepted and not used, and that is the honest reading.
+
+        `part2.WorkspaceData.workspace` forwards two arguments — the hypothesis and the screen's
+        `workspace_state_override` — because the fixture provider builds a *different* fixture DTO
+        per state, which is how a fixture previews a lifecycle it cannot reach. B2 has one parameter,
+        so the adapter had one, so the Hypothesis Workspace screen raised `TypeError: workspace()
+        takes from 1 to 2 positional arguments but 3 were given` before it rendered anything
+        (`docs/REVIEW_PASSES.md` S-6). Accepting the argument is the fix; honouring it is not. A live
+        workspace's state is folded from the store, and letting a screen ask to be shown a state the
+        entity is not in is how a preview becomes a claim.
+
+        The nine dict fields are filled to the shape the screen subscripts; see
+        :data:`_WORKSPACE_KEYS`.
+        """
+        dto = self._dto("workspace", hypothesis_id)
+        for field, keys in _WORKSPACE_KEYS.items():
+            setattr(dto, field, _with_unknowns(getattr(dto, field, None), keys))
+        return dto
+
+    def simulation_campaign(self, campaign_id: str = ""): return self._dto("simulation_campaign", campaign_id)
     def quartermaster(self): return self._dto("quartermaster")
-    def evidence_packet(self, packet_id: str = "packet-child-01"): return self._dto("evidence_packet", packet_id)
-    def council(self, trial_id: str = "candidate-fixture-001"): return self._dto("council", trial_id)
+    def evidence_packet(self, packet_id: str = ""): return self._dto("evidence_packet", packet_id)
+
+    def council(self, trial_id: str = ""):
+        """Forwarded, with this provider's candidate when the screen names none.
+
+        Unnamed, this does not reach the real provider at all. `RealReadModelProvider.council`
+        refuses an empty aggregate id on purpose — "a state with no aggregate is a number with
+        nothing to attribute it to" — and letting that refusal fall into :meth:`_dto`'s handler
+        would hand the screen a council whose every count is `0`, which is the one reading
+        `provider.py` says the counts must never have: zeros that look like no seat having failed.
+
+        So the absence is stated instead. `unavailable_count=1` is the same substitution the real
+        provider makes when no `cn_seat_outcome` row was folded, `quorum_state` says which of the
+        two silences this is, and `human_review_required` stays `True` because I1 and I4 do not
+        depend on data. `SubmissionBoardDTO` needs none of this: its own field defaults are already
+        the safe words (`NEEDS HUMAN REVIEW`, `NOT REQUESTED`, `UNKNOWN`).
+        """
+        named = str(trial_id or self.candidate_id)
+        if named:
+            return self._dto("council", named)
+        return ui_contracts.CouncilDTO(
+            unavailable_count=1, quorum_state="NO CANDIDATE SELECTED",
+            human_review_required=True, mock_marker="",
+        )
+
     def submission_board(self, candidate_id: str = ""):
         """Forwarded, with this provider's candidate when the screen names none.
 
         `""` rather than the protocol's `"candidate-fixture-001"` as the default: an unnamed call
         must not resolve to a fixture identifier on a live store. When neither the caller nor the
-        constructor names a candidate, the protocol default is used unchanged — the DTO shape is
-        the contract — and :meth:`result_rows` drops the row rather than tabling it.
+        constructor names a candidate the empty string is forwarded, so the board comes back with an
+        empty `candidate_id` and :meth:`result_rows` drops the row rather than tabling it.
+
+        Forwarding `""` rather than omitting the argument is S-3's correction. Omitting it let the
+        real provider apply its own B2 default, so an unnamed call still produced a board labelled
+        `candidate-fixture-001`; the guard below never saw it because a fixture identifier is not
+        empty. It also makes `part6.approval_binding` refuse this board by name — that function
+        rejects an empty `candidate_id`, so a human approval can no longer be offered against a
+        candidate nobody named (§13, I4).
         """
-        named = str(candidate_id or self.candidate_id)
-        return self._dto("submission_board", named) if named else self._dto("submission_board")
+        return self._dto("submission_board", str(candidate_id or self.candidate_id))
 
     def experiment_graph(self): return self._dto("experiment_graph")
     def research_frontier(self): return self._dto("research_frontier")
     def pyramid_strategy(self): return self._dto("pyramid_strategy")
     def provider_health(self): return self._dto("provider_health")
     def failure_intelligence(self): return self._dto("failure_intelligence")
-    def system_health(self): return self._dto("system_health")
+
+    def system_health(self):
+        """Forwarded, with each component row filled to the shape the screen subscripts.
+
+        See :data:`_HEALTH_KEYS`: `part6.system_health` reads six keys off every row by name, and the
+        real provider's own `read_models` row carries none of them. Rows are copied rather than
+        mutated in place, so filling the shape here cannot write UNKNOWN back into the fold that
+        every other row on that screen was read through.
+        """
+        dto = self._dto("system_health")
+        dto.components = [_with_unknowns(row, _HEALTH_KEYS) for row in dto.components]
+        return dto
+
     def audit_log(self): return self._dto("audit_log")
     def chat_read_model(self): return self._dto("chat_read_model")
-    def dataset_funnel(self): return self._dto("dataset_funnel")
+
+    def dataset_funnel(self, catalogue_path: str | None = None):
+        """Forwarded. `catalogue_path` is accepted and cannot change the answer.
+
+        The fixture provider reads the named CSV, so its signature has the parameter and any screen
+        written against it may pass one. `RealReadModelProvider.dataset_funnel` has no parameter and
+        one answer — `catalogue_available=False`, because the catalogue is a `data_fetcher/` artefact
+        and B8's events say nothing about it. Accepting the argument keeps the two providers
+        substitutable (`docs/REVIEW_PASSES.md` S-6); reading it here would be inventing a second
+        catalogue reader next to the one that owns the file.
+        """
+        return self._dto("dataset_funnel")
+
     def alpha_portfolio(self): return self._dto("alpha_portfolio")
     def compliance(self): return self._dto("compliance")
 

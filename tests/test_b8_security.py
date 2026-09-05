@@ -1019,6 +1019,45 @@ def test_no_security_module_can_reach_the_environment_or_the_network() -> None:
             assert absent not in attributes, f"{name} touches {absent}"
 
 
+def test_no_b8_module_anywhere_in_scope_reads_the_environment() -> None:
+    """§19 rule 9 at its documented width, which is B8 and not just `core/security/`.
+
+    The test above checks this package. Rule 9 says "no **B8** module", and B8 is fourteen packages
+    plus four single modules and an adapter — so the narrow test could pass while a new judge or
+    sweep module read a key straight out of the environment. `docs/REVIEW_PASSES.md` S-1 is why this
+    exists: `leak_guard`'s own docstring stated the perimeter without its scope, and the way to make
+    a perimeter claim honest is to measure it at the width it claims.
+
+    An AST walk rather than a substring search, because `# os.environ` in a comment is not a read and
+    a docstring that quotes rule 9 is not a violation — several of these modules do both. What counts
+    is a name or attribute the interpreter would evaluate.
+
+    The set is rule 9's own three names. `expanduser` is deliberately not in it: `core/b8_store.py`
+    resolves `~` in a *database path* with it, which reads `$HOME` and no credential. Adding it here
+    failed on that line, and widening a rule until it catches something it was not written about is
+    how a security test starts reporting noise instead of leaks.
+    """
+    scope = (
+        "council", "gates", "judges", "sweep", "strategy", "submission", "tracking", "sentinel",
+        "ai_interface", "readmodels", "security",
+    )
+    root = PACKAGE.parent
+    paths = [path for package in scope for path in sorted((root / package).rglob("*.py"))]
+    paths += [root / name for name in ("b8_store.py", "b8_hash.py", "b8_errors.py")]
+    paths.append(root.parent / "gui" / "alphaforge_ui" / "provider_adapter.py")
+    assert len(paths) > 90, "the scope list stopped matching the tree; a package was renamed"
+
+    for path in paths:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        reads = {
+            node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)
+        } | {
+            node.id for node in ast.walk(tree) if isinstance(node, ast.Name)
+        }
+        offending = reads & {"environ", "getenv", "getpass"}
+        assert not offending, f"{path.relative_to(root.parent)} reads {sorted(offending)}"
+
+
 def test_only_the_ledger_module_touches_a_store() -> None:
     """§3.2's purity list, and the one seam it allows.
 

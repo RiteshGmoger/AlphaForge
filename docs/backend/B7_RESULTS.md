@@ -89,7 +89,7 @@ Real numbers, this pass, on this interpreter:
 | focused (20 B7 modules + the gate's own tests) | **1591 passed, 1 skipped** |
 | full repository regression | **2921 passed, 1 skipped, 5 warnings** |
 
-The full-repository row is the count on the day B7 shipped. It is `5037 passed, 1 skipped,
+The full-repository row is the count on the day B7 shipped. It is `5052 passed, 1 skipped,
 5 warnings` measured 2026-09-05, and the gate's `full` floor was raised from `2900` with it — a
 floor that sits thousands of tests below the real suite reports green while most of
 the repository has stopped being collected. The floor is one number held identically by all three

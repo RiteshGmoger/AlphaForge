@@ -5,8 +5,18 @@ defence (§19)." The second column is the more important one, so :func:`defences
 other ten points of §19 and :func:`scan`'s own docstring says which ones it cannot substitute
 for. A leak guard that is trusted as the whole answer is worse than none, because the eleven
 structural defences — no key field on any dataclass, no key column in any table, a handle instead
-of a key, no `os.environ` read anywhere — are what actually make a leak impossible, and this
+of a key, no `os.environ` read in any B8 module — are what actually make a leak impossible, and this
 module is what notices when one of them has been quietly removed.
+
+The fourth of those is scoped, and this sentence used to state it unscoped. §19's defence is "no
+**B8** module reads `os.environ`, `getenv`, a `.env` file, a saved key file, or a keyring", which
+:func:`defences` item 9 says correctly and which measures true across every module in B8's scope,
+not just this package's. What does read the environment is outside that perimeter and is supposed
+to — `core/provider_config.py` loads `generation_two/.env` through `os.environ.setdefault`, and
+`core/model_chain.py` resolves each gateway's credential by variable *name*, returning names and
+never values. Claiming the whole repository never reads an environment variable would be false, and
+a false claim in the one module whose argument is "trust the structure, not the scanner" is the
+claim most worth getting right (`docs/REVIEW_PASSES.md` S-1).
 
 The rules are B7's, by import, not by copy. `core/evidence/redaction.py` owns the patterns
 (§3.2: "shared with B7. **One implementation**, applied on the **write** path"), and this module
