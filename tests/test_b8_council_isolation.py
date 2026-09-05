@@ -25,13 +25,15 @@ from __future__ import annotations
 import ast
 import functools
 import pathlib
-from dataclasses import replace
+import types
+from dataclasses import fields, replace
 
 import pytest
 
 from core.council import (
     SEATS,
     CouncilPlan,
+    CouncilResult,
     CouncilState,
     PacketDisagreement,
     PacketHashMismatch,
@@ -369,6 +371,83 @@ def test_a_seat_view_refuses_every_name_that_means_another_seats_work(attribute:
         getattr(view, attribute)
     assert raised.value.details["attribute"] == attribute
     assert raised.value.details["seat"] == "explainer"
+
+
+#: Every public name on `CouncilResult` that a seat may read off its own packet, and why. Denying
+#: these to keep the split mechanical would break the reads `SeatView` exists to permit: the identity
+#: fields are what a seat cites, `metadata` is where B7 puts evidence, and `state`, `completed` and
+#: `failed` are generic enough to collide with a packet field — a deny-list entry that fails closed
+#: on a legitimate read is how the mechanism gets deleted. No count in this comment on purpose: A-1
+#: was found by noticing that `FORBIDDEN_ATTRIBUTES`'s comment said eight while the list held twelve.
+READABLE_COUNCIL_NAMES = frozenset(
+    {
+        "candidate_id",  # the seat's own subject
+        "packet_hash",  # a `SeatView` slot; `verify_packet_hash` needs it
+        "input_hash",  # what the seat was asked about
+        "hypothesis_version_id",  # the preregistration the seat cites
+        "result_id",  # an identifier, not an opinion
+        "metadata",  # B7 evidence, the case a deny-list must fail open on
+        "state",  # ASSEMBLED/ABORTED of a council that has not run yet
+        "completed",  # derived from `state`
+        "failed",  # derived from `state`
+    }
+)
+
+
+def test_every_council_shaped_name_is_denied_or_declared_readable() -> None:
+    """A new field on `CouncilResult` must not silently become readable through a `SeatView`.
+
+    A-1, and the reason it existed: `FORBIDDEN_ATTRIBUTES` is hand-maintained, and the parametrized
+    test above walks the list, so it catches a *shortened* list and is blind to an incomplete one.
+    `disagreement` was a `CouncilResult` field and `binding_outcomes`/`result_hash` were its
+    properties for as long as both files existed, and no test in this module could have said so.
+
+    This is the check that closes that class rather than that instance. It fails in both directions
+    on purpose: a name added to `CouncilResult` and to neither set fails here, and a name listed in
+    `READABLE_COUNCIL_NAMES` that `CouncilResult` no longer has fails too, so the declaration cannot
+    rot into a list of excuses for names nobody can find.
+    """
+    public = {f.name for f in fields(CouncilResult)}
+    public |= {
+        name
+        for name, value in vars(CouncilResult).items()
+        if not name.startswith("_") and isinstance(value, (property, types.FunctionType))
+    }
+    undecided = public - FORBIDDEN_ATTRIBUTES - READABLE_COUNCIL_NAMES
+    assert not undecided, (
+        f"CouncilResult grew {sorted(undecided)}: add each to FORBIDDEN_ATTRIBUTES in "
+        "core/council/seat_isolation.py, or to READABLE_COUNCIL_NAMES here with the reason a seat "
+        "may read it. A name in neither set is readable through a SeatView by default."
+    )
+    vanished = READABLE_COUNCIL_NAMES - public
+    assert not vanished, f"READABLE_COUNCIL_NAMES names {sorted(vanished)}, which CouncilResult lacks"
+    assert {"disagreement", "binding_outcomes", "result_hash"} <= FORBIDDEN_ATTRIBUTES
+
+
+def test_the_refusal_fires_on_a_richer_object_and_not_only_on_an_absent_attribute() -> None:
+    """A-1's measurement. Refusing a name the wrapped object does not have proves nothing.
+
+    `complete_packet()` has no `disagreement`, so every assertion above is satisfied by a view that
+    merely fails to find the attribute — the deny-list and a bare `AttributeError` are
+    indistinguishable there. `SeatView`'s own docstring names the threat as a future adapter handing
+    a seat a richer object, so this builds that object: the three names carry real values, and the
+    view must refuse them rather than forward them.
+    """
+    packet = complete_packet()
+    richer = types.SimpleNamespace(
+        packet_hash=packet.packet_hash,
+        facts=packet.facts,
+        outcomes={"critic": "APPROVE"},
+        disagreement={"prosecutor": "FAIL"},
+        binding_outcomes=("APPROVE", "APPROVE"),
+        result_hash="r" * 64,
+    )
+    view = SeatView(richer, packet.packet_hash, seat_name="skeptic")
+    for attribute in ("outcomes", "disagreement", "binding_outcomes", "result_hash"):
+        with pytest.raises(SeatObservationRefused) as raised:
+            getattr(view, attribute)
+        assert raised.value.details["attribute"] == attribute
+    assert view.facts == packet.facts  # the legitimate read still works
 
 
 def test_a_seat_view_is_read_only_because_a_writable_packet_is_a_channel() -> None:

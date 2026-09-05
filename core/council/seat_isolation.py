@@ -68,7 +68,17 @@ __all__ = [
 #: attributes would have to be updated every time B7 adds a field to `EvidencePacket`, and the
 #: update that gets forgotten fails *closed* on a legitimate read — which is the pressure that gets
 #: the whole mechanism removed. A deny-list fails open on a new evidence field and closed on the
-#: eight names that mean "another seat's work".
+#: names that mean "another seat's work".
+#:
+#: The last three entries were missing, and `docs/REVIEW_PASSES.md` A-1 records the measurement:
+#: `disagreement` is a `CouncilResult` **field**, `binding_outcomes` and `result_hash` are its
+#: **properties**, and all three read straight through a `SeatView` over a richer object. That is the
+#: cost a deny-list charges — it is only as complete as the last person to think about it — so
+#: `test_every_council_shaped_name_is_denied_or_declared_readable` now makes a new name on
+#: `CouncilResult` a decision instead of a silent hole. What that test does *not* do is deny by
+#: default: `candidate_id`, `packet_hash`, `input_hash`, `hypothesis_version_id` and `metadata` are
+#: `CouncilResult` fields a seat legitimately reads off its own packet, and denying them to keep the
+#: list mechanical would break the reads this mechanism exists to permit.
 FORBIDDEN_ATTRIBUTES: frozenset[str] = frozenset(
     {
         "outcomes",
@@ -83,6 +93,9 @@ FORBIDDEN_ATTRIBUTES: frozenset[str] = frozenset(
         "siblings",
         "seat_outcomes",
         "store",
+        "disagreement",
+        "binding_outcomes",
+        "result_hash",
     }
 )
 

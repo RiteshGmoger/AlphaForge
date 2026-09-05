@@ -341,3 +341,106 @@ The DSR and PBO implementations were read for how their results are *used* — t
 handling above — and were not checked numerically against a reference implementation; that is a
 separate exercise with its own fixtures. Nothing in this section was run against the live platform,
 so no figure here describes a real trial count, a real cost, or a real rejection.
+
+## Role 3 — Adversarial tester
+
+### Surface read
+
+Read as an attacker with the only capability an attacker plausibly has here: **the ability to
+influence what a model returns.** No credential, no database handle, no ability to edit code — the
+threat is a provider that answers with whatever wording best advances a goal, and the question is
+what that answer can reach.
+
+The surface: `core/council/seat_isolation.py` (the `SeatView` wrapper, the deny-list, the
+closure-and-cache inspections), `core/council/contracts.py`'s `CouncilResult` and `SeatOpinion`,
+the paths a model-supplied string travels between `core/ai_interface/` and a gate verdict, and the
+guard tests in `tests/test_b8_council_isolation.py`. Read against the mechanisms rather than the
+prose: every claim below was checked by constructing the state and running it, not by reading the
+module's own account of itself.
+
+### Verified strengths
+
+- **The one hole a deny-list cannot close is closed somewhere else.** `view._packet.outcomes` is one
+  attribute longer than the reach `FORBIDDEN_ATTRIBUTES` stops, and `__getattr__` cannot see it —
+  the packet is in a slot, so normal lookup succeeds and `__getattr__` never runs.
+  `core/council/seat_isolation.py:127` refuses it in `__getattribute__` instead. This is the first
+  thing anyone writes after seeing a refusal, and it was already thought about.
+- **A probe is answered as a probe.** `core/council/seat_isolation.py:161` raises `AttributeError`
+  for a private or dunder name rather than the council error, so `hasattr(view, "__deepcopy__")` and
+  `isinstance(view, FrozenPacket)` do not fill a log with refusals that do not matter. A mechanism
+  that cries wolf gets switched off.
+- **A seat cannot forge its own authority.** `SeatOpinion` carries no `binding` field, so the flag
+  that decides whether a seat's verdict binds is not reachable from the object a seat returns.
+- **The view is read-only, not merely deny-listed.** Every `__setattr__` and `__delattr__` is
+  refused: a seat that could annotate its packet could signal the next seat to read it, and that is
+  the same channel as a shared result with more steps.
+
+### A-1 — the seat deny-list was missing three names, and two of them are `CouncilResult`'s own — **fixed**
+
+`core/council/seat_isolation.py`'s `FORBIDDEN_ATTRIBUTES` is the list of names a seat may not reach
+for through its `SeatView`. It held twelve entries. `CouncilResult` has a field called
+`disagreement` (`core/council/contracts.py:455`) and properties called `binding_outcomes` (`:516`)
+and `result_hash` (`:491`), and none of the three was on the list.
+
+**Measured, not inferred.** `SeatView.__getattr__` forwards any name that is not denied, so the
+probe is a view over an object of exactly the shape the module's own docstring warns about — "a
+future adapter passes a richer object" — with the four council-shaped names carrying real values:
+
+```
+outcomes           REFUSED
+disagreement       READ -> {'prosecutor': 'FAIL'}
+binding_outcomes   READ -> ('APPROVE', 'APPROVE')
+result_hash        READ -> 'r'
+```
+
+`disagreement` is the one that matters. §22 calls disagreement "data about the models" and the
+council's whole design rests on nine seats forming opinions without knowing each other's; a seat
+that can read which seats disagreed can agree with the majority, and the council would still
+assemble, still reach a quorum, and still be worthless — which is the failure mode
+`tests/test_b8_council_isolation.py`'s own header paragraph describes as the reason the module
+exists. `binding_outcomes` is literally the binding seats' outcomes. `result_hash` is the council
+result's identity, and `result`/`results` were already denied, so this was the same reach with a
+suffix.
+
+**Why no existing test could have found it.** The guard is
+`test_a_seat_view_refuses_every_name_that_means_another_seats_work`
+(`tests/test_b8_council_isolation.py:366`), which parametrizes over `FORBIDDEN_ATTRIBUTES` itself.
+It catches a *shortened* list and is structurally blind to an *incomplete* one: the list is both the
+subject and the oracle. Worse, it runs against `complete_packet()`, which has no `disagreement`
+attribute at all — so on that fixture a refusal and a plain `AttributeError` are indistinguishable,
+and the assertion would pass on a view that merely failed to find the name. The tell was in the
+prose: the `#:` comment said the list was "closed on the **eight** names that mean 'another seat's
+work'" while holding twelve. A hand-maintained list whose comment has stopped matching its contents
+has stopped being maintained.
+
+**Fixed** by adding the three names, and by two tests that between them close the class rather than
+the instance:
+
+- `test_every_council_shaped_name_is_denied_or_declared_readable` (`:396`) enumerates
+  `CouncilResult`'s public surface — every dataclass field, property and method — and requires each
+  name to be in `FORBIDDEN_ATTRIBUTES` or in `READABLE_COUNCIL_NAMES` (`:381`), a set declared in
+  the test with the reason a seat may read each one. A new field on `CouncilResult` now forces a
+  decision instead of silently becoming readable. It fails in both directions: a name in
+  `READABLE_COUNCIL_NAMES` that `CouncilResult` no longer has fails too, so the declaration cannot
+  rot into a list of excuses for names nobody can find. Measured on the current class: fifteen
+  public names, six denied, nine declared readable.
+- `test_the_refusal_fires_on_a_richer_object_and_not_only_on_an_absent_attribute` (`:426`) is the
+  probe above, turned into an assertion, and it exists because of the `complete_packet()` blindness:
+  it builds the richer object, so a refusal is proof the deny-list fired rather than proof the
+  attribute was missing.
+
+**What was deliberately left readable, because a deny-list that fails closed gets deleted.**
+`candidate_id`, `packet_hash`, `input_hash`, `hypothesis_version_id`, `result_id` and `metadata` are
+names a seat legitimately reads off its own packet — `packet_hash` is a `SeatView` slot and
+`verify_packet_hash` needs it, and `metadata` is where B7 puts evidence. `state`, `completed` and
+`failed` were the judgement call: they describe a council that, on the production path, has not run
+when a seat is looking, and they are generic enough to collide with a packet field. Denying them to
+make the split mechanical would break the reads this mechanism exists to permit, which is the
+pressure `seat_isolation.py`'s own comment names as how the whole mechanism gets removed.
+
+The module's argument against switching to an allow-list was re-read and is correct, so it stands:
+an allow-list of packet attributes would need editing every time B7 adds an evidence field, and the
+edit that gets forgotten fails closed on a legitimate read — at the moment the seat author most
+wants the field. The cost of keeping the deny-list is that it is only as complete as the last person
+to think about it, and A-1 is what that cost looks like when nobody has for a while. The completeness
+test is the interest payment.

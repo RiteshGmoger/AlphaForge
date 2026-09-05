@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-05T00:52:25.135473+00:00",
+  "generated_at": "2026-09-05T01:17:02.407488+00:00",
   "documents": [
     "AGENTS.md",
     "CLAUDE.md",
@@ -62,16 +62,16 @@
     "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md": "Status: architecture proposal for work after the current B0-B8 program is complete."
   },
   "counts": {
-    "path": 1396,
-    "claims": 4046,
-    "dir": 193,
+    "path": 1401,
+    "claims": 4059,
+    "dir": 194,
     "flag": 28,
-    "constant": 949,
-    "call": 161,
-    "class_member": 91,
+    "constant": 951,
+    "call": 163,
+    "class_member": 92,
     "table": 87,
     "dotted_call": 24,
-    "test_id": 1105,
+    "test_id": 1107,
     "module": 12
   },
   "max_unresolved": 127,

@@ -84,7 +84,7 @@ Each asserts a **refusal**, through `pytest.raises` or equality against a named 
 | N-01 | build a `CouncilResult` with eight outcomes \| raises | `tests/test_b8_council.py::test_a_council_with_eight_seats_does_not_exist`<br>`tests/test_b8_store.py::test_a_council_result_has_nine_seat_outcomes_or_none` | The type refuses it and so does the row: eight outcomes cannot be stored either. |
 | N-02 | construct a `COMPLETED` outcome with `verdict=None` \| raises | `tests/test_b8_council.py::test_a_completed_seat_without_a_verdict_is_refused` | — |
 | N-03 | construct a binding outcome with a `model_link` \| raises (I1) | `tests/test_b8_council.py::test_a_binding_seat_may_not_name_the_model_that_answered`<br>`tests/test_b8_council.py::test_the_store_refuses_a_binding_seat_that_names_a_model_even_from_a_hand_built_row` | I1 at the type and at the row, because a migration reaches the second and not the first. |
-| N-04 | let a seat read another seat's result \| no accessor exists | `tests/test_b8_council_isolation.py::test_a_seat_view_refuses_every_name_that_means_another_seats_work`<br>`tests/test_b8_council_isolation.py::test_a_seat_view_is_read_only_because_a_writable_packet_is_a_channel` | No accessor, and no writable field either — a shared mutable packet is the same channel with more steps. |
+| N-04 | let a seat read another seat's result \| no accessor exists | `tests/test_b8_council_isolation.py::test_a_seat_view_refuses_every_name_that_means_another_seats_work`<br>`tests/test_b8_council_isolation.py::test_a_seat_view_is_read_only_because_a_writable_packet_is_a_channel`<br>`tests/test_b8_council_isolation.py::test_every_council_shaped_name_is_denied_or_declared_readable`<br>`tests/test_b8_council_isolation.py::test_the_refusal_fires_on_a_richer_object_and_not_only_on_an_absent_attribute` | No accessor, and no writable field either — a shared mutable packet is the same channel with more steps. The last two are `docs/REVIEW_PASSES.md` A-1: the deny-list was missing `disagreement`, `binding_outcomes` and `result_hash`, and the first two tests here could not have said so — one walks the list, and the other refuses names `complete_packet()` does not have. |
 | N-05 | cancel a seat from another seat \| no cancellation path | `tests/test_b8_council.py::test_nothing_in_the_orchestrator_cancels_a_future`<br>`tests/test_b8_council_isolation.py::test_a_seat_that_reaches_for_the_council_becomes_one_failed_seat_not_a_lost_council` | There is no cancellation path, and a seat that goes looking for one fails alone. |
 | N-06 | average the council's verdicts \| no arithmetic in the module | `tests/test_b8_council.py::test_the_quorum_reducer_contains_no_arithmetic_at_all` | — |
 | N-07 | derive a confidence percentage from agreement \| no such field, no such function | `tests/test_b8_council.py::test_the_summary_carries_no_number_that_could_be_read_as_a_confidence`<br>`tests/test_b8_ai_interface.py::test_no_confidence_number_logged_or_stored` | No field and no function: the second checks the log and the store, where a number would otherwise reappear. |
@@ -279,7 +279,7 @@ Every id in §33, §33.1, §34, §35 and §35.1 names at least one test that exi
 | ids parsed from §33–§35.1 | 160 |
 | ids with no test | 2 |
 | ids whose claim needs more than one test | 79 |
-| distinct test functions cited | 200 |
+| distinct test functions cited | 202 |
 | §35's canonical names that resolve | 9 |
 | §35.2 names that resolve | 1 |
 | divergences | 4 |

@@ -491,9 +491,11 @@ repository *is*, and each is wrong today.
 
 The floor those five rows are measured against moved *again* inside this pass: 4,996 when the eleven
 rows were found, 5,005 once the checks described below were added — nine new tests, so nine more
-passing — and **5,011** after F16's six. Three moves in one pass, and two more since: **5,014**, when
+passing — and **5,011** after F16's six. Three moves in one pass, and three more since: **5,014**, when
 the distributed-systems review pass gave the Quartermaster's journal mode the three tests
-`docs/REVIEW_PASSES.md` D-1 describes, and **5,017** for the three that role 2's Q-1 and Q-2 added.
+`docs/REVIEW_PASSES.md` D-1 describes, **5,017** for the three that role 2's Q-1 and Q-2 added, and
+**5,022** for role 3's A-1 — two new functions plus three more cases of a parametrized test, because
+the deny-list it walks grew by three names.
 That is why the third column says
 "corrected to" and not "is": these rows are the record of a completed correction, and the live
 number is the one `FULL.min_passed` holds, which the check below reads out of the gate instead of
@@ -543,7 +545,7 @@ The three review gates each hold the same whole-suite floor as a private constan
 
 | File | Constant |
 |---|---|
-| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5017, max_warnings=5)` |
+| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5022, max_warnings=5)` |
 | `scripts/b7_review_gate.py` | same |
 | `scripts/b8_review_gate.py` | same |
 
