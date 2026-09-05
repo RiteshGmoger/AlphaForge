@@ -18,6 +18,9 @@ from .components import (
     PALETTE, StateTimeline, StatusBadge, UnknownStateBanner, apply_density, label,
 )
 from .contracts import CommandEnvelope, GlobalState, SubmissionBoardDTO
+from .portfolio import (
+    NO_GATES, NO_GATES_BLOCKED, NO_GATES_WHY, gate_is_failing, gate_text, submission_day_text,
+)
 
 
 SUBMISSION_CHECK_ORDER = (
@@ -467,10 +470,12 @@ class Part6Screens:
         dto = self.provider.alpha_portfolio()
         gates = self._panel(content, "Expert gates and calendar")
         gates.pack(fill=tk.X, pady=4)
-        label(gates, "Combined Alpha Performance: -0.56 | gap +1.06", fg=PALETTE["red"], font=("TkDefaultFont", 11, "bold"), padx=8, pady=4).pack(anchor=tk.W)
+        if not dto.expert_gates:
+            UnknownStateBanner(gates, what=NO_GATES, why=NO_GATES_WHY, blocked=NO_GATES_BLOCKED).pack(fill=tk.X, padx=8, pady=4)
         for gate in dto.expert_gates:
-            label(gates, f"{gate.get('name')}: {gate.get('current')} / {gate.get('target')} | {gate.get('status')} | gap {gate.get('gap', 'NONE')}", fg=PALETTE["muted"], padx=8, pady=2).pack(anchor=tk.W)
-        label(gates, f"Distinct submission days: {dto.distinct_submission_days} | empirical OS prior: {dto.empirical_os_prior}", fg=PALETTE["amber"], wraplength=920, padx=8, pady=4).pack(anchor=tk.W)
+            failing = gate_is_failing(gate)
+            label(gates, gate_text(gate), fg=PALETTE["red"] if failing else PALETTE["muted"], font=("TkDefaultFont", 11, "bold") if failing else ("TkDefaultFont", 10), padx=8, pady=2).pack(anchor=tk.W)
+        label(gates, f"{submission_day_text(dto.distinct_submission_days)} | empirical OS prior: {dto.empirical_os_prior or 'NOT MEASURED'}", fg=PALETTE["amber"], wraplength=920, padx=8, pady=4).pack(anchor=tk.W)
         portfolio = self._panel(content, "Submitted alphas · fixture tracking")
         portfolio.pack(fill=tk.BOTH, expand=True, pady=4)
         for alpha in dto.submitted_alphas:

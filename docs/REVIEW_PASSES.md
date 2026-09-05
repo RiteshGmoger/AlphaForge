@@ -1950,3 +1950,73 @@ terminal quorum verdict and `took_a_side` refuses to read `UNDECIDED` or `CONCER
   scripted seams, not of the chain,
   and it is one more thing only a live run can close — see phase 18.
 
+## Phase 1 (tail) — The proposal, read against the substrate it describes
+
+`docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`, 2,278 lines, read in full. It is registered in
+`scripts/doc_code_audit.py`'s `FORWARD_LOOKING` at `:105` on the strength of its own status line —
+"architecture proposal for work after the current B0-B8 program is complete" — so its unresolved
+names are reported separately rather than counted against the ceiling, and the resolver has nothing
+to say about it.
+
+That registration is also what narrows the reconciliation. A proposal cannot be stale about a
+component it proposes; the only sentences it can get wrong are the ones asserting something about
+the **current** system, and the only defect it can hide is a thing described as future that already
+exists. So the pass was a list of such sentences and a measurement each.
+
+### Surface read
+
+Five claims about the built system, checked and **accurate**: §2.1's citation resolves exactly —
+`README.md` lines 37-52 are "## The one idea" through "means the guarantee is gone, and the suite
+says so", and both tests it names exist (`tests/test_b7_security.py:582` and `:1889`). §2.3's five
+B4 capabilities are five modules, one each, in `core/queue/`. §3.2 is right down to the mechanism:
+`core/alerts/alert_system.py:46` holds `self._seen: set[str] = set()`, checked at `:60`, and there
+is no persistence in the file's 140 lines. §3.10's deferral is `docs/backend/B8_EXPANDED.md:2491`
+and D-2 at `:2531`, in those words. §18.1's three figures are a real reading of a real account,
+`docs/internal_details_of_worldquant/6.md:11-18`.
+
+Three sentences were wrong, and the numbering was wrong once. All four are recorded in
+`docs/DOC_CODE_RECONCILIATION.md`:
+
+- **F17, and the only one that was a code defect** (class L, *fixed*). §18.1 requires account state
+  to be a live reading and never a constant. Two shipped screens had embedded the owner's own Q3
+  figures, and the Control Tower had fetched the read model carrying the true values into a local it
+  never read. On the fixture provider the literal agreed with the DTO — on one screen it agreed *and
+  duplicated*, printed once as a literal and once from the loop below it — which is why nothing
+  caught it; on the live provider it was the only line left in the panel, with the mock banner
+  suppressed because the DTO correctly reports itself as not mock data. Fixed in
+  `gui/alphaforge_ui/portfolio.py` (new), with five tests in
+  `tests/test_alphaforge_ui_live_provider.py` and a mutation proof.
+- **F18** (class E, *corrected*). §3.9 asserted an "existing self-evolution path [that] executes
+  generated Python in-process" and instructed that it "must remain disabled". There is no such path
+  in either generation of this repository, and the static-substring mechanism it dismisses as "not a
+  sandbox" is a construction-time refusal on typed query fields whose own annotation says it is
+  "deliberately not a sanitiser" and whose docstring records that "§6.6 has no interpreter". An
+  instruction to keep a nonexistent feature disabled is worse than no sentence: a reader who finds
+  no switch cannot tell that from finding it on.
+- **F19** (*corrected*). §25's edge cases ran 1–55 and then restarted at 31 for three more, so three
+  numbers named two cases each in a list that §26 and §27 cite by number. Renumbered 56–58.
+- **§19.2 is accurate, and it is the phase's one genuinely human item.** It states that the owner
+  must record a compliance decision "before real council traffic sends full private expressions to
+  third-party gateways". Measured: `AdvisoryBrief` carries `expression` and `hypothesis`, `as_text`
+  emits both as labelled lines, and `core/runtime/controller.py:1147-1148` fills them from the
+  request and the configuration — so an enabled advisory seat sends the full expression and the
+  operator's own prose to the gateway, scrubbed of credentials and fenced against injection, neither
+  of which is the abstraction §19.2 asks for. What prevents it today is a default rather than a
+  decision, and `--models` is the whole of the change in posture. Recorded as open question 12, with
+  the M-1 asymmetry it belongs next to.
+
+### Not checked by this phase
+
+- **The rest of the doc set.** `AGENTS.md`, `docs/FOUNDATION.md`, `docs/system_architecture.md`,
+  `docs/UI_DESIGN_SPECIFICATION.md` and every `B*_EXPANDED.md` / `B*_RESULTS.md` remain. F16 already
+  holds `docs/system_architecture.md`'s open question, and open question 11 owns whether that file is
+  extended or retired at all — reading it further before that is answered is work against a document
+  that may be withdrawn.
+- **Whether the proposal should be built.** Not this pass's question, and C0–C21 is a program, not a
+  finding.
+- **The other twenty-nine screens.** F17's two rendered-text tests cover the Control Tower and the
+  Alpha Portfolio. The source guard covers all six part modules for the two account figures, but no
+  check yet holds the general property — that no screen states a measurement its provider did not
+  make — and the general form is hard to state without a list of every literal a screen is allowed
+  to print.
+

@@ -100,9 +100,9 @@ and the bounded advisory workers — below) · 8 (provider audit) ·
 
 **Phases remaining:** the tail of 1 — read and reconcile the whole B0–B8 doc set,
 `AGENTS.md`, `docs/FOUNDATION.md`, `docs/system_architecture.md`,
-`docs/UI_DESIGN_SPECIFICATION.md`, every `B*_EXPANDED.md` and `B*_RESULTS.md`, and the remaining
-~2,200 lines of `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`, recording every doc-vs-code
-discrepancy · 10 crash/recovery
+`docs/UI_DESIGN_SPECIFICATION.md` and every `B*_EXPANDED.md` and `B*_RESULTS.md`, recording every
+doc-vs-code discrepancy. `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md` is done: all 2,278 lines
+read, four findings recorded, one of them a code defect (F17, below) · 10 crash/recovery
 at the boundaries not yet covered (a crash after packets exist but before assessment, a crash
 after gate rows are written, an unobserved outcome reaching quarantine through a real run, two
 processes over one store) · the rest of 11's research-quality audit · 17 the human-only checklist
@@ -186,6 +186,39 @@ M-1.
 **Open for a human, and nothing is blocked by it:** whether the operator's hypothesis may be echoed
 on the handoff at all, scrubbed on the way. That is a security decision about a documented invariant,
 not a wiring choice, so this pass did not take it.
+
+### What Phase 1's tail found in the one document that only describes work not yet begun
+
+`docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md` is a 2,278-line proposal for a "Living Control Plane"
+after B0–B8, registered in the audit's `FORWARD_LOOKING` set on its own status line. Read in full.
+Because it proposes rather than records, the only sentences it can get wrong are the ones asserting
+something about the system that exists — so the pass listed those and measured each.
+
+Five were accurate, including the two most specific: §2.1's `README.md` line citation resolves
+exactly, and §3.2's claim about the alert deduplication set is right down to the attribute. Three
+were wrong. §3.9 described a self-evolution path that "executes generated Python in-process" and must
+"remain disabled"; no module in either generation of this repository executes generated source at
+all, and the mechanism §3.9 dismisses as an inadequate sandbox is a construction-time refusal on
+typed query fields that never executes anything. §25 numbered three of its edge cases twice, in a
+list its own later sections cite by number. Both corrected in place, with the measurement recorded
+rather than the sentence quietly replaced.
+
+The third was a code defect, and the document is the only reason it was found. §18.1 requires account
+state to be "live readings, never constants". The Control Tower and the Alpha Portfolio screens each
+printed the owner's real Q3 figures — combined performance `-0.56`, gap `+1.06`, 6 submission days of
+20 — as literal text; the Control Tower had already fetched the read model holding the true values
+into a local it never read, and a third panel had hand-copied one row of the pyramid read model,
+contradicting that row's own multiplier. Every figure agreed with the fixture provider, which is why
+the suite was green, and on a live store the read models report no gate rows and no pyramid buckets
+at all. Fixed: `gui/alphaforge_ui/portfolio.py` folds both read models for display, both screens
+render from the DTO, an unprojected read model is named where its numbers would be, and five tests in
+`tests/test_alphaforge_ui_live_provider.py` hold it — mutation-proved by putting the literal back.
+Full write-up: `docs/DOC_CODE_RECONCILIATION.md` F17–F19.
+
+**Open for a human, and it is the sharper of the two egress questions:** §19.2 says the owner must
+record a compliance decision before real council traffic sends full private expressions to
+third-party gateways. The advisory brief carries the expression and the operator's hypothesis, and
+`--models` is the whole of the change in posture. Recorded as open question 12.
 
 ### What Phase 11's first item found, and what it did about it
 
@@ -736,8 +769,8 @@ Implementation and automated verification are complete for the B8 code scope, an
 acceptance bar is machine-checked rather than asserted. Full results, every recorded
 deviation and every open item: **`docs/backend/B8_RESULTS.md`**.
 
-Current real numbers, measured 2026-09-06: full repository `5109 passed, 1 skipped, 5
-pre-existing warnings` in 221.04s; the focused B8 pack (19 modules, including the gate's own
+Current real numbers, measured 2026-09-06: full repository `5114 passed, 1 skipped, 5
+pre-existing warnings` in 222.06s; the focused B8 pack (19 modules, including the gate's own
 tests) `1283 passed`; the expanded pair (`tests/test_b8_spec_cases.py` +
 `tests/test_b8_determinism_and_boundaries.py`) `18 passed`; B7's packs unchanged at `1591` and
 `52`. The 5 warnings are `PytestReturnNotNoneWarning`s in `tests/test_ollama.py` and

@@ -155,10 +155,21 @@ otherwise repeat expensive searches or receive an unbounded prompt.
 
 ### 3.9 Evolution components are not safe enough to govern the system
 
-The existing self-evolution path executes generated Python in-process. Static substring
-scoring is not a sandbox. It must remain disabled. Continuous improvement must operate on
-versioned policies first; generated code, if ever attempted, belongs in disposable isolated
-capsules with no credentials, network, or production stores.
+There is no self-evolution path to disable. Measured 2026-09-06: no module under `generation_two/`
+or `generation_one/` calls `exec`, `eval`, or `compile` on generated source — the only textual match
+in `core/` is a docstring example — and `core/plugins/plugin_system.py` loads through
+`importlib.metadata.entry_points()`, which is installed packages rather than generated text.
+
+The one static-substring mechanism the repository does have is not a would-be sandbox either.
+`core/ai_interface/contracts.py` refuses a `TypedQuery` field whose name or value is
+statement-shaped, pairs that refusal with a positive ASCII-identifier allowlist so that a marker
+list is not the only guard, says in its own annotation that it is "deliberately not a sanitiser",
+and records that "§6.6 has no interpreter". Nothing executes what it inspects.
+
+So the requirement here is a forward constraint, not the description of a feature someone switched
+off. Continuous improvement must operate on versioned policies first; generated code, if ever
+attempted, belongs in disposable isolated capsules with no credentials, network, or production
+stores. See F18 in `docs/DOC_CODE_RECONCILIATION.md` for the measurement this paragraph replaced.
 
 ### 3.10 Resource and retention policy is incomplete
 
@@ -1403,7 +1414,10 @@ Return a Pareto frontier. Do not fabricate one universal confidence score.
 
 Account state and multipliers are live readings, never constants. Current documentation shows
 5 signals, 0 pyramids, and combined performance -0.56; those values must be refreshed rather
-than embedded.
+than embedded. Two shipped screens had embedded them —
+`tests/test_alphaforge_ui_live_provider.py` now holds that rule for the Control Tower and the Alpha
+Portfolio, and F17 in `docs/DOC_CODE_RECONCILIATION.md` records what they printed on a store that
+had measured nothing.
 
 ### 18.2 Alpha DNA and Negative-Space Atlas
 
@@ -1947,11 +1961,11 @@ escalation, and human-facing explanation.
 Oscillation protection requires an action cooldown, maximum attempts, and escalation after the
 same remediation fails twice under the same fingerprint/version.
 
-31. The application starts while a Builder worktree has an old lease; startup observation must
+56. The application starts while a Builder worktree has an old lease; startup observation must
     continue, but mutation must wait for reconciliation.
-32. A human or Claude changes a file after its intent is accepted; the work order must become
+57. A human or Claude changes a file after its intent is accepted; the work order must become
     `INTENT_DRIFT`, never overwrite the new base.
-33. A code patch passes tests but worsens research validity, quota use, leakage, or runtime
+58. A code patch passes tests but worsens research validity, quota use, leakage, or runtime
     contention; the Judge must reject it on the measured objective even with green tests.
 
 ---

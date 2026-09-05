@@ -55,7 +55,7 @@ below say which side of that line each row sits on.
 
 ## Classification
 
-Every finding is one of eleven kinds. The kind decides the action, and for seven of the eleven the
+Every finding is one of twelve kinds. The kind decides the action, and for seven of the twelve the
 correct action is *record it and change nothing*.
 
 | | Kind | Meaning | Action |
@@ -71,6 +71,7 @@ correct action is *record it and change nothing*.
 | **I** | stated wider than enforced | the sentence claims a repository-wide guarantee; the check that holds it is scoped to a directory | record, then widen the **check** — the sentence is the one that is right |
 | **J** | stale figure | a number that counts something in the code, published as prose, with nothing comparing the two | correct the number **only where it is stated in the present tense**; a dated measurement is evidence |
 | **K** | stale status | a sentence says a module is unbuilt, deferred, or future, and the file exists — usually with the same document describing the implementation further down | correct the tense; the document is arguing with itself and the later half agrees with the code |
+| **L** | the document's rule, unenforced | the document states a rule about the running system and the code breaks it | **fix the code**; the sentence is the requirement, and it is the only reason the defect was found |
 
 ## F1 — §11 EVENTS CONSUMED names events that no registry has (class C/D/E)
 
@@ -564,7 +565,7 @@ The three review gates each hold the same whole-suite floor as a private constan
 
 | File | Constant |
 |---|---|
-| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5109, max_warnings=5)` |
+| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5114, max_warnings=5)` |
 | `scripts/b7_review_gate.py` | same |
 | `scripts/b8_review_gate.py` | same |
 
@@ -775,6 +776,93 @@ production reservation call site disappears. That is the general remedy for this
 check protects a fix from regressing, and only a behaviour check protects a *reader* from a fix that
 was wrong when it landed.
 
+## F17 — two screens stated an account figure the read model never measured (class L, fixed)
+
+`docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md` §18.1: "Account state and multipliers are live
+readings, never constants. Current documentation shows 5 signals, 0 pyramids, and combined
+performance -0.56; those values must be refreshed rather than embedded." The three figures are a
+real reading of a real account — `docs/internal_details_of_worldquant/6.md:11-18`, the owner's Q3
+2026 consultant page — and two shipped screens had embedded them:
+
+| Where | What it printed | What its provider said |
+|---|---|---|
+| `gui/alphaforge_ui/part2.py:279` (Control Tower) | `Combined Alpha Performance: -0.56 \| gap +1.06 \| Distinct submission days: 6 / 20`, in amber | `expert_gates == []`, `distinct_submission_days == {"count": "UNKNOWN", "days": [], "state": "UNKNOWN"}` |
+| `gui/alphaforge_ui/part6.py:470` (Alpha Portfolio) | the same figure, bold red | the same, and the loop on the next line rendered the empty list |
+| `gui/alphaforge_ui/part2.py:286` (Pyramid progress) | `USA-D1-Value \| 0 / 3 submitted \| Multiplier UNVERIFIED` | `pyramid_strategy().rows == []` live; `multiplier: 1.1` on the fixture |
+
+Three things make this worse than a stale number.
+
+**The data was in hand.** `part2.py:277` read `portfolio = self.shell.provider.alpha_portfolio()`
+into a local that appeared exactly once in the file — fetched, never used, and the literal printed
+below it. `AlphaPortfolioDTO` carries `expert_gates` and `distinct_submission_days`, which are the
+two readings the sentence stated. The panel one frame up renders `simulation_capacity` and
+`quota_state` from the same snapshot, so the screen was half wired.
+
+**The fixture is why nobody saw it.** `FixtureReadModelProvider.alpha_portfolio` returns
+`current: -0.56, gap: "+1.06"` and `current: 6, target: 20`, so on the fixture the literal agreed
+with the DTO. On `part6`'s screen it agreed *and duplicated*: the literal, then the same row from
+the loop. Substituting the live provider deletes the loop's output and leaves the literal alone in
+the panel — and `mock_marker` is `""` there, so the UI's own "MOCK DATA — NOT CONNECTED TO CONTROL
+PLANE" banner was not shown either. A figure with no provenance, on a screen that declares itself
+live.
+
+**The pyramid line contradicted its own source.** It said `Multiplier UNVERIFIED` for a bucket
+whose fixture row says `1.1`, and it showed one of three buckets — `CHN-D1-Fundamental` at
+multiplier `1.8`, the highest the fixture knows, was not on the screen. It was hand-copied from row
+0 of a read model that has existed all along on all three providers
+(`gui/alphaforge_ui/fixtures.py:520`, `gui/alphaforge_ui/provider_adapter.py:225`,
+`core/readmodels/provider.py:723`), down to the row's own `evidence_source` string.
+
+**Fixed.** `gui/alphaforge_ui/portfolio.py` (new) folds both read models for display and nothing
+else; both screens now render from the DTO, and an empty projection is named — `NO EXPERT GATE READ
+MODEL`, `NO PYRAMID READ MODEL` — in the panel where the numbers would be, per §15's rule that the
+absence is what shows. A module rather than an f-string in each screen because the two providers
+share no key: the live calendar is `{count, days, state}` and the fixture's is
+`{current, target, status, note}`, so `dto["current"]` raises on every live store and
+`.get("current", 0)` reports *zero* submission days for a quarter nobody measured. Emphasis is read
+off the provider's own status word (`FAILING`, not `INCOMPLETE`) rather than by comparing `current`
+against `target`, because on the live path both sides of that comparison are the string `UNKNOWN`.
+
+Five tests in `tests/test_alphaforge_ui_live_provider.py`, the module written for exactly this class
+of defect (S-2 to S-6, "a fixture identifier on a live screen"). This is that class one layer out:
+the value never passed through a DTO, so no DTO sweep could see it, and the two rendered-text tests
+read the figures off the widget tree with the fixture screens as the control. Mutation-proved by
+restoring the literal — `test_no_screen_states_an_account_figure_the_read_model_never_measured` and
+`test_neither_screen_carries_the_figure_as_source_text_any_more` both fail.
+
+## F18 — §3.9 describes an in-process code-execution path that does not exist (class E, corrected)
+
+`docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md` §3.9 read: "The existing self-evolution path executes
+generated Python in-process. Static substring scoring is not a sandbox. It must remain disabled."
+
+Measured 2026-09-06 and false in both halves. No module under `generation_two/` or
+`generation_one/` calls `exec`, `eval`, or `compile` on generated source; the only textual match in
+`core/` is `core/ai_interface/contracts.py:258`, a docstring naming `__import__('os')` as a string
+its validator must refuse. No file in the repository matches `*evolv*` or `*self_improv*`.
+`core/plugins/plugin_system.py:117` loads through `importlib.metadata.entry_points()` — installed
+distributions, not generated text.
+
+The static-substring mechanism that does exist is not a would-be sandbox. `_STATEMENT_MARKERS` at
+`core/ai_interface/contracts.py:233` refuses a `TypedQuery` field whose *name or value* is
+statement-shaped; its annotation says it is "deliberately not a sanitiser" and explains why
+stripping would be worse than refusing; and `_column_shaped` at `:254` is a positive ASCII-identifier
+allowlist added precisely because "a marker list catches what somebody thought of, and this catches
+everything else". Its docstring records that "§6.6 has no interpreter". Nothing executes what it
+inspects.
+
+Why this mattered enough to correct rather than record: "It must remain disabled" sends a reader
+looking for a kill switch, and finding no switch is indistinguishable from finding it switched on.
+The paragraph now states the measurement and keeps the forward constraint, which is the half that
+was always the point.
+
+## F19 — §25 numbered three edge cases twice (class F-adjacent, corrected)
+
+`docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md` §25 ran 1–55, then a paragraph on oscillation
+protection, then three more items numbered 31, 32, 33 — the §15A Builder-worktree, `INTENT_DRIFT`
+and green-tests-worse-objective cases, which are not the subjects of the first 31–33. Renumbered
+56–58. A proposal's edge-case list is cited by number in §26 and §27, and two items per number is a
+citation that resolves to whichever one the reader reaches first.
+
 ## What changed in code during this pass
 
 Everything else above is recorded, not fixed. These are the exceptions:
@@ -785,6 +873,7 @@ Everything else above is recorded, not fixed. These are the exceptions:
 | `PROGRAM_BUDGET_EXHAUSTED` + `ProgramBudgetExhausted` event | a program-scoped refusal told the operator to re-authorise the wrong ceiling |
 | `BUDGET_STATE_CORRUPT` + `remedy=NONE` + `BudgetStateCorrupt` event | §8.3's `CORRUPT` row; the previous advice granted budget on top of an arithmetic error |
 | `InterpretabilityVerdict.reason_codes` | appended and defaulted, so the two binding council seats that read `reasons` see an unchanged field |
+| `gui/alphaforge_ui/portfolio.py` (new) + `part2.py` + `part6.py` | F17: two screens stated the owner's real account figures on a store that had measured nothing, and the read model carrying the true values was already fetched |
 
 The English sentences are byte-identical to what they were, and `reasons` is still first in the
 verdict. That was deliberate: the sentence is what a human reads and the code is what a caller
@@ -838,6 +927,24 @@ None of these can be closed by reading more code.
     that are already the evidence, and that this pass therefore did not write — or a formal
     retirement pointing at `docs/backend/INDEX.md`. This pass added a Scope paragraph that states
     the boundary truthfully in the meantime. (F16)
+12. **May a private alpha expression leave the machine?**
+    `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md` §19.2 states it as the owner's decision — "before
+    real council traffic sends full private expressions to third-party gateways, the owner must make
+    and record the compliance decision" — and the decision is unrecorded while the code path is live
+    behind one flag. `AdvisoryBrief` carries `expression` and `hypothesis`
+    (`core/runtime/council_plan.py:18` and `:17`), `as_text` at `:200` emits both as labelled lines,
+    and `core/runtime/controller.py:1147-1148` fills them from the request and the configuration. So
+    each of the three model-backed advisory seats sends the full expression and the operator's own
+    hypothesis prose to the configured gateway, scrubbed of credentials by `scrub_document` and
+    fenced by `wrap_external` — neither of which is an abstraction, which is what §19.2 asks for.
+
+    What holds today is a default, not a decision: the seats are off on both production entry points
+    (`core/runtime/__main__.py:1050` builds a chain only for `--models`;
+    `gui/components/research_panel.py:83` `use_models: bool = False`). Passing `--models` is the
+    whole of the change in posture. Worth deciding alongside the asymmetry M-1 recorded in
+    `docs/REVIEW_PASSES.md`: the runtime refuses to echo `hypothesis_text` onto a *local* rendered
+    surface and two registered tests hold that refusal, while the same string is egressed here.
+    Different threat models, defensible either way — but only one of the two has been ruled on.
 
 ## The ceiling
 

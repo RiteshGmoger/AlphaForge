@@ -36,6 +36,10 @@ from gui.alphaforge_ui.part5 import (
     CONTINUE_ON_EVIDENCE, hypothesis_judge_summary, trial_judge_seat,
 )
 from gui.alphaforge_ui.part6 import SYSTEM_STATES, approval_binding, component_state
+from gui.alphaforge_ui.portfolio import (
+    NO_GATES, NO_PYRAMIDS, expert_gate_line, gate_is_failing, gate_text, pyramid_lines,
+    submission_day_text,
+)
 from gui.alphaforge_ui.provider_adapter import (
     _HEALTH_KEYS, _WORKSPACE_KEYS, LiveReadModelProvider,
 )
@@ -413,6 +417,146 @@ def test_a_screen_with_no_rows_says_so_where_the_rows_would_be(tk_root, live, tm
     fixture_screen = rendered_text(fixture_shell.main)
     assert "NO PERSISTED TEMPLATE READ MODEL" not in fixture_screen
     assert "family-fixture-value-quality" in fixture_screen
+
+
+# -- F17: the account figure two screens stated without asking the read model -------------------
+
+#: The three figures `docs/internal_details_of_worldquant/6.md` recorded for the owner's Q3 2026
+#: account, and the numbers `part2` and `part6` used to print as literals. They are a real reading of
+#: a real account, which is what made them convincing on a screen that had measured nothing.
+ACCOUNT_FIGURES = ("-0.56", "+1.06", "6 / 20")
+
+
+def test_an_unprojected_expert_gate_is_named_rather_than_counted_as_zero(live) -> None:
+    """F17 at the helper: no gate row is not a gate of zero, and the two providers disagree on keys.
+
+    `gui/alphaforge_ui/portfolio.py` exists because of the second half. The live calendar is
+    ``{"count", "days", "state"}`` and the fixture calendar is ``{"current", "target", "status",
+    "note"}`` — not one key in common — so a screen that reads `current` raises on every live store
+    (the S-6 failure mode above) and a screen that reads `.get("current", 0)` reports zero submission
+    days for a quarter nobody has measured. Both spellings are asserted here so that a provider which
+    renames one is a failure in this module rather than a wrong number on a dashboard.
+    """
+    dto = live.alpha_portfolio()
+    assert dto.expert_gates == [], "the live read model projects no Expert-gate row"
+    assert set(dto.distinct_submission_days) == {"count", "days", "state"}
+    assert set(FixtureReadModelProvider().alpha_portfolio().distinct_submission_days) == {
+        "current", "target", "status", "note",
+    }
+
+    line = expert_gate_line(dto)
+    assert NO_GATES in line
+    assert "UNKNOWN / UNKNOWN" in line, line
+    for figure in ACCOUNT_FIGURES:
+        assert figure not in line, f"{figure} on a read model that measured nothing"
+
+    fixture_line = expert_gate_line(FixtureReadModelProvider().alpha_portfolio())
+    assert NO_GATES not in fixture_line
+    for figure in ACCOUNT_FIGURES:
+        assert figure in fixture_line, f"the fixture no longer demonstrates {figure}"
+
+
+def test_only_the_gate_its_provider_calls_failing_is_emphasised() -> None:
+    """The one thing the removed literal did that the read model does not: emphasis.
+
+    It was red and bold, and it named Combined Alpha Performance — the third independent Expert gate,
+    and the only one of the three the fixture's own status word calls `FAILING`. Reading that word
+    rather than comparing `current` against `target` is what keeps this honest on the live path, where
+    both sides of that comparison are the string `UNKNOWN` and a comparison would silently pick one.
+    """
+    gates = FixtureReadModelProvider().alpha_portfolio().expert_gates
+    emphasised = [gate for gate in gates if gate_is_failing(gate)]
+    assert [gate["name"] for gate in emphasised] == ["Combined Alpha Performance"]
+    assert "FAILING" in gate_text(emphasised[0]) and "gap +1.06" in gate_text(emphasised[0])
+    for quiet in (gate for gate in gates if gate not in emphasised):
+        assert "INCOMPLETE" in gate_text(quiet), "an unmet gate still says so in words, not colour"
+
+    assert not gate_is_failing({"name": "n", "current": "UNKNOWN", "target": "UNKNOWN"})
+    assert submission_day_text({}) == "Distinct submission days: UNKNOWN / UNKNOWN"
+
+
+def test_no_screen_states_an_account_figure_the_read_model_never_measured(tk_root, live, tmp_path) -> None:
+    """F17 as a reader sees it: two screens printed the owner's real Q3 figures on an empty store.
+
+    `part2.py`'s Control Tower fetched `alpha_portfolio()` into a local it never read and then printed
+    `Combined Alpha Performance: -0.56 | gap +1.06 | Distinct submission days: 6 / 20` in amber, one
+    panel below a Simulation-capacity panel that *is* rendered from the provider. `part6.py`'s Alpha
+    Portfolio printed the same figure in bold red above a loop over `dto.expert_gates` — so with the
+    fixture the number appeared twice and agreed with itself, which is why nothing caught it, and with
+    the live provider the loop rendered nothing and the false line was the only line in the panel.
+
+    Read off the rendered widget tree because the DTO sweeps above cannot see this: the value never
+    passed through a DTO. `mock_marker` is `""` on this provider, so the UI's fixture banner was not
+    shown either — a figure with no provenance, on a screen that declares itself live.
+
+    The fixture half is the control, and it is not optional: every assertion here would pass on a
+    screen that rendered an empty panel.
+    """
+    live_shell = build_shell(tk_root, live, tmp_path / "live.json")
+    for route in ("control_tower", "alpha_portfolio"):
+        live_shell.navigate(route)
+        screen = rendered_text(live_shell.main)
+        assert NO_GATES in screen, f"{route} does not name the absence where the numbers would be"
+        for figure in ACCOUNT_FIGURES:
+            assert figure not in screen, f"{route} states {figure} on a store that measured nothing"
+
+    fixture_shell = build_shell(tk_root, FixtureReadModelProvider(), tmp_path / "fixture.json")
+    for route in ("control_tower", "alpha_portfolio"):
+        fixture_shell.navigate(route)
+        screen = rendered_text(fixture_shell.main)
+        assert NO_GATES not in screen, f"{route} claims an absence its provider has filled"
+        for figure in ACCOUNT_FIGURES:
+            assert figure in screen, f"{route} no longer renders {figure} from the fixture"
+
+
+def test_the_pyramid_panel_reads_the_read_model_that_was_already_there(tk_root, live, tmp_path) -> None:
+    """F17's second panel: the same defect, one frame over, and it under-reported its own fixture.
+
+    `part2.py`'s Pyramid-progress panel printed `USA-D1-Value | 0 / 3 submitted | Multiplier
+    UNVERIFIED | Coverage: INSUFFICIENT EVIDENCE`, and `pyramid_strategy()` — which exists on the
+    fixture provider, on `provider_adapter.py` and on `core/readmodels/provider.py` — states that
+    bucket's multiplier as `1.1`. So the line contradicted the read model it was hand-copied from,
+    and it showed one of three buckets: `CHN-D1-Fundamental` at multiplier `1.8`, the highest the
+    fixture knows, was not on the screen at all.
+
+    This panel differs from the Expert-gate one in that it *did* name its provenance ("Evidence
+    source: fixture knowledge bundle"), which is why it was a labelled fixture rather than a false
+    claim. Each row of the DTO carries that field itself, so naming it is now the read model's job.
+    """
+    live_shell = build_shell(tk_root, live, tmp_path / "live.json")
+    live_shell.navigate("control_tower")
+    screen = rendered_text(live_shell.main)
+    assert NO_PYRAMIDS in screen
+    assert "USA-D1-Value" not in screen, "a bucket nobody projected is named on a live dashboard"
+
+    fixture_shell = build_shell(tk_root, FixtureReadModelProvider(), tmp_path / "fixture.json")
+    fixture_shell.navigate("control_tower")
+    screen = rendered_text(fixture_shell.main)
+    assert NO_PYRAMIDS not in screen
+    for bucket in ("USA-D1-Value", "CHN-D1-Fundamental", "USA-D1-MULTI"):
+        assert bucket in screen, f"{bucket} is in the read model and not on the screen"
+    assert "Multiplier 1.8" in screen, "the highest multiplier the fixture knows is still hidden"
+    assert "Evidence source: fixture knowledge bundle" in screen, "the row's own provenance is gone"
+
+
+def test_neither_screen_carries_the_figure_as_source_text_any_more() -> None:
+    """The regression guard, over the source rather than a render: a literal cannot come back quietly.
+
+    Scoped to `part*.py`, because `fixtures.py` is *supposed* to hold these numbers — it is the
+    fixture — and `part6.py` legitimately quotes documented platform thresholds (`0.85x`, 30% turnover)
+    that are rules rather than readings. What no screen may hold is the account's own measured figure.
+    """
+    parts = sorted((Path(ui_contracts.__file__).parent).glob("part*.py"))
+    assert len(parts) == 6, f"{len(parts)} part modules; Part 1 is the shell, so parts 2-7 are files"
+    for path in parts:
+        source = path.read_text(encoding="utf-8")
+        for figure in ("-0.56", "+1.06"):
+            assert figure not in source, f"{path.name} embeds the account figure {figure}"
+    assert pyramid_lines(FixtureReadModelProvider().pyramid_strategy()).count("\n") == 3, (
+        "the pyramid panel renders one line per projected bucket plus the category rule; a bucket "
+        "count hard-coded back into part2 would not change with the read model"
+    )
+
 
 
 

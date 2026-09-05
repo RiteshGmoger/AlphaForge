@@ -114,11 +114,14 @@ F5_ROWS = _rows(_section(5))
 
 
 def test_the_document_still_has_every_section_a_test_or_a_comment_cites() -> None:
-    """Twelve findings and four closing sections, checked as a set.
+    """The first twelve findings and four closing sections, checked as a set.
 
     Six call sites in `core/` and `tests/` say "Recorded in `docs/DOC_CODE_RECONCILIATION.md`"
     without naming a section, so a deleted section turns those into citations of a document that no
     longer contains the finding — the exact failure mode F10 catalogues for missing files.
+
+    Twelve is a floor and not the count: the document is at F19. It is the range every one of those
+    unnamed citations was written against, and a later finding is protected by whatever cites it.
     """
     missing = [number for number in range(1, 13) if f"\n## F{number} — " not in TEXT]
     assert missing == []

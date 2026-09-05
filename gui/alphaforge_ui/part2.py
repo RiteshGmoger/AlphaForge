@@ -8,6 +8,7 @@ from typing import Any, Mapping
 
 from .components import PALETTE, StateTimeline, StatusBadge, UnknownStateBanner, label
 from .contracts import GlobalState, HypothesisWorkspaceDTO
+from .portfolio import expert_gate_line, pyramid_lines
 
 
 HYPOTHESIS_STATES = (
@@ -276,13 +277,13 @@ class Part2Screens:
                          f"Safety floor {quota['safety_floor']} | Reconciliation {simulation['reconciliation_count']}"), fg=PALETTE["muted"], justify=tk.LEFT, wraplength=950, padx=8, pady=6).pack(anchor=tk.W)
         portfolio = self.shell.provider.alpha_portfolio()
         gates = self._panel(content, "Expert gates / submission calendar"); gates.pack(fill=tk.X, pady=4)
-        label(gates, "Combined Alpha Performance: -0.56 | gap +1.06 | Distinct submission days: 6 / 20", fg=PALETTE["amber"], wraplength=900, padx=8, pady=4).pack(anchor=tk.W)
+        label(gates, expert_gate_line(portfolio), fg=PALETTE["amber"], wraplength=900, justify=tk.LEFT, padx=8, pady=4).pack(anchor=tk.W)
         lower = tk.Frame(content, bg=PALETTE["background"]); lower.pack(fill=tk.BOTH, expand=True)
         attention = self._panel(lower, "Research attention"); attention.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 4), pady=4)
         for item in self.data.attention():
             row = tk.Frame(attention, bg=PALETTE["surface"]); row.pack(fill=tk.X, padx=8, pady=2); StatusBadge(row, item["severity"]).pack(side=tk.LEFT); label(row, f"{item['category']}: {item['label']}", fg=PALETTE["muted"]).pack(side=tk.LEFT, padx=6)
         pyramid = self._panel(lower, "Pyramid progress"); pyramid.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(4, 0), pady=4)
-        label(pyramid, "USA-D1-Value | 0 / 3 submitted | Multiplier UNVERIFIED | Coverage: INSUFFICIENT EVIDENCE\nEvidence source: fixture knowledge bundle. Not ranked by Sharpe.", fg=PALETTE["muted"], justify=tk.LEFT, padx=8, pady=6).pack(anchor=tk.W)
+        label(pyramid, pyramid_lines(self.shell.provider.pyramid_strategy()), fg=PALETTE["muted"], justify=tk.LEFT, wraplength=440, padx=8, pady=6).pack(anchor=tk.W)
         learning = self._panel(content, "Recent learning"); learning.pack(fill=tk.X, pady=4); label(learning, "NOT AVAILABLE — no persisted Lessons Learned, Failure Intelligence, Notebook, or Digest snapshot.", fg=PALETTE["muted"], padx=8, pady=6).pack(anchor=tk.W)
 
     def programs(self) -> None:

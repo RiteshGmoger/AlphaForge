@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-05T21:40:43.373585+00:00",
+  "generated_at": "2026-09-05T22:32:01.498554+00:00",
   "documents": [
     "AGENTS.md",
     "CLAUDE.md",
@@ -62,15 +62,15 @@
     "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md": "Status: architecture proposal for work after the current B0-B8 program is complete."
   },
   "counts": {
-    "path": 1495,
-    "claims": 4293,
-    "dir": 209,
-    "flag": 29,
-    "constant": 1016,
+    "path": 1510,
+    "claims": 4314,
+    "dir": 211,
+    "flag": 30,
+    "constant": 1018,
     "call": 180,
     "class_member": 118,
     "table": 88,
-    "dotted_call": 25,
+    "dotted_call": 26,
     "test_id": 1112,
     "module": 21
   },
@@ -939,28 +939,28 @@
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1178,
+      "line": 1211,
       "token": "BUILD.md",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1252,
+      "line": 1285,
       "token": "ace_lib.py",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1354,
+      "line": 1387,
       "token": "tests/_probe_worldquant_capability.py",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1592,
+      "line": 1625,
       "token": "generation_two/BUILD.md",
       "kind": "path",
       "detail": "no such file"
@@ -1011,413 +1011,427 @@
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 249,
+      "line": 159,
+      "token": "generation_one/",
+      "kind": "dir",
+      "detail": "no such directory"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 161,
+      "token": "importlib.metadata.entry_points()",
+      "kind": "dotted_call",
+      "detail": "no such function"
+    },
+    {
+      "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
+      "line": 260,
       "token": "MANIFEST_DRIFT",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 322,
+      "line": 333,
       "token": "EVENT_GAP",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 425,
+      "line": 436,
       "token": "CALLS",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 425,
+      "line": 436,
       "token": "CONSUMES",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 425,
+      "line": 436,
       "token": "DEPENDS_ON",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 425,
+      "line": 436,
       "token": "DERIVES",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 425,
+      "line": 436,
       "token": "EMITS",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 425,
+      "line": 436,
       "token": "IMPORTS",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 426,
+      "line": 437,
       "token": "GOVERNED_BY",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 426,
+      "line": 437,
       "token": "HOLDS_LEASE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 426,
+      "line": 437,
       "token": "INVALIDATES",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 426,
+      "line": 437,
       "token": "PROTECTED_BY",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 426,
+      "line": 437,
       "token": "TESTED_BY",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 426,
+      "line": 437,
       "token": "USES_MODEL",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 427,
+      "line": 438,
       "token": "CAUSED_BY",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 427,
+      "line": 438,
       "token": "CITES",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 427,
+      "line": 438,
       "token": "OWNS",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 427,
+      "line": 438,
       "token": "PROJECTS",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 427,
+      "line": 438,
       "token": "REPAIRED_BY",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 427,
+      "line": 438,
       "token": "SUPERSEDES",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 427,
+      "line": 438,
       "token": "VERIFIED_BY",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 439,
+      "line": 450,
       "token": "UNDECLARED_WRITE_PATH",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 440,
+      "line": 451,
       "token": "EGRESS_SURFACE_CHANGED",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 443,
+      "line": 454,
       "token": "ORPHAN_COMPONENT",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 444,
+      "line": 455,
       "token": "UNOWNED_STATE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 617,
+      "line": 628,
       "token": "CAUSE_CANDIDATE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 657,
+      "line": 668,
       "token": "O0_READ",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 658,
+      "line": 669,
       "token": "O1_DIAGNOSE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 659,
+      "line": 670,
       "token": "O2_CONTAIN",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 660,
+      "line": 671,
       "token": "O3_REPAIR",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 661,
+      "line": 672,
       "token": "O4_CONFIRM",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 662,
+      "line": 673,
       "token": "O5_FORBIDDEN",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 695,
+      "line": 706,
       "token": "ABSTAIN",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 801,
+      "line": 812,
       "token": "VERIFIED",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 803,
+      "line": 814,
       "token": "PARTIAL_REPAIR",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 804,
+      "line": 815,
       "token": "CONTAINED_NOT_REPAIRED",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 805,
+      "line": 816,
       "token": "ROLLED_BACK",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 806,
+      "line": 817,
       "token": "VERIFICATION_FAILED",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 832,
+      "line": 843,
       "token": "CONTRADICTS",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 832,
+      "line": 843,
       "token": "DERIVED_FROM",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 832,
+      "line": 843,
       "token": "FAILS_UNDER",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 832,
+      "line": 843,
       "token": "SUPPORTS",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 833,
+      "line": 844,
       "token": "APPLIES_TO",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 833,
+      "line": 844,
       "token": "INVALIDATED_BY",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 853,
+      "line": 864,
       "token": "LINEAGE_INCOMPLETE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1038,
+      "line": 1049,
       "token": "INTENT_DRIFT",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1103,
+      "line": 1114,
       "token": "NO_CONVERGENCE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1245,
+      "line": 1256,
       "token": "INCOMPATIBLE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1245,
+      "line": 1256,
       "token": "SUPPORTED",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1486,
+      "line": 1500,
       "token": "PUBLIC_RULE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1487,
+      "line": 1501,
       "token": "INTERNAL_OPERATIONAL",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1488,
+      "line": 1502,
       "token": "ALPHA_SECRET",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1489,
+      "line": 1503,
       "token": "CREDENTIAL",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1490,
+      "line": 1504,
       "token": "HUMAN_ONLY",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1521,
+      "line": 1535,
       "token": "BLIND",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1634,
+      "line": 1648,
       "token": "CONTAINED",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1635,
+      "line": 1649,
       "token": "RECOVERY",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1636,
+      "line": 1650,
       "token": "MAINTENANCE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
-      "line": 1991,
+      "line": 2005,
       "token": "UNKNOWN_CAUSE",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
