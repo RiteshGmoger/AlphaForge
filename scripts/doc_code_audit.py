@@ -58,6 +58,10 @@ AUDITED_DOCS: tuple[str, ...] = (
     "docs/CONFIRM.md",
     "docs/future/ALPHAFORGE_FINAL_SYSTEM_TARGET.md",
     "docs/backend/INDEX.md",
+    #: The review passes cite code more densely than any other document here — a finding is a
+    #: file, a line and a measurement — so it is the document most able to rot, and it is audited
+    #: for the same reason the backend documents are.
+    "docs/REVIEW_PASSES.md",
 )
 
 #: Every `docs/backend/B*.md` is audited too, discovered rather than listed: the list would go

@@ -25,9 +25,35 @@ class ReservationStore:
         connection.close()
 
     def _connect(self) -> sqlite3.Connection:
+        """One connection per operation, in WAL so a reader cannot stall a reservation.
+
+        B3 §3.2 mandates the write lock (`BEGIN IMMEDIATE`, taken in `transaction`) and
+        is silent on the journal mode; B4.md:218 states the house reason for WAL, and
+        every store that owns its own file sets it. This file needs it more than any of
+        them, because its owners were never designed together: B3's slots and
+        `qm_attempt_ledger` live here, B5 opens the same file as a *second* connection to
+        import those rows (`AttemptLedger._quartermaster_rows`,
+        `BudgetGate._sync_quartermaster_attempts`), and the pre-B0 miner layer and the GUI
+        both default to `generation_two_backtests.db` as well. The governance database is
+        shared too, but by three B5 stores built to one design that set the same pragmas.
+
+        The blocking that costs runs reader -> writer, which is the direction it is easy
+        to state backwards. A rollback-journal writer does not block a reader — its
+        changed pages are still in its own cache — but it cannot COMMIT while a reader
+        holds SHARED. So a B5 import stalls a B3 reservation commit, and because these
+        connections carry `busy_timeout=30000` the symptom is a submission path that
+        waits up to thirty seconds and only then errors. WAL blocks in neither direction;
+        `tests/test_quartermaster_journal_mode.py` measures both.
+
+        WAL is a property of the file, not of the connection, so this is a one-time
+        conversion and a no-op afterwards. It also cannot fail closed: if the exclusive
+        moment the conversion needs is unavailable, SQLite returns the existing mode and
+        the store keeps working exactly as it did before.
+        """
         connection = sqlite3.connect(self.db_path, timeout=30, isolation_level=None)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout=30000")
+        connection.execute("PRAGMA journal_mode=WAL")
         return connection
 
     @contextmanager
