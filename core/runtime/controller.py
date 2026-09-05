@@ -104,7 +104,8 @@ from .handoff import submission_handoff
 from .independence import OpinionSources, advisory_sources, independence_note
 from .intake import Intake, IntakeRefused, ResearchInput, admit
 from .lessons import record_advisory_faults
-from .metrics_adapter import evidence_from_packet, trial_count_for
+from .metrics_adapter import evidence_from_packet, metrics_from_packet, trial_count_for
+from .overfitting import cscv_readiness, deflate
 from .proposer import ProposalAttempt, proposer_for
 from .pump import PumpReport, pump
 from .result import (
@@ -532,6 +533,7 @@ class Controller:
         self._chains: dict[str, Any] = {}
         self._configs: dict[str, SimulationConfig] = {}
         self._judged: set[str] = set()
+        self._cscv: Any = None
         self._dimensions: list[str] = []
         self._verdicts: dict[str, int] = {"KEEP": 0, "REJECT": 0, "UNRESOLVED": 0}
         self._expression: str = ""
@@ -1038,10 +1040,25 @@ class Controller:
         What is passed is what was measured. ``region``, ``delay`` and ``universe`` come from the
         config this run submitted, matched by `config_hash`. ``syntax_valid`` is `True` only for a
         `REMOTE_API` packet, because there the platform's own compiler accepted the expression — that
-        is a measurement. Everything the repository does not compute for a B7 packet — vector
-        reduction, DSR, PBO, cross-region consistency, fleet correlation, crowding — is left `None`,
-        which `Metrics` and the gates both read as `NOT_EVALUATED`. Passing a plausible number for
-        any of them would be inventing evidence, and the gates would then pass on it.
+        is a measurement.
+
+        ``deflated_sharpe`` is measured too, as of RQ-1, and `core.runtime.overfitting` is where and
+        why. The three inputs the Deflated Sharpe needs were all already on this path — the Sharpe
+        `metrics_from_packet` maps from the whole-period row, the daily series
+        `correlation_basis.as_fact` writes into every packet, and the trial count computed four lines
+        down — while G2 reported "DSR not computable" on every run. The Sharpe is read through the
+        same adapter call that builds the evidence, so the number being deflated is the number being
+        graded; `deflate` returns a declared reason code instead of a figure when it cannot, and both
+        the figure and the reason are recorded on the evidence as a note.
+
+        Everything else the repository does not compute for a B7 packet — vector reduction, PBO,
+        cross-region consistency, fleet correlation, crowding — is left `None`, which `Metrics` and
+        the gates both read as `NOT_EVALUATED`. Passing a plausible number for any of them would be
+        inventing evidence, and the gates would then pass on it. The PBO is the interesting one and
+        it stays `None` on purpose: `_finish_round` measures whether CSCV *could* run and the note
+        says which precondition failed, but the comparison set and the partition count are an unmade
+        research decision (`docs/REVIEW_PASSES.md` RQ-3), and at two strategies the statistic fails a
+        candidate on a tie.
 
         `trial_count_for` is allowed to raise. Its own docstring refuses a fallback zero, because a
         zero turns the multiple-comparison correction off; the caller turns that into
@@ -1049,6 +1066,12 @@ class Controller:
         """
         config = self._configs.get(packet.config_hash)
         candidate_id = packet.config_hash
+        trials = trial_count_for(self.runtime.budget, self.intake.family_id)
+        figures = metrics_from_packet(packet, caller_metrics=self.caller_metrics)
+        deflation = deflate(packet, sharpe=figures.metrics.sharpe, trial_count=trials)
+        notes = [deflation.note]
+        if self._cscv is not None:
+            notes.append(self._cscv.note)
         mapping = evidence_from_packet(
             packet,
             candidate_id=candidate_id,
@@ -1058,8 +1081,9 @@ class Controller:
             delay=int(config.delay) if config is not None else None,
             universe=str(config.universe) if config is not None else None,
             syntax_valid=True if packet.simulation_path is SimulationPath.REMOTE_API else None,
+            deflated_sharpe=deflation.deflated_sharpe,
+            warnings=tuple(notes),
         )
-        trials = trial_count_for(self.runtime.budget, self.intake.family_id)
         result = evaluate_gates(candidate_id, mapping.evidence, trials)
         record_chain(
             self.runtime.b8,
@@ -1077,6 +1101,12 @@ class Controller:
                     str(getattr(name, "value", name)) for name in result.not_evaluated
                 ],
                 "trial_count": trials,
+                # Read off the `Evidence` the chain was handed, not off the measurement — the
+                # defect this replaced was a figure that existed and never reached the gate, and an
+                # event that reported the measurement would have looked identical in both states.
+                "deflated_sharpe": mapping.evidence.deflated_sharpe,
+                "dsr_reason": deflation.reason,
+                "cscv_reason": None if self._cscv is None else self._cscv.reason,
             },
         )
         return mapping, result
@@ -1703,9 +1733,17 @@ class Controller:
         state means: B4's edge out of `RUNNING` is the claim that this round's simulating is over.
         A round that produced nothing still transitions and still gets judged — `NOTHING_SIMULATED`
         is a finding about the round, not a reason to leave the machine in `RUNNING`.
+
+        The CSCV readiness is measured once here rather than once per candidate, because the
+        statistic it is about is a property of the set: `PBOCalculator` ranks each configuration's
+        out-of-sample half against the others', so "is it computable" is a question about this
+        round's candidates together. What the measurement is *for* is the reason each candidate's
+        evidence can name — `PNL_TOO_SHORT_FOR_CSCV` rather than a bare "PBO not computable". It
+        does not compute the figure; see `core.runtime.overfitting` and RQ-3.
         """
         self._transition("ANALYZING")
         pairs = self._packets()
+        self._cscv = cscv_readiness([packet for _, packet in pairs])
         reports: list[CandidateReport] = []
         for child, packet in pairs:
             report = self._assess(child, packet)

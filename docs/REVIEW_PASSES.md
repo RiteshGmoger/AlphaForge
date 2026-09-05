@@ -1246,3 +1246,234 @@ Named because a reader should know the shape of the hole, not so it reads as cov
   `attention`'s aggregation were driven only as far as "the screen rendered".
 - **Whether a real gateway leaks.** Everything here is offline. No credential was claimed from a live
   gateway, so no measurement in this role touches the path where a key is actually used.
+
+---
+
+## Role 6 — Research-quality reviewer
+
+### Surface read
+
+Read as the person who has to answer one question: **if this system says an alpha is good, is that a
+research claim or a formality?** Not "does the pipeline run" — roles 1 and 4 answered that — but
+whether the statistics that are supposed to stop a lucky candidate are actually consulted when a real
+run reaches the gate.
+
+The approach was the opposite of reading the maths. `core/defender/`'s Deflated Sharpe and CSCV
+implementations are pure static methods with their own test suites, and reading them again would
+measure nothing new. So the run was driven instead — `tests/test_runtime_integration`'s rig, twice, once
+with the platform's whole-period `yearly-stats` row and once without — and every statistic the gate
+chain claims to consult was traced back from the verdict to the input it was computed from. Where a
+figure came back `None`, the question asked was not "why is this `None`" but "**was the input actually
+missing, or did nothing try?**" Those two states look identical from a gate verdict and call for
+opposite fixes.
+
+The surface: `core/runtime/controller.py`'s `_gates` and `_governance`, `core/runtime/metrics_adapter.py`,
+`core/gates/engine.py`'s `_g2` and `_g3`, `core/governance/experiment_statistician.py`,
+`core/defender/dsr_calculator.py` and `pbo_calculator.py`, `core/evidence/correlation_basis.py`, and the
+`facts["daily_pnl"]` blob every packet the rig produces actually carries.
+
+### Verified strengths
+
+Each of these was measured on a driven run, not read:
+
+- **The daily PnL series is on every packet, dated, and on the right basis.** `correlation_basis.as_fact`
+  writes every observation with its dates and its basis label into `facts["daily_pnl"]`, and the rig's
+  stored packets carry five observations each. The statistic that needed a series was never short of one.
+- **`§9.8`'s refusal is real and it is at construction.** `DailyPnLSeries.__post_init__` refuses a
+  cumulative basis, an unstated basis, and a `sample_count` that disagrees with the series — so a
+  cumulative curve cannot become a `DailyPnLSeries` at all. This is the strongest single thing in the
+  research-quality surface: the wrong series is one string away, it decodes cleanly, and every figure
+  computed from it lands in the right range.
+- **The trial count is B5's own consumed total and has no fallback.** `metrics_adapter.trial_count_for`
+  refuses to substitute a zero, and its docstring gives the reason: a zero turns the multiple-comparison
+  correction off. `_gates` lets it raise into `SYSTEM_BLOCKED` rather than into a gate verdict.
+- **`NOT_EVALUATED` genuinely does not pass a gate.** `_reduce`'s precedence is
+  `FAIL → NOT_EVALUATED → SWEEP → PASS`, so an unmeasured property blocks rather than being read as
+  clean. Every unwired statistic in this section was therefore *blocking* a candidate, not admitting one
+  — which is why none of what follows was letting bad alphas through.
+- **The whole-period Sharpe is identified structurally, not positionally.**
+  `metrics_adapter._summary_row` refuses to let one of the eleven per-year `yearly-stats` rows stand for
+  the period, and reports `NO_SUMMARY_ROW` instead. A run with no whole-period row has no Sharpe, and
+  says so.
+
+### RQ-1 — two parts of one run disagreed about whether the Deflated Sharpe was computable, and the part that said no decided the verdict — **fixed**
+
+Measured on one driven run of the rig, both figures read out of the same run:
+
+| what reported | what it said |
+| --- | --- |
+| `experiment_statistician` seat (binding, deterministic) | `dsr_computable = True`, from the packet's own `sample_count = 5` and the ledger's 2 trials |
+| `gates.engine._g2` | `NOT_EVALUATED`, prerequisite `deflated_sharpe`, reason **"DSR not computable"** |
+
+The seat was right. `controller._gates` passed `deflated_sharpe=None` on every call, so `_g2` reported
+the same "not computable" on every run whether or not anything had tried — and the number was not
+missing, it was never asked for. All three inputs were already in hand on the same code path:
+
+- the **Sharpe** — `2.41`, already mapped by `metrics_adapter.metrics_from_packet` from the platform's
+  own whole-period `yearly-stats` row, and already inside the `Evidence` G1 grades;
+- the **daily series** — five observations, already in `facts["daily_pnl"]` of every packet;
+- the **comparable trial count** — `2`, already computed two lines above the call to hand to
+  `evaluate_gates`.
+
+`DSRCalculator.calculate` is a pure static method that takes exactly those three arguments. Nothing was
+missing but the call.
+
+**Why this is a research-quality finding and not a wiring nit.** The Deflated Sharpe *is* the
+multiple-testing correction. A system that runs many variants and grades each on its raw Sharpe has no
+defence against the best of twenty coin flips, and this one was built with the defence present,
+implemented, tested, and unreachable. It was also the one place where a run contradicted itself on the
+record: a human reading the candidate report saw a binding seat say the statistic was computable and the
+gate that decides say it was not.
+
+**The fix.** `core/runtime/overfitting.py` — new, pure, no clock, no network, no provider, no
+randomness, no store, no model. `deflate(packet, *, sharpe, trial_count)` returns a
+`DeflationMeasurement` that is a figure **or** a reason code, never both and never neither, refused at
+construction. `_gates` calls it and passes the figure into `evidence_from_packet`, and the `GATES`
+event now carries `deflated_sharpe`, `dsr_reason` and `cscv_reason`.
+
+The Sharpe is taken from the caller and the caller reads it through `metrics_from_packet` — the same
+declared adapter that builds the `Evidence` the ladder grades. That is deliberate and it is the one
+design constraint in the module: a second route to "the Sharpe" is a second answer, and G2 would then
+be reporting on a number G1 never saw.
+
+**On the run.** `"deflated_sharpe": 0.9983646427945472, "dsr_reason": null`, and **no gate verdict
+changed**. G2 stays `NOT_EVALUATED` because the PBO and cross-region consistency are still genuine gaps
+and `NOT_EVALUATED` outranks `PASS`. That unchanged verdict is not evidence the fix did nothing, and
+`test_a_non_positive_deflated_sharpe_now_fails_g2_where_it_used_to_be_unevaluated` is what makes the
+difference measurable: a Deflated Sharpe of `-0.31` — or of exactly `0.0` — now turns G2 into **FAIL**
+(§E-8), where before no value of it could affect any verdict.
+
+**Tests, and both directions of the proof.** `tests/test_runtime_overfitting.py`, 34 tests.
+`test_the_gate_receives_a_deflated_sharpe_recomputed_from_the_runs_own_packet` does not trust the
+number the run reported: it drives the rig, reads the series back out of the stored packet's
+`facts_json`, takes the Sharpe from the platform row and the trial count from B5's ledger, calls
+`DSRCalculator` itself, and asserts the run's figure equals the independent one. Validated by mutation
+in four directions, each undone in turn and each caught:
+
+| mutation | caught by |
+| --- | --- |
+| `_gates` passes `deflated_sharpe=None` again | the recompute test, and the G2-prerequisite test |
+| `_finish_round` never measures CSCV readiness | the RQ-2 end-to-end test |
+| `cscv_readiness` aligns positionally instead of by date | the alignment test, and the disjoint-window test |
+| `daily_series` reads the fact blob directly instead of through §9.8's `correlation_input` | the cumulative-basis test |
+
+The fourth mutation is the one worth reading. Bypassing `correlation_input` made a **cumulative** series
+deflate cleanly to `0.9989` — a figure in exactly the right range, computed on a trend, indistinguishable
+from a real one in any report. That is why `daily_series` reads through §9.8's own reader rather than
+parsing the blob a second time.
+
+**One thing the event payload had to change to make the proof honest.** The first version of the `GATES`
+event reported `deflation.deflated_sharpe` — the figure that was *computed*. Mutating `_gates` to pass
+`None` to the gate chain then left the event unchanged and the test passed, because a figure computed and
+never delivered is exactly the defect being fixed. The event now reads `mapping.evidence.deflated_sharpe`:
+the value the chain was actually handed.
+
+### RQ-2 — "PBO not computable" was reported by a run in which nothing had tried to compute it — **fixed**
+
+The same shape as RQ-1 and a different answer. `_gates` passed
+`probability_of_backtest_overfitting=None`, so `_g2` reported `NOT_EVALUATED` with "PBO not computable"
+— a sentence that was true of every run and therefore said nothing about any of them. Meanwhile
+`ExperimentStatistician.evaluate` on the same run reported `pbo_computable = False` and named the
+reason: `PNL_TOO_SHORT_FOR_CSCV`, because five observations do not partition into two equal CSCV blocks.
+
+So the seat knew which precondition failed and the gate did not. The run held the answer and did not
+carry it to the place a human reads.
+
+**The fix.** `cscv_readiness(packets)` measures `PBOCalculator.calculate`'s own three preconditions, in
+the order it checks them, and returns a `CSCVReadiness` naming the one that fails — one of
+`TOO_FEW_CANDIDATES`, `NO_ALIGNED_DATES`, `PNL_TOO_SHORT_FOR_CSCV`. The third reuses the seat's declared
+code rather than inventing a runtime-side spelling, because one condition should not have two names.
+`_finish_round` calls it once over the round's whole packet set, because CSCV's statistic is a property
+of the *set* of configurations selection ran over and not of any one candidate.
+
+Three choices in it that are load-bearing:
+
+- **Alignment is by date intersection, not by position.** `PBOCalculator.calculate` aligns positionally
+  and trusts its caller to have intersected first; `PBOCalculator.evaluate` does the intersection itself
+  before calling it. Two eight-day series differing by one holiday share seven dates, and a positional
+  count would report eight aligned observations and then compare day seven against day eight — CSCV's
+  entire output is a ranking of in-sample against out-of-sample halves of exactly the same days.
+- **Candidates are keyed by `config_hash`.** A round that retried one variant stores two packets, and
+  counting them as two strategies would let the precondition pass on a comparison of a configuration
+  against itself — which, per RQ-3 below, scores as fully overfit.
+- **Nothing is trimmed.** Five aligned observations are reported as five and refused, not quietly cut to
+  four. Dropping the oldest or the newest until the count divides is a choice about which part of the
+  record to ignore, and it moves every fold.
+
+`CSCVReadiness` deliberately carries no `pbo` field: measuring readiness and computing the statistic are
+different acts and only the first is a wiring question.
+
+**Why the input hash had to move even though no verdict did.** `gate_input_hash` digests the whole
+`Evidence`, warnings included, so a verdict reached with a measured DSR and a named CSCV reason now hashes
+differently from one reached with two silent `None`s.
+`test_a_verdict_reached_with_a_deflated_sharpe_hashes_differently_than_one_reached_without` pins it. Both
+reduce to `NOT_EVALUATED`; they are different states of knowledge and must not be confusable when somebody
+asks in six months why this candidate did not advance.
+
+### RQ-3 — the PBO figure itself is still not computed, and wiring it at two strategies would have failed candidates on a tie — **recorded**
+
+This is the finding that was going to be a third fix and became a recorded decision on a measurement.
+
+`PBOCalculator.calculate` is as pure and as callable as `DSRCalculator.calculate`, and the reason nothing
+calls it is not the arithmetic. Measured, on two eight-observation series at the partition count this
+repository declares (`PBO_PARTITION_COUNT = 2`, which is `ExperimentStatistician.__init__`'s and
+`research_pipeline.build_defender`'s own default):
+
+| comparison | logits | `pbo` |
+| --- | --- | --- |
+| two **identical** series | `(0.0, 0.0)` | **1.0** |
+| two **different** series | `(-ln 2, -ln 2)` | **1.0** |
+| four series | — | `0.0` |
+
+CSCV counts the folds whose logit is `<= 0`, so with two strategies there are three outcomes per fold —
+ahead, behind, level — and **level counts as overfit**. `engine.PBO_REJECT_ABOVE` is `0.5` and `_g2`'s
+test is a strict `>`, so either two-strategy result **FAILs G2 outright**.
+
+A statistic that rejects a candidate on the shape of the comparison rather than on its overfitting is not
+a correction. Wiring CSCV over one round's two variants would have produced a gate that looked rigorous
+and was arithmetic on a coin flip — worse than the honest `NOT_EVALUATED` it replaced, because a FAIL
+reads as a finding.
+
+**What is open, and it is a research decision, not a defect.** Two questions, both for a human:
+
+1. **Which set did selection run over?** CSCV's statistic is a property of the set of configurations the
+   selection was performed across. This round's variants, the family's whole history, or something in
+   between — nobody in this repository has decided, and the answer changes what the number means.
+2. **At what partition count?** `PBOCalculator` refuses anything odd or below two; the declared default is
+   two, which is the case measured above. A higher count needs more observations than the rig's five.
+
+`test_the_two_strategy_statistic_condemns_a_tie` is what makes this a recorded measurement rather than an
+opinion, and `CSCVReadiness.note` says the same thing where a human will actually read it: on the
+computable branch it states that the preconditions hold, that the figure was not computed anyway, and why
+— a silent `None` there would read as "nothing to measure", which is the opposite of the truth.
+
+### Not checked by this role
+
+Named because a reader should know the shape of the hole, not so it reads as covered:
+
+- **Everything is offline, and the series is five days long.** Every figure in this section comes from
+  `tests/test_runtime_integration`'s rig with the two credentialed seams scripted. Nothing here has seen a
+  real WorldQuant PnL series, and five observations is three above the Deflated Sharpe's floor and two
+  short of what CSCV needs at the declared partition count. The DSR of `0.998` measured above is arithmetic
+  on a fixture, not a research result.
+- **Whether the Sharpe the platform reports is the Sharpe the platform means.** `_summary_row` identifies
+  the whole-period row structurally and `metrics_from_packet` maps its columns by name. Nothing here checks
+  that the mapped figure matches what BRAIN displays for the same alpha, because that needs the live
+  platform.
+- **The three statistics in `_g2` and `_g3` that are still `None` on every run.** Cross-region consistency,
+  fleet correlation and crowding were read and left alone. Each is a genuine gap with a different owner —
+  cross-region needs a second region simulated, fleet correlation needs the fleet, crowding never fails a
+  gate by design (U-16) — and none was traced to an input the way the DSR was.
+- **The gate thresholds themselves.** Whether `PBO_REJECT_ABOVE = 0.5`, `MINIMUM_TRIALS_FOR_DEFLATION = 2`
+  and the ladder's `0.85×` are the right numbers is untouched here. This role measured whether the
+  statistics are consulted, not whether the cut-offs are well chosen.
+- **The ladder and the sub-universe path.** G1's grading and G2's sub-universe and robustness reports were
+  read for how they reach `_reduce` and not driven. A candidate that grades differently under a sub-universe
+  is not covered by anything in this section.
+- **`_governance`'s other seats.** `ExperimentStatistician` was driven because it was the seat that
+  contradicted the gate. The rest of the council's binding seats were read in role 3's isolation work and
+  not re-examined for whether the figures *they* report are measured or defaulted.
+- **Whether five observations is the rig's choice or the pipeline's.** The rig stores five because its
+  fixture record set has five rows. Whether a real run's packet would carry the full simulation window was
+  not measured, and it is the single fact that decides whether RQ-3's second question is even live.
+
