@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-04T23:46:04.506767+00:00",
+  "generated_at": "2026-09-05T00:30:06.029955+00:00",
   "quick": false,
   "interpreter": "/home/ratan/miniconda3/envs/quant/bin/python3",
   "all_ok": true,
@@ -12,7 +12,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.000313,
+      "duration_seconds": 0.000319,
       "ok": true,
       "reason": "19 B8 modules, all named",
       "detail": {
@@ -31,7 +31,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.002127,
+      "duration_seconds": 0.002683,
       "ok": true,
       "reason": "11 files, digest matches",
       "detail": {
@@ -50,7 +50,7 @@
       "passed": 0,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 0.003981,
+      "duration_seconds": 0.007042,
       "ok": true,
       "reason": "0 added, 0 B8 modules modified",
       "detail": {
@@ -75,11 +75,11 @@
       "passed": 18,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 1.814325,
+      "duration_seconds": 1.832208,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "18 passed in 1.20s"
+        "summary": "18 passed in 1.21s"
       }
     },
     {
@@ -114,11 +114,11 @@
       "passed": 1277,
       "failed": 0,
       "warnings": 0,
-      "duration_seconds": 10.547052,
+      "duration_seconds": 10.3825,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "1277 passed in 9.82s"
+        "summary": "1277 passed in 9.66s"
       }
     },
     {
@@ -131,14 +131,14 @@
         "-q"
       ],
       "returncode": 0,
-      "passed": 5011,
+      "passed": 5014,
       "failed": 0,
       "warnings": 5,
-      "duration_seconds": 207.429747,
+      "duration_seconds": 202.899903,
       "ok": true,
       "reason": "ok",
       "detail": {
-        "summary": "5011 passed, 1 skipped, 5 warnings in 206.25s"
+        "summary": "5014 passed, 1 skipped, 5 warnings in 201.73s"
       }
     }
   ]
