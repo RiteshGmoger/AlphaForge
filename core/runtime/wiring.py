@@ -928,6 +928,10 @@ class StartupOutcome:
     fields: Any
     commands_enabled: bool
     fields_healthy: bool
+    #: `capability_wall.capability_note()`, carried because the wall's guarantee is an
+    #: *import*: reporting the note is how a reader can tell the import happened. Empty only
+    #: on a `StartupOutcome` assembled by something other than :func:`start`.
+    capabilities: str = ""
 
     @property
     def healthy(self) -> bool:
@@ -940,6 +944,7 @@ class StartupOutcome:
             "commands_enabled": self.commands_enabled,
             "fields_healthy": self.fields_healthy,
             "healthy": self.healthy,
+            "capabilities": self.capabilities,
             "readmodels": dict(self.readmodels),
             "fields": {
                 "schema_version": getattr(report, "schema_version", None),
@@ -964,14 +969,26 @@ def start(
     require_healthy: bool = True,
     on_event: Callable[[str, Mapping[str, Any]], None] | None = None,
 ) -> StartupOutcome:
-    """Run B8's read-model startup and B6's field reconciliation, in that order.
+    """Validate B8's capability wall, then run B8's read-model startup and B6's field
+    reconciliation, in that order.
 
-    B8 first, and the order is not arbitrary. `readmodel_ledger.startup` replays a bounded
-    window and raises when the fold is not a function of its log — a determinism failure (I6),
-    and the most fundamental refusal this process can hit. Reconciling B6's snapshots inside a
-    process whose read models do not reproduce would be work done under an assumption that has
-    already failed. Its own docstring puts the same rule the other way round: *"Commands stay
-    off until this returns."*
+    **The wall first, because it is the only one of the three that can refuse before any state is
+    read.** `core/ai_interface/capability_wall.py` states its own contract as "these run at
+    import; a failure prevents startup (§24 step 12)" — five assertions over the tool catalogue,
+    checked while the module loads. The assertions were real and the sentence was not: nothing on
+    the automated path imported the module, so the only thing that ever ran them was
+    `tests/test_b8_ai_interface.py`. A wall whose validation runs in the test suite and not in the
+    process is the exact failure §5.9 describes — "a capability that exists but is unused passes
+    every test until the day someone calls it" — one level up, applied to the wall itself. The
+    import below is the whole fix; `CapabilityWallBreached` propagates rather than being folded
+    into `healthy`, because a breached wall is not a condition an operator overrides.
+
+    B8 next, and the order of the remaining two is not arbitrary. `readmodel_ledger.startup`
+    replays a bounded window and raises when the fold is not a function of its log — a determinism
+    failure (I6), and the most fundamental refusal this process can hit. Reconciling B6's
+    snapshots inside a process whose read models do not reproduce would be work done under an
+    assumption that has already failed. Its own docstring puts the same rule the other way round:
+    *"Commands stay off until this returns."*
 
     ``require_healthy`` is on by default and raises `StartupRefused`. A closed snapshot is not
     unhealthy — `StartupReport.healthy` already draws that line, calling a crash-closed
@@ -980,9 +997,11 @@ def start(
     for. Passing ``False`` gets the outcome back to inspect, which is what a status panel wants
     and what an operator deciding whether to override needs.
     """
+    from ..ai_interface.capability_wall import capability_note
     from ..fields.service import startup_reconcile
     from ..readmodels import readmodel_ledger
 
+    capabilities = capability_note()
     when = str(updated_at or _utc_now())
     readmodels = readmodel_ledger.startup(runtime.b8, updated_at=when, enforce=enforce)
     fields_report = startup_reconcile(
@@ -997,6 +1016,7 @@ def start(
         fields=fields_report,
         commands_enabled=bool(readmodels.get("commands_enabled")),
         fields_healthy=bool(getattr(fields_report, "healthy", False)),
+        capabilities=capabilities,
     )
     if require_healthy and not outcome.healthy:
         raise StartupRefused(

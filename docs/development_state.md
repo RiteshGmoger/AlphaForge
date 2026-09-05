@@ -93,15 +93,16 @@ actions interrupt → final result.** Nobody should have to operate B0–B8 by h
 - Do not begin another architecture-ideation cycle. This is the final completion pass.
 - One gateway in the configured provider set is known to be down. It is not a defect to chase.
 
-**Phases closed:** 0 (state recovery) · 2 (dependency graph) · 5–7's automation and the six
-stopping states · 8 (provider audit) · 9 (security, measured at the composed layer) · 12–16 ·
-11's first item (below).
+**Phases closed:** 0 (state recovery) · 2 (dependency graph) · 3 (all six reviewer roles) ·
+4 (the salvage pass, below) · 5–7's automation and the six stopping states · 8 (provider audit) ·
+9 (security, measured at the composed layer) · 12–16 · 11's first item (below).
 
 **Phases remaining:** the tail of 1 — read and reconcile the whole B0–B8 doc set,
 `AGENTS.md`, `docs/FOUNDATION.md`, `docs/system_architecture.md`,
 `docs/UI_DESIGN_SPECIFICATION.md`, every `B*_EXPANDED.md` and `B*_RESULTS.md`, and the remaining
 ~2,200 lines of `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`, recording every doc-vs-code
-discrepancy · the rest of 3's reviewer roles · 4's salvage-and-redesign rule · 10 crash/recovery
+discrepancy · 5–7's remaining manual-step automation and the bounded advisory workers that
+preserve disagreement · 10 crash/recovery
 at the boundaries not yet covered (a crash after packets exist but before assessment, a crash
 after gate rows are written, an unobserved outcome reaching quarantine through a real run, two
 processes over one store) · the rest of 11's research-quality audit · 17 the human-only checklist
@@ -111,6 +112,43 @@ REAL RESEARCH / READY WITH EXPLICIT LIMITATIONS / NOT READY.
 **The largest gap, and it is not a defect to fix quietly:** nothing has run against the live
 WorldQuant platform. Every end-to-end figure in this repository comes from the integration rig
 with the two credentialed seams scripted. Phase 18's verdict has to say so.
+
+### What Phase 4's salvage pass found, and the one thing it fixed twice
+
+Phase 4 asked which modules the automated path never reaches, and whether any of them is a
+capability the system needs. Measured by import reachability over eager and lazy edges — which
+over-counts and never under-counts, so anything it calls unreachable is unreachable for certain —
+**100 of 339 modules under `core/` had no importer on the automated path**, 19,999 lines with no
+caller. Two were salvaged, and both were fixed because they stated a guarantee that was false.
+
+`core/ai_interface/capability_wall.py` asserts at import time that no capability is executable and
+that `APPROVE_FINAL_SUBMISSION` is not a tool; its docstring said a failure prevents startup, and
+the only thing that had ever imported it was a test. `core/runtime/wiring.py:start` now imports it
+before `readmodel_ledger.startup` writes any row, and `StartupOutcome.capabilities` carries the
+wall's own computed note rather than a caller-set boolean. Second, B1's six mandatory OS tests were
+never pre-checked although three are computable from `Metrics` already in hand:
+`core/runtime/handoff.py:os_prechecks` renders all six, naming `NOT_EVALUATED` and what each
+unmeasurable one would need, and both `Handoff` and `CandidateReport` carry `os_prechecks` and
+`os_would_fail` as tuples of test names with no aggregate verdict anywhere — I8 forbids local
+evidence promoting itself, and `refuse_an_os_result` exists for anything tempted to add one.
+
+Then a whole-run test found that the wired battery measured nothing.
+`controller.py:_report_for` was passing `mapping.metrics`, the `MetricsMapping` wrapper, where
+`build_battery` wanted `mapping.evidence.metrics`; `build_battery` reads its three figures off
+whatever it is handed, so all six pre-checks returned `NotEvaluated` on a run whose Sharpe was
+2.41 — a wired battery reading blanks, which is worse than an unwired one because it looks like a
+finished measurement. No unit test over `os_prechecks` could have seen it. Evidence:
+`tests/test_runtime_salvage.py`, 22 tests, each proven load-bearing by a reverted mutation.
+
+**What it did not do:** 93 modules still have no caller and the pass records a disposition and a
+reason for each rather than wiring them — four wait on a platform observation that only Phase 17
+can produce, `core/ai_interface/authorization.py`'s 32-row table was *measured* as correct to be
+uncalled because the sweep-round row is enforced on the path by `core/sweep/authorisation.py`, and
+seven modules are an interactive-assistant surface that "do not create features to increase code
+size" makes a deliberate boundary. The full disposition table is
+`docs/REVIEW_PASSES.md`'s Phase 4 section. Only `os_battery` gained a caller; five other
+`core/tracking/` modules became *importable* and stayed uncalled, which is recorded as an
+over-count of the instrument, not as five salvages.
 
 ### What Phase 11's first item found, and what it did about it
 
@@ -661,7 +699,7 @@ Implementation and automated verification are complete for the B8 code scope, an
 acceptance bar is machine-checked rather than asserted. Full results, every recorded
 deviation and every open item: **`docs/backend/B8_RESULTS.md`**.
 
-Current real numbers, measured 2026-09-06: full repository `5086 passed, 1 skipped, 5
+Current real numbers, measured 2026-09-06: full repository `5108 passed, 1 skipped, 5
 pre-existing warnings` in 216.52s; the focused B8 pack (19 modules, including the gate's own
 tests) `1283 passed`; the expanded pair (`tests/test_b8_spec_cases.py` +
 `tests/test_b8_determinism_and_boundaries.py`) `18 passed`; B7's packs unchanged at `1591` and

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-05T19:10:55.225890+00:00",
+  "generated_at": "2026-09-05T20:37:13.837644+00:00",
   "documents": [
     "AGENTS.md",
     "CLAUDE.md",
@@ -62,17 +62,17 @@
     "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md": "Status: architecture proposal for work after the current B0-B8 program is complete."
   },
   "counts": {
-    "path": 1439,
-    "claims": 4183,
-    "dir": 198,
+    "path": 1490,
+    "claims": 4269,
+    "dir": 209,
     "flag": 28,
-    "constant": 1001,
-    "call": 176,
-    "class_member": 108,
+    "constant": 1005,
+    "call": 180,
+    "class_member": 115,
     "table": 88,
     "dotted_call": 24,
     "test_id": 1109,
-    "module": 12
+    "module": 21
   },
   "max_unresolved": 127,
   "unresolved": [
@@ -939,28 +939,28 @@
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1103,
+      "line": 1141,
       "token": "BUILD.md",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1177,
+      "line": 1215,
       "token": "ace_lib.py",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1279,
+      "line": 1317,
       "token": "tests/_probe_worldquant_capability.py",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1517,
+      "line": 1555,
       "token": "generation_two/BUILD.md",
       "kind": "path",
       "detail": "no such file"

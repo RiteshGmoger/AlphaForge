@@ -346,6 +346,15 @@ class CandidateReport:
     #: §9.6's tag checklist, as ``key: instruction``. The procedure a human performs in the
     #: platform's own UI; nothing here is ticked, and ticking one needs the name of whoever did it.
     human_steps: tuple[str, ...] = ()
+    #: §4.4's pre-checks over B1's six **mandatory** OS tests, all six of them, including the three
+    #: no local simulation can measure. Pre-checks and not results (I8): the platform runs the
+    #: battery, and a tuple that held only the measured three would read as a complete one.
+    os_prechecks: tuple[str, ...] = ()
+    #: The mandatory OS tests whose local pre-check would fail. Conditional by construction —
+    #: `OSPreCheck.would_fail` means "if the platform measures what this run measured" — and empty
+    #: both when none would fail and when none could be measured, which is why `os_prechecks`
+    #: carries the reasons and this field is never read on its own.
+    os_would_fail: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not str(self.candidate_id).strip():
@@ -412,6 +421,8 @@ class CandidateReport:
             "notes": list(self.notes),
             "submission_gaps": list(self.submission_gaps),
             "human_steps": list(self.human_steps),
+            "os_prechecks": list(self.os_prechecks),
+            "os_would_fail": list(self.os_would_fail),
             "qualified": self.qualified,
             "failed_gates": list(self.failed_gates),
             "unevaluated_gates": list(self.unevaluated_gates),

@@ -565,6 +565,23 @@ def _candidate_lines(result: RunResult) -> list[str]:
         if item.submission_gaps:
             lines.append(f"    submission board — {len(item.submission_gaps)} gap(s) to close:")
             lines.extend(f"      - {gap}" for gap in item.submission_gaps)
+        if item.os_prechecks:
+            # The heading says pre-checks and names the platform as the decider, because the six
+            # lines under it look exactly like OS test results and are not (I8, §3.1). `would_fail`
+            # is printed first when non-empty: a person about to submit an alpha whose local Weight
+            # already breaches B1's OS limit should read that before the procedure.
+            if item.os_would_fail:
+                lines.append(
+                    "    B1's mandatory OS tests — pre-checks on local evidence, the platform"
+                    f" decides: {len(item.os_would_fail)} would fail"
+                    f" ({', '.join(item.os_would_fail)})"
+                )
+            else:
+                lines.append(
+                    "    B1's mandatory OS tests — pre-checks on local evidence, the platform"
+                    " decides; none of the measured ones would fail"
+                )
+            lines.extend(f"      - {line}" for line in item.os_prechecks)
         if item.human_steps:
             lines.append("    your steps, in the platform's own UI (§18; nothing here is ticked):")
             lines.extend(f"      {index}. {step}" for index, step in enumerate(item.human_steps, 1))
@@ -620,6 +637,7 @@ def render_dry_run(
             f"startup healthy: {startup.healthy}"
             f"  (commands_enabled={startup.commands_enabled},"
             f" fields_healthy={startup.fields_healthy})",
+            f"capability wall: {startup.capabilities or 'not validated'}",
             f"platform boundary: {report['platform_boundary']}"
             f"  submission handle: {report['submission_handle']}"
             f"  attempt ledger: {report['attempt_ledger_wired']}",

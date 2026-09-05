@@ -18,6 +18,11 @@ Findings are numbered per role (`D-n` for distributed systems, and so on). A fin
 **recorded**, with the reason it was not fixed. Nothing is silently repaired: the point of a
 review pass is the list, not the diff.
 
+Phase 4 — the salvage pass — is recorded here too, in the last section, under `SV-n`. It reads for a
+different failure from the six roles: not code that is wrong, but code that is right and has no
+caller. Its rule is the same one, and it applies more sharply, because a module with no importer
+cannot be found wrong by any test that exists.
+
 ## Role 1 — Distributed systems architect
 
 ### Surface read
@@ -1477,3 +1482,326 @@ Named because a reader should know the shape of the hole, not so it reads as cov
   fixture record set has five rows. Whether a real run's packet would carry the full simulation window was
   not measured, and it is the single fact that decides whether RQ-3's second question is even live.
 
+
+## Phase 4 — The salvage pass
+
+The six roles above read code for what it does wrong. This section reads for something a review
+cannot notice by reading one file at a time: code that is correct, is tested, and that nothing on the
+automated path ever calls. The rule Phase 4 was given is **GOOD CODE → salvage or redesign, do not
+reject**, and the reason it is a separate pass is that a green suite is exactly what this failure
+looks like from the inside. A module with no importer cannot be found wrong by any test that exists,
+because every test that exercises it is the only thing that exercises it.
+
+### What was measured, and how
+
+Import reachability from the automated path's own three entry points — `core/runtime/__main__.py`
+for the CLI, `gui/main_window.py` for the cockpit, `core/runtime/wiring.py` for the composition root
+— over the AST of every module under `core/` and `gui/`.
+
+Three things about the method, because each of them changes the answer:
+
+1. **Deferred imports count.** The runtime imports `core.fields`, `core.readmodels`,
+   `core.quartermaster`, `core.scouts`, `core.model_chain` and `core.credential_manager` inside
+   function bodies on purpose. An eager-only closure calls all six unreachable, which is false —
+   7,702 lines of `core/fields/` alone. So edges are classified `eager` (module level), `lazy`
+   (function body) and `type-only` (`if TYPE_CHECKING:`), and reachability is computed over eager +
+   lazy. That over-counts and never under-counts, which is the property that matters: anything this
+   measurement calls unreachable **is** unreachable.
+2. **`core/__init__.py`'s lazy edges are excluded.** It is a 51-line `__getattr__` shim over five
+   generation-one exports, and its whole purpose is to keep generation-one out of the graph until
+   somebody names one of the five. Counting its edges makes `research_pipeline`,
+   `research_orchestrator`, `crowding` and `mining/*` read as live, which is the opposite of what the
+   shim exists to say.
+3. **Package `__init__.py` files are reachable via their children.** An earlier count reported `core`,
+   `core.gates` and `core.defender` as orphans because the graph only held the exact dotted names in
+   each `import` statement. Every importable ancestor of every edge is added now.
+
+The measurement, at the state of the tree this pass began from:
+
+| | modules |
+|---|---|
+| loaded at startup (eager imports only) | 201 |
+| imported by some code path (eager + lazy) | 306 |
+| modules under `core/` | 339 |
+| **no importer on the automated path** | **100** |
+| — of those, referenced by a test | 52 |
+| — total lines with no caller | 19,999 |
+
+One correction worth recording, because it is the reason the method is written down rather than
+summarised: `grep -rn "from core.submission"` found no production importer of `core/submission/`
+while the reachability closure said reachable. Rather than believing either, the shortest import path
+was printed: `core.runtime.__main__ → core.runtime → core.runtime.handoff → core.submission`. The
+grep pattern had missed the *relative* import `from ..submission import …`. The closure was right.
+
+### The line that separates two findings from ninety-eight dispositions
+
+Being unwired is not by itself a defect. Most of the 100 are unwired because wiring them would need
+an input this system has no source for, or would be building a feature nobody asked for. Two were
+different: **each stated a guarantee that was false because it was unwired.** That is what makes them
+findings rather than dispositions, and it is the only test applied.
+
+#### SV-1 — the capability wall's import-time validation never ran at startup. **Fixed.**
+
+`core/ai_interface/capability_wall.py` ends in five assertions over the tool catalogue, under a
+comment that states its own contract: *"These run at import; a failure prevents startup (§24 step
+12)."* The assertions are real — they check that no capability is also denied, that
+`APPROVE_FINAL_SUBMISSION` is absent, that nothing in `NEVER_A_CAPABILITY` leaked in, and that no
+executable-shaped tool is held.
+
+They ran in `tests/test_b8_ai_interface.py` and nowhere else. The module's only other importers were
+`core/ai_interface/tool_router.py` and `core/ai_interface/proposal.py`, neither of which is on the
+automated path, and `core/ai_interface/__init__.py` deliberately re-exports only `permissions`,
+`tool_result` and `tools`. So the sentence "a failure prevents startup" described a process that
+never imported the module. §5.9's own words — *"a capability that exists but is unused passes every
+test until the day someone calls it"* — applied to the wall itself, one level up.
+
+The fix is an import, which is the whole point: importing the module **is** the validation.
+`core/runtime/wiring.py`'s `start()` now imports `capability_note` first, before either startup
+sequence, and carries the note it returns on `StartupOutcome.capabilities`.
+
+Three decisions inside that, each of which could have gone the wrong way:
+
+- **The wall is checked before anything reads state.** A breached wall means the tool catalogue
+  disagrees with B2's permission matrix. `readmodel_ledger.startup` replays and *writes rows*, so
+  running it first would be work done inside a process whose capability set is already wrong.
+- **`CapabilityWallBreached` propagates; it is not folded into `healthy`.** §24 step 12 says
+  *prevents*. `StartupOutcome.healthy` is a boolean an operator may reasonably decide to proceed
+  against; a capability set that contradicts the permission matrix is not one of those.
+- **What is recorded is the wall's own sentence, not a `wall_validated=True`.** A boolean set by the
+  caller is evidence of the caller's intention. `capability_note()` is computed inside
+  `capability_wall` from the catalogue the assertions just checked and names three counts, so the
+  startup line is a falsifiable statement about the catalogue. Its default is `""` rather than a
+  plausible sentence, because a `StartupOutcome` assembled by anything other than `start` has not
+  validated the wall and must not read as though it had.
+
+#### SV-2 — B1's six mandatory OS tests were never pre-checked. **Fixed.**
+
+`core/tracking/os_battery.py` implements §4.4: a pre-check of the six OS tests B1 marks **mandatory**
+— the tests that decide whether a submitted alpha survives on the platform. Three of the six read
+figures every run already holds: `Metrics.max_weight` against §4.2's mandatory-OS limit,
+`Metrics.sharpe` against `SHARPE_MIN[delay]`, and `Metrics.correlation` against `PROD_CORR_MAX`.
+
+Nothing on the automated path imported it. The whole of `core/tracking/` — seven modules, 1,913 lines
+— had no importer. And the module one stage earlier already had one: `core/runtime/handoff.py` exists
+because `core/submission/`'s board and checklist had the same problem, and its own docstring says so.
+So the state this pass found was that **`submission_handoff` printed a person the procedure for
+submitting an alpha while three computable pre-checks on that same alpha went unmeasured** — a
+`Weight` figure that would fail the platform's own mandatory gate, printed beside instructions for
+submitting it, with nothing saying so.
+
+`os_prechecks()` in `core/runtime/handoff.py` is the fix, called from `submission_handoff`, carried on
+`Handoff` and `CandidateReport` as `os_prechecks` / `os_would_fail`, and rendered by
+`core/runtime/__main__.py`'s `_candidate_lines`.
+
+**I8 is the whole design, and the naming is the contract.** Local evidence may never promote. So:
+`OSPreCheck.would_fail`, never `failed`. `OSBatteryReport` has no `passed`, no `submittable` and no
+aggregate verdict, and neither carrier added one — `os_would_fail` is a tuple of test names because
+"two mandatory pre-checks would fail" and "one would" are different positions for a person about to
+submit to be in. The rendered heading states both halves out loud — *"pre-checks on local evidence,
+the platform decides"* — because six lines reading `Weight: FAIL (observed 0.9, B1 requires 0.08)`
+are otherwise indistinguishable from the platform's own battery.
+
+**All six are reported, including the three that measured nothing.** `Bias` needs the account's
+submission history, `Checkpoint` needs a platform re-run at a later date, `MemoryUsage` needs a figure
+no local simulation produces. Rendering only the three that *are* computable would delete them, and a
+reader counting three lines under a heading that says six would draw the one conclusion §4.4 exists to
+prevent. `memory_gb` is threaded through the whole call chain despite having no local source for the
+same reason: `precheck_memory(None)` is the `NotEvaluated` that names its own prerequisite, and a
+caller that acquires a figure later passes it here rather than reimplementing U-3's skip note.
+
+**The battery is computed after the board and only on the success path.** A candidate whose board
+refused to build is one whose figures a reader should not be reading past; pairing "the board refused"
+with three green pre-checks invites exactly the wrong conclusion. It is computed independently of the
+ladder — `build_battery` reads `Metrics`, not the ladder — so the two halves fail separately and say
+which failed. An empty battery is paired with a note naming §4.4, because `()` renders identically to
+a clean one.
+
+**The delay is read off `mapping.evidence`, not `self.request`.** `SHARPE_MIN` is `{0: 2.0, 1: 1.25}`
+and a swept variant carries its own delay. Reading the request would pre-check the variant against the
+wrong threshold and say nothing about having done so.
+
+##### SV-2a — the wired battery measured nothing, and only a whole run could see it. **Fixed.**
+
+Recorded separately because it is the more useful half of SV-2, and because it was **measured, not
+predicted**. Every unit assertion over `os_prechecks()` passed against a real `Metrics`. Then one run
+was driven through `tests/test_runtime_autonomy`'s rig and the six pre-checks came back:
+
+```
+ISSharpe: NOT_EVALUATED — the IS Sharpe was not measured; it needs metrics.sharpe
+```
+
+on a run whose `Metrics(sharpe=2.41, …)` was sitting in the same object. `core/runtime/controller.py`
+has two things in scope one character apart: `mapping.metrics` is the `MetricsMapping`, whose own
+attributes are `unmapped` and `not_evaluated`, and `mapping.evidence.metrics` is the `Metrics` the gate
+chain was evaluated against. `build_battery` reads its three figures off whatever it is handed and
+returns `NotEvaluated` for anything absent — so handing it the wrapper produced six well-formed
+pre-checks that had measured nothing.
+
+**A wired battery reading blanks is worse than an unwired one**, because it looks like a finished
+measurement. The fix reads `figures = mapping.evidence.metrics`, off the same object as the delay, so
+the two cannot be paired across candidates. The lesson is the test: no assertion over `os_prechecks()`
+in isolation could have caught this, and the test that does is
+`test_one_real_run_pre_checks_the_sharpe_it_measured_and_not_six_blanks` — which asserts a *figure*
+arrives, not that a field is populated.
+
+### Tests, and the proof they are load-bearing
+
+`tests/test_runtime_salvage.py` — 22 tests, all new, no skips. Each one is written to fail if the
+wiring is removed, which is the only property that matters here: the code was already correct, and
+correct-and-uncalled is the state these tests exist to prevent returning to.
+
+Eight mutations were applied one at a time, each reverted before the next. Every one fails the test
+named beside it:
+
+| mutation | test that must fail |
+|---|---|
+| remove `capability_note`'s import from `start()` | `test_the_startup_sequence_imports_the_module_that_asserts_the_wall` |
+| compute the note, then drop it (`capabilities = ''`) | `test_the_startup_report_states_the_wall_on_a_real_boot` |
+| print `startup.capabilities` without the `or 'not validated'` branch | `test_the_dry_run_prints_the_wall_or_says_it_was_not_validated` |
+| render only `check.measurable` pre-checks | `test_all_six_mandatory_os_tests_are_pre_checked_including_the_three_that_measure_nothing` |
+| `delay=self.request.delay` | `test_the_controller_pre_checks_the_delay_the_gates_used_and_not_the_requests` |
+| `metrics=metrics` — the `MetricsMapping` — instead of `figures` | `test_one_real_run_pre_checks_the_sharpe_it_measured_and_not_six_blanks` |
+| drop `os_prechecks=` / `os_would_fail=` from `CandidateReport` | `test_the_run_that_produced_a_board_produced_a_battery_beside_it` |
+| suppress the note an empty battery carries | `test_a_battery_that_could_not_be_built_is_a_note_and_not_six_silent_passes` |
+
+Two of the eight are worth naming as the ones a weaker test set would have missed: the third proves the
+`or 'not validated'` branch is load-bearing rather than defensive, and the sixth is SV-2a's own
+regression — it passes every unit test in the module and fails only the end-to-end one.
+
+### What the two salvages moved
+
+Re-measured after the change, with the same probe:
+
+| | before | after |
+|---|---|---|
+| no importer on the automated path | 100 | 93 |
+| — referenced by a test | 52 | 49 |
+| — lines with no caller | 19,999 | 18,035 |
+
+Seven modules and 1,964 lines crossed over. **One statement about that number, because the
+measurement over-counts by construction:** importing `core.tracking.os_battery` pulls
+`core/tracking/__init__.py`, which eagerly re-exports `decay` and `post_submission`. Those two are now
+*reachable* and still *uncalled*. Exactly one module in that package gained a caller — `os_battery` —
+and `core/tracking/tracking_ledger.py` remains an orphan because the package's `__init__` deliberately
+does not re-export it. Reachability is the wrong instrument for measuring salvage, and this row is the
+proof of it; it is quoted here as the change in the metric, not as seven salvages.
+
+### The remaining 93: a disposition each, and the reason
+
+Being unwired is a defect only when it makes a stated guarantee false. These are grouped by *why* each
+group is unwired, because the reason is what decides whether the group is a hole or a boundary. Nothing
+below is a promise to wire anything.
+
+**Needs a platform observation this system cannot produce.** There is no `submit()` anywhere in B8, by
+design (§9.6, §18). An automated run therefore never holds a platform outcome, which is the only input
+these take.
+
+- `core/tracking/tracking_ledger.py` (182) — writes rows about a submitted alpha's life on the
+  platform. Its own package refuses to re-export it.
+- `core/tracking/post_submission.py`, `core/tracking/decay.py` — reachable since SV-2, still uncalled.
+  `decay` compares an IS→OS ratio against B5's empirical prior, and there is no OS figure locally.
+- `core/submission/submission_ledger.py` (297) — writes an approval. Approval is human-only and
+  permanently inert (§11.3), and no automated path holds a human identity to write into the row.
+- `core/tracking/`'s decommission causes — retiring an alpha needs the alpha to be live.
+
+Phase 17's human-only checklist is where these get their entry point. They are recorded as a boundary,
+not a gap: wiring any of them would require this system to manufacture the observation, which is the
+one thing I8 forbids.
+
+**Correct to be uncalled, because the thing it guards is already enforced elsewhere.** This group is
+the one worth checking rather than assuming, and one of them was checked.
+
+- `core/ai_interface/authorization.py` (245) — a 32-row `AUTHORITY` table. It reads like a hole: an
+  authorisation table nothing consults. Measured, it is not. §18's sweep-round row is enforced on the
+  automated path by `core/sweep/authorisation.py` and `sweep_ledger.authorise`, which take an
+  `authorised_by`, a reason and a transaction; `require_audited` sits behind `ai_ledger.audit_override`,
+  which is the assistant's path and not the run's. The table is the *assistant surface's* copy of a
+  rule the run enforces at the store. **Recorded as correct, not as a defect.**
+- `core/ai_interface/tool_router.py` (240), `core/ai_interface/proposal.py` (217) — the two importers of
+  `capability_wall` before SV-1. They stay uncalled for the reason in the next group; the wall does not
+  need them now that `start()` imports it directly.
+
+**An interactive research-assistant surface, which is a different product from START → FINAL RESULT.**
+
+`core/ai_interface/{agent, ai_ledger, citation_validator, context_builder, proposal, query_engine,
+tool_router}` — 1,896 lines — compose a conversational assistant: a query engine, a context builder, a
+citation validator, a proposal path and an audit ledger. Wiring them into the automated path would not
+complete the target UX; it would build a second one. **"Do not create features simply to increase code
+size"** is the standing instruction that decides this, and it decides it against wiring. Recorded as a
+deliberate boundary with the surface named, so a later reader knows it is a choice and not an oversight.
+
+**Superseded by generation two, and kept behind a shim that says so.** `core/__init__.py` is a 51-line
+`__getattr__` over eleven names from five legacy modules — `TemplateGenerator`, `SimulatorTester` and
+its two settings types, `EnhancedTemplateGeneratorV3`, `ResearchPipeline` and its two outcome types,
+`ResearchOrchestrator` and its two report types. Nothing on the automated path names any of the eleven,
+which is why excluding the shim's lazy edges is the correct measurement rather than a convenient one.
+
+The right-hand column is **a reading and not a measurement**: no test asserts that a generation-two
+module computes what its generation-one counterpart computed, and this pass did not compare them. What
+*is* measured is the left two columns and the absence of any importer.
+
+| generation-one | lines | successor named (inferred) |
+|---|---|---|
+| `core/template_validator.py` | 1,884 | B6's `core/fields/` and B7's `core/simulation/` validators |
+| `core/simulator_tester.py` | 1,166 | B7's `core/simulation/` |
+| `core/template_generator.py` | 961 | `core/runtime/proposer.py` |
+| `core/fast_expr_ast.py`, `core/expression_compiler.py` | 1,372 | B7's `core/simulation/` expression path |
+| `core/research_pipeline.py` | 774 | `core/runtime/controller.py` |
+| `core/orchestration/research_orchestrator.py` | 764 | `core/runtime/controller.py` |
+| `core/algorithmic_template_generator.py`, `core/enhanced_template_generator_v3.py` | 956 | `core/runtime/proposer.py` |
+| `core/mining/*` | 977 | the controller's round loop; `core/sweep/` |
+| `core/utils/*`, `core/recorder/*` | 793 | B4's job store; B8's `core/b8_store.py` |
+| `core/crowding/crowding_estimator.py` | 329 | G3's crowding input (never fails a gate, U-16) |
+| `core/multiple_testing/budget_tracker.py` | 140 | `core/governance/budget_reservation.py` + B7's attempt ledger |
+| `core/simulation_counter.py` | 197 | `core/quartermaster/` |
+| `core/entities/{audit,evidence,…}.py` — 11 files, 2 lines each | 22 | `core/entities/models.py` |
+
+**Do not delete.** The standing instruction is that authoritative history is not removed because it is
+old, and generation-one is the record of what this system tried before. The shim is the correct
+mechanism: it keeps 12,000-odd lines out of the import graph without pretending they never existed.
+
+**The numbered advisory modules — Phases 5–7's subject, not Phase 4's.** Roughly twenty-five modules
+whose docstrings open `Module N.M`: `core/judge/judge_ai.py` (369), `core/critic/critic_ai.py` (110),
+`core/skeptic/skeptic_ai.py` (80), `core/planner/planner_ai.py` (97),
+`core/explainer/explainer_ai.py` (220), `core/portfolio/portfolio_manager_ai.py` (83),
+`core/ensemble/second_opinion.py` (181), `core/calibration/confidence_calibration.py` (326),
+`core/digest/digest_generator.py` (135), `core/alerts/alert_system.py` (140),
+`core/scheduling/slot_budget_negotiator.py` (125), `core/retirement/alpha_retirement_policy.py` (307,
+which consumes modules 3.4 and 2.12's outputs — themselves unwired), `core/leakage/leakage_detector.py`
+(182), `core/region_advisor/region_universe_advisor.py` (225), `core/papers/paper_ingestion.py` (201),
+`core/sleep_mode/sleep_mode.py` (193), `core/plugins/plugin_system.py` (161),
+`core/experiments/prompt_ab_testing.py` (161), and others.
+
+These are advisory by construction — none of them binds a gate — and the question of which ones the
+automated path should consult, in parallel, without collapsing their disagreement into a single
+confident answer, is exactly what Phase 5–7 was given. `core/ensemble/second_opinion.py` is the
+disagreement-preserving mechanism and is itself uncalled. Deciding them here would pre-empt that phase
+with a worse answer, so they are listed and left.
+
+**Two that refuse for a reason a human owns.**
+
+- `core/strategy/submission_day_planner.py` — refuses without a timezone rule. Which timezone the
+  platform's submission day is measured in is an **open contract question** (U-6 / E-32), not a defect.
+- `core/strategy/pyramid_strategist.py` — needs live daily multipliers, for which the runtime has no
+  read. `core/strategy/strategy_ledger.py` (203) writes rows for both.
+
+### Not checked by this pass
+
+Named so a reader knows the shape of the hole rather than reading it as covered:
+
+- **`gui/` was an entry point, not a subject.** The three entry points include `gui/main_window.py`, so
+  anything only the cockpit reaches counts as reachable. Whether every panel the cockpit *can* open is
+  wired to real runtime state is `docs/UI_DESIGN_SPECIFICATION.md`'s question and role 5's, not this
+  pass's.
+- **Reachable is not called.** The instrument is the import graph. A module imported at startup and
+  invoked by nothing reads as reachable here, and the `decay` / `post_submission` row above is a
+  measured instance of that over-count. This pass found two false guarantees; it did not prove there
+  are no others among the 306 reachable modules.
+- **No orphan was read for correctness.** The salvage rule presumes the code is good. `os_battery` and
+  `capability_wall` were read closely because they were being wired; the other 91 were read for their
+  first docstring paragraph and their test count. A latent defect in any of them is not excluded by
+  anything in this section.
+- **The line counts are physical lines.** Blank lines and docstrings included, which for this codebase
+  is a large fraction. "18,035 lines with no caller" is a size, not a complexity estimate.
+- **Whether any of the 93 *should* be deleted.** Not asked and not answered. The standing instruction
+  is that authoritative history is not removed for being old, and nothing here recommends removal.

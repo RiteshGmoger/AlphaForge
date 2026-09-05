@@ -1523,9 +1523,33 @@ class Controller:
         the surface because `build_board` needs the `LadderReport` and refuses to invent an empty one,
         and the report is in hand at exactly this point and nowhere later. Neither field decides
         anything: `qualified` reads the gate rows, as it always did.
+
+        ``os_prechecks`` is the same argument one stage later, for `core/tracking/os_battery.py`.
+        §4.4 pre-checks B1's six **mandatory** OS tests and three of them read `Metrics.max_weight`,
+        `Metrics.sharpe` against `SHARPE_MIN[delay]` and `Metrics.correlation` — all three already in
+        hand here, and previously measured by nothing. It decides nothing either, and its naming is
+        why: a pre-check is not an OS test result (I8), so `os_would_fail` is conditional and there is
+        no aggregate verdict anywhere on the path from `build_battery` to `RunResult`.
+
+        The battery reads ``figures`` and not ``metrics``, and the two are one attribute apart:
+        ``metrics`` is the `MetricsMapping`, whose own attributes are `unmapped` and
+        `not_evaluated`, while the `Metrics` the gates were evaluated against is
+        ``mapping.evidence.metrics``. `build_battery` reads its three figures off whatever it is
+        handed and returns `NotEvaluated` for anything absent, so handing it the wrapper produced
+        six well-formed pre-checks that had measured nothing — a wired battery reading blanks,
+        which is worse than an unwired one because it looks like a finished measurement. Both come
+        off ``mapping.evidence`` now, so the figures and the delay cannot be paired across
+        candidates.
         """
         ladder: LadderReport | None = result.ladder
         metrics = getattr(mapping, "metrics", None)
+        #: The `Metrics` the gate chain was actually evaluated against, for B1's OS pre-checks.
+        #: Not `metrics` above: that is the `MetricsMapping`, whose own attributes are `unmapped`
+        #: and `not_evaluated`, and `build_battery` reads `sharpe`/`correlation`/`max_weight` off
+        #: whatever it is handed — so passing the wrapper returns six `NotEvaluated`s that look
+        #: exactly like an alpha nobody measured. Read off `mapping.evidence` so the figures and
+        #: the delay below come from one object and cannot be paired across candidates.
+        figures = getattr(getattr(mapping, "evidence", None), "metrics", None)
         config = self._configs.get(packet.config_hash)
         rows = gate_outcomes(result.evaluations)
         cleared = bool(rows) and all(row.verdict == "PASS" for row in rows)
@@ -1546,6 +1570,11 @@ class Controller:
                 ref.name for ref in packet.record_sets if ref.availability is RecordSetAvailability.AVAILABLE
             ],
             rationale=self.request.economic_rationale or None,
+            metrics=figures,
+            # The delay `evaluate_gates` was given, not `request.delay`: a swept candidate may carry
+            # its own, and `SHARPE_MIN` is indexed by delay, so reading the request here would
+            # pre-check the variant against the wrong threshold and say nothing about having done so.
+            delay=getattr(getattr(mapping, "evidence", None), "delay", None),
         )
         return CandidateReport(
             candidate_id=result.candidate_id,
@@ -1573,6 +1602,8 @@ class Controller:
             notes=tuple(judgement.reasons),
             submission_gaps=() if handoff is None else handoff.gaps,
             human_steps=() if handoff is None else handoff.steps,
+            os_prechecks=() if handoff is None else handoff.os_prechecks,
+            os_would_fail=() if handoff is None else handoff.os_would_fail,
         )
 
     # -- the round-level judgement, which decides whether there is another round
