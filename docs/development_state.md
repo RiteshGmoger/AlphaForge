@@ -99,10 +99,11 @@ and the bounded advisory workers — below) · 8 (provider audit) ·
 9 (security, measured at the composed layer) · 12–16 · 11's first item (below).
 
 **Phases remaining:** the tail of 1 — read and reconcile the whole B0–B8 doc set,
-`AGENTS.md`, `docs/FOUNDATION.md`, `docs/system_architecture.md`,
+`docs/FOUNDATION.md`, `docs/system_architecture.md`,
 `docs/UI_DESIGN_SPECIFICATION.md` and every `B*_EXPANDED.md` and `B*_RESULTS.md`, recording every
-doc-vs-code discrepancy. `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md` is done: all 2,278 lines
-read, four findings recorded, one of them a code defect (F17, below) · 10 crash/recovery
+doc-vs-code discrepancy. Two are done: `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`, all 2,278
+lines read, four findings, one of them a code defect (F17, below); and `AGENTS.md`, every claim
+accurate except one omission that mattered (F20, below) · 10 crash/recovery
 at the boundaries not yet covered (a crash after packets exist but before assessment, a crash
 after gate rows are written, an unobserved outcome reaching quarantine through a real run, two
 processes over one store) · the rest of 11's research-quality audit · 17 the human-only checklist
@@ -219,6 +220,31 @@ Full write-up: `docs/DOC_CODE_RECONCILIATION.md` F17–F19.
 record a compliance decision before real council traffic sends full private expressions to
 third-party gateways. The advisory brief carries the expression and the operator's hypothesis, and
 `--models` is the whole of the change in posture. Recorded as open question 12.
+
+### What Phase 1's tail found in the Defender's own charter
+
+`AGENTS.md`, 108 lines, is the collaboration charter for Codex sessions and the sibling of
+`CLAUDE.md`. Every mechanical claim in it is accurate, and they are unusually checkable because each
+one names a command: all eleven command forms exist with the flags as written, the lease-keying and
+directory-covering sentences are `norm_path` and `paths_overlap` in `agent_coord.py`, "not released
+by going quiet" is `prune_leases` dropping expired leases only, the board markers are spelled
+exactly, the tracked/ignored split matches `git ls-files` and `.gitignore`, and `doctor` performs
+the six checks it claims plus two it does not.
+
+The finding was an omission. The document carried one auto-gate section, for B6; three gates exist
+in `scripts/` and `CLAUDE.md` names all three. For b6 and b7 the cost is small, because their steps
+are pytest runs a reviewer can reproduce by hand. For b8 it is not: `inventory`, `frozen_paths` and
+`test_tree` execute no tests, nothing else in the tree performs them, and `frozen_paths` is the only
+check that catches a scope made green by editing B4's arithmetic (R-12) — which is the Defender's
+own job description. And the charter never stated that `min_passed` is a floor, so the role most
+likely to be handed a failing gate and asked to unblock it had not been told the one rule that makes
+lowering it wrong. Fixed additively: a floor paragraph and two new sections, 79 lines inserted and
+nothing removed or reworded, with both scopes' open contract questions carried over unclosed. Two
+new guards in `tests/test_doc_code_reconciliation.py` read the gate set off the tree with a glob, so
+a fourth gate that a charter never mentions fails too; mutation-proved against the pre-fix file.
+Full write-up: F20 in `docs/DOC_CODE_RECONCILIATION.md`, which the finding also gave a thirteenth
+classification row — the mirror of class L, where the code's check is right and the document that
+governs its reader is the thing to fix.
 
 ### What Phase 11's first item found, and what it did about it
 
@@ -769,8 +795,8 @@ Implementation and automated verification are complete for the B8 code scope, an
 acceptance bar is machine-checked rather than asserted. Full results, every recorded
 deviation and every open item: **`docs/backend/B8_RESULTS.md`**.
 
-Current real numbers, measured 2026-09-06: full repository `5114 passed, 1 skipped, 5
-pre-existing warnings` in 222.06s; the focused B8 pack (19 modules, including the gate's own
+Current real numbers, measured 2026-09-06: full repository `5117 passed, 1 skipped, 5
+pre-existing warnings` in 226.02s; the focused B8 pack (19 modules, including the gate's own
 tests) `1283 passed`; the expanded pair (`tests/test_b8_spec_cases.py` +
 `tests/test_b8_determinism_and_boundaries.py`) `18 passed`; B7's packs unchanged at `1591` and
 `52`. The 5 warnings are `PytestReturnNotNoneWarning`s in `tests/test_ollama.py` and

@@ -55,8 +55,8 @@ below say which side of that line each row sits on.
 
 ## Classification
 
-Every finding is one of twelve kinds. The kind decides the action, and for seven of the twelve the
-correct action is *record it and change nothing*.
+Every finding is one of thirteen kinds. The kind decides the action, and for seven of the thirteen
+the correct action is *record it and change nothing*.
 
 | | Kind | Meaning | Action |
 |---|---|---|---|
@@ -72,6 +72,7 @@ correct action is *record it and change nothing*.
 | **J** | stale figure | a number that counts something in the code, published as prose, with nothing comparing the two | correct the number **only where it is stated in the present tense**; a dated measurement is evidence |
 | **K** | stale status | a sentence says a module is unbuilt, deferred, or future, and the file exists — usually with the same document describing the implementation further down | correct the tense; the document is arguing with itself and the later half agrees with the code |
 | **L** | the document's rule, unenforced | the document states a rule about the running system and the code breaks it | **fix the code**; the sentence is the requirement, and it is the only reason the defect was found |
+| **M** | the code's check, unrequired | a check exists in the tree and the document that governs the agent who must run it never names it | **fix the document**; the check is right, and an unnamed check is a review that skips it and still signs off. (A class letter; the `M-n` finding prefix in `docs/REVIEW_PASSES.md` is a different series) |
 
 ## F1 — §11 EVENTS CONSUMED names events that no registry has (class C/D/E)
 
@@ -565,7 +566,7 @@ The three review gates each hold the same whole-suite floor as a private constan
 
 | File | Constant |
 |---|---|
-| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5114, max_warnings=5)` |
+| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5117, max_warnings=5)` |
 | `scripts/b7_review_gate.py` | same |
 | `scripts/b8_review_gate.py` | same |
 
@@ -862,6 +863,63 @@ protection, then three more items numbered 31, 32, 33 — the §15A Builder-work
 and green-tests-worse-objective cases, which are not the subjects of the first 31–33. Renumbered
 56–58. A proposal's edge-case list is cited by number in §26 and §27, and two items per number is a
 citation that resolves to whichever one the reader reaches first.
+
+## F20 — the Defender's charter names one of the three review gates (class M, fixed)
+
+`AGENTS.md` is the collaboration charter for Codex sessions, whose declared role is **Defender**:
+"validate seams, contracts, determinism and safety". Its signoff checklist ends with the sentence
+that makes the role worth having — "Green tests on a contract whose mandated tests do not exist is
+not a pass". It carried one auto-gate section, for B6. `grep -n "B7\|B8" AGENTS.md` returned
+nothing.
+
+`CLAUDE.md`, the sibling charter for the Builder, names all three.
+
+| | B6 | B7 | B8 |
+|---|---|---|---|
+| gate in the tree | `scripts/b6_review_gate.py` | `scripts/b7_review_gate.py` | `scripts/b8_review_gate.py` |
+| named by `CLAUDE.md` | yes | yes | yes |
+| named by `AGENTS.md` | yes | **no** | **no** |
+
+### What a Defender following the document literally would not run
+
+The b6 and b7 gates are three pytest steps each, so a reviewer who ran `python -m pytest -q`
+by hand would measure most of what they measure. The b8 gate is not: three of its six steps
+execute no tests at all, and nothing else in the repository performs them.
+
+- `inventory` — asserts every `tests/test_b8_*.py` on disk is named by the focused step (19
+  modules today). This is the checklist's own "mandated tests do not exist" clause, mechanised, and
+  it was absent from the checklist's document.
+- `frozen_paths` — a pinned sha256 over `core/defender/`, `core/queue/job_store.py` and
+  `core/slot_manager.py`, 11 files. B8 wraps B4's arithmetic; the digest is the only check in the
+  tree that catches a scope made green by editing somebody else's maths (R-12). A Defender is
+  precisely the reader that check exists for.
+- `test_tree` — `git diff tests/` must show added files only outside B8's own modules. A reviewer
+  cannot reproduce this from a suite run, because a weakened assertion passes.
+
+So the omission is not cosmetic: the role defined as "validate … determinism and safety" was never
+told to run the three safety checks that a test run cannot substitute for.
+
+### The floor rule was in neither gate section
+
+Separately, and more sharply: `AGENTS.md` never stated that `min_passed` is a floor. The three
+gates hold one whole-suite number — stated once in F13's table above, and equal in all three by
+`tests/test_doc_code_reconciliation.py::test_the_three_review_gates_hold_one_whole_suite_floor` —
+and lowering it is the cheapest way in this repository to make a red run go green while measuring
+less. A Defender is the role most likely to be handed a failing gate and asked to unblock it.
+
+### Fix
+
+`AGENTS.md` gained a floor paragraph in the B6 section and two new sections, B7 and B8, mirroring
+`CLAUDE.md`'s scopes and evidence indexes and written in the Defender's terms — `inventory` framed
+as the checklist clause it mechanises, `frozen_paths` as the review's own guarantee, `test_tree`
+with the note that an uncommitted diff reports as the reviewer's own change. Additive: no existing
+sentence was removed or reworded, and the file's protected status is why. Both open contract
+questions carried over unclosed (B7 divergence 10 and §30.2's fifth rung; B8's §36 items 13–17),
+because a charter that tells a reviewer to close an open question is worse than one that omits the
+gate.
+
+`scripts/doc_code_audit.py:49` audits `AGENTS.md` and does not treat it as forward-looking, so
+every name added resolves: unresolved stayed at 127 with no `AGENTS.md` findings.
 
 ## What changed in code during this pass
 

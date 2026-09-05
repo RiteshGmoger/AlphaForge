@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-05T22:32:01.498554+00:00",
+  "generated_at": "2026-09-05T23:02:15.214833+00:00",
   "documents": [
     "AGENTS.md",
     "CLAUDE.md",
@@ -62,11 +62,11 @@
     "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md": "Status: architecture proposal for work after the current B0-B8 program is complete."
   },
   "counts": {
-    "path": 1510,
-    "claims": 4314,
-    "dir": 211,
-    "flag": 30,
-    "constant": 1018,
+    "path": 1529,
+    "claims": 4351,
+    "dir": 227,
+    "flag": 31,
+    "constant": 1019,
     "call": 180,
     "class_member": 118,
     "table": 88,
@@ -939,28 +939,28 @@
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1211,
+      "line": 1237,
       "token": "BUILD.md",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1285,
+      "line": 1311,
       "token": "ace_lib.py",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1387,
+      "line": 1413,
       "token": "tests/_probe_worldquant_capability.py",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1625,
+      "line": 1651,
       "token": "generation_two/BUILD.md",
       "kind": "path",
       "detail": "no such file"

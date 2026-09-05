@@ -2007,7 +2007,7 @@ Three sentences were wrong, and the numbering was wrong once. All four are recor
 
 ### Not checked by this phase
 
-- **The rest of the doc set.** `AGENTS.md`, `docs/FOUNDATION.md`, `docs/system_architecture.md`,
+- **The rest of the doc set.** `docs/FOUNDATION.md`, `docs/system_architecture.md`,
   `docs/UI_DESIGN_SPECIFICATION.md` and every `B*_EXPANDED.md` / `B*_RESULTS.md` remain. F16 already
   holds `docs/system_architecture.md`'s open question, and open question 11 owns whether that file is
   extended or retired at all — reading it further before that is answered is work against a document
@@ -2019,4 +2019,62 @@ Three sentences were wrong, and the numbering was wrong once. All four are recor
   check yet holds the general property — that no screen states a measurement its provider did not
   make — and the general form is hard to state without a list of every literal a screen is allowed
   to print.
+
+## Phase 1 (tail) — The Defender's charter, read against the gates in the tree
+
+`AGENTS.md`, 108 lines, read in full. It is the collaboration charter for Codex sessions and the
+sibling of `CLAUDE.md`; both are audited by `scripts/doc_code_audit.py` and neither is
+forward-looking, so every name in them is expected to resolve against this repository.
+
+### Surface read
+
+Every mechanical claim it makes is **accurate**, and they are unusually checkable because each one
+names a command:
+
+- All eleven command forms exist with the flags as written — `boot --terminal --role`,
+  `lock add --path --purpose`, `lock renew`, `lock list`, `lock remove --path`,
+  `lock steal --reason`, `release-all`, `log`, `handoff --to`, `decide --text --rationale`, `doctor`
+  (`agent_coord.py:1153-1268`). `AGENT_KIND=codex` is one of the three accepted kinds.
+- "Leases are keyed by repo-relative path, so every spelling of a file is the same lease" is
+  `norm_path` at `agent_coord.py:352`, whose own docstring gives the same reason. "A directory lease
+  covers everything under it" is `paths_overlap` at `:377`.
+- "Leases last an hour and are **not** released by going quiet" — `LEASE_SECONDS = 3600` at `:59`,
+  and `prune_leases` at `:389` drops expired leases only: "A quiet owner keeps its files until the
+  lease ends."
+- The board markers are spelled exactly as the document spells them, `<!-- AGENT-COORD:HUMAN:BEGIN -->`
+  and `<!-- AGENT-COORD:GENERATED:BEGIN -->` at `:65-68`, and both are present in
+  `docs/agent_sync.md`.
+- "Runtime state … is git-ignored and disposable: … The prose files are tracked and must survive."
+  `git ls-files` returns `docs/agent_sync.md` and `docs/agent_decisions.md` and not
+  `docs/agent_state.json` or either journal; `.gitignore:50-55` names all five ignored paths.
+- The six checks it attributes to `doctor` are all there, and `doctor` performs two more it does not
+  claim — a writability check and a clock-drift check. Under-claiming, not drift.
+- Its B6 evidence-index paragraph is right to the number: `docs/backend/B6_SPEC_CASE_MAP.md` has 78
+  case rows, which is exactly 52 through 129, and divergence 5 is §5.4's `snapshot_hash` material
+  against case 53, at `:38`.
+
+### One finding, and it is an omission rather than an error
+
+- **F20** (class M, *fixed*). The document carried one auto-gate section, for B6.
+  `grep -n "B7\|B8" AGENTS.md` returned nothing, while three gates exist in `scripts/` and
+  `CLAUDE.md` names all three. For b6 and b7 the cost is small — their steps are pytest runs, so a
+  reviewer running the suite by hand measures most of it. For b8 it is not: `inventory`,
+  `frozen_paths` and `test_tree` execute no tests, nothing else in the tree performs them, and
+  `frozen_paths` is the only check that catches a scope made green by editing B4's arithmetic
+  (R-12) — which is the Defender's own job description. Separately, and the sharper half: the
+  document never stated that `min_passed` is a floor, so the role most likely to be handed a failing
+  gate and asked to unblock it had never been told the one rule that makes lowering it wrong. Fixed
+  additively — a floor paragraph and two new sections, nothing removed or reworded, both scopes'
+  open contract questions carried over unclosed.
+
+### Not checked by this phase
+
+- **Whether the Defender charter should differ from the Builder's in other ways.** The fix closes a
+  gap the code can prove. Whether Codex should also, say, own the audit ceiling is a division of
+  labour, and that is the human's to draw.
+- **The `PreToolUse` guard hook's behaviour**, which `CLAUDE.md` describes and `AGENTS.md` only
+  mentions through `doctor`. `doctor` checks that the hook is installed and names
+  `agent_coord.py`; whether it fails open as documented was measured in an earlier phase, not this
+  one.
+
 

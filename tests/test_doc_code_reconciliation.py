@@ -503,6 +503,55 @@ def test_a_document_stating_the_current_floor_states_the_gates_number(
     assert set(found) == {floor}, f"{relative} states {found}, the gates hold {floor}"
 
 
+#: The two collaboration charters. One per agent kind, and both are authoritative: `CLAUDE.md` is
+#: the Builder's and `AGENTS.md` is the Defender's, so a rule stated in only one is a rule half the
+#: agents in this repository have never read.
+AGENT_CHARTERS: tuple[str, ...] = ("CLAUDE.md", "AGENTS.md")
+
+
+def test_both_agent_charters_name_every_review_gate_in_the_tree() -> None:
+    """F20: `AGENTS.md` named the B6 gate and neither of the other two.
+
+    Discovered with a glob here, deliberately the opposite of :data:`GATE_SCRIPTS` above. That tuple
+    is an explicit list because its test is that *those three* agree with each other, and a glob
+    matching two would still pass. This test is the other shape: the failure it prevents is a gate
+    landing in `scripts/` that a charter never mentions, so the gate set has to be read off the tree.
+
+    The three non-pytest checks are named separately because they are the ones a reviewer cannot
+    substitute by running the suite. `frozen_paths` in particular is the only check in the repository
+    that catches a scope made green by editing B4's arithmetic (R-12), and the agent whose declared
+    role is to validate safety was not told it exists.
+    """
+    gates = sorted(path.name for path in (REPO_ROOT / "scripts").glob("b*_review_gate.py"))
+    assert len(gates) >= 3, f"expected at least the b6/b7/b8 gates, found {gates}"
+    non_pytest = [check.name for check in _gate_module("scripts/b8_review_gate.py").CHECKS]
+    for charter in AGENT_CHARTERS:
+        text = (REPO_ROOT / charter).read_text(encoding="utf-8")
+        unnamed = [gate for gate in gates if gate not in text]
+        assert unnamed == [], f"{charter} never names {unnamed}; a gate nobody runs is not a gate"
+        missing = [name for name in non_pytest if f"`{name}`" not in text]
+        assert missing == [], (
+            f"{charter} does not name b8's non-pytest checks {missing}, which no suite run performs"
+        )
+
+
+@pytest.mark.parametrize("charter", AGENT_CHARTERS)
+def test_both_agent_charters_state_that_the_floor_is_a_floor(charter: str) -> None:
+    """The one rule that makes a red gate expensive to unblock, and it was in one charter only.
+
+    Pinned as a phrase, with the same trade-off :func:`test_a_document_stating_the_current_floor_states_the_gates_number`
+    accepts: rewording either charter fails here. That is intended. `min_passed` is the cheapest
+    thing in this repository to lower, the gate's own output stays green afterwards, and the number
+    is three copies of one constant — so the prohibition has to be readable by whichever agent is
+    handed the failing run.
+    """
+    text = (REPO_ROOT / charter).read_text(encoding="utf-8")
+    assert re.search(r"min_passed`?[^.\n]{0,60}\bfloor", text), (
+        f"{charter} does not say `min_passed` is a floor near the word itself"
+    )
+    assert "never lower it" in text, f"{charter} does not prohibit lowering the floor"
+
+
 def test_the_documented_qm_table_inventory_is_the_one_the_code_creates() -> None:
     """F13's `qm_*` row: `B3_RESULTS.md` named four of the seven tables, and needed a fifth itself.
 
