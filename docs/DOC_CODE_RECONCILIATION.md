@@ -491,9 +491,10 @@ repository *is*, and each is wrong today.
 
 The floor those five rows are measured against moved *again* inside this pass: 4,996 when the eleven
 rows were found, 5,005 once the checks described below were added — nine new tests, so nine more
-passing — and **5,011** after F16's six. Three moves in one pass, and a fourth since: **5,014**, when
+passing — and **5,011** after F16's six. Three moves in one pass, and two more since: **5,014**, when
 the distributed-systems review pass gave the Quartermaster's journal mode the three tests
-`docs/REVIEW_PASSES.md` D-1 describes. That is why the third column says
+`docs/REVIEW_PASSES.md` D-1 describes, and **5,017** for the three that role 2's Q-1 and Q-2 added.
+That is why the third column says
 "corrected to" and not "is": these rows are the record of a completed correction, and the live
 number is the one `FULL.min_passed` holds, which the check below reads out of the gate instead of
 comparing a document against a literal. Correcting the five by hand was worth doing exactly once. A
@@ -542,7 +543,7 @@ The three review gates each hold the same whole-suite floor as a private constan
 
 | File | Constant |
 |---|---|
-| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5014, max_warnings=5)` |
+| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5017, max_warnings=5)` |
 | `scripts/b7_review_gate.py` | same |
 | `scripts/b8_review_gate.py` | same |
 
@@ -725,6 +726,33 @@ has vanished proves nothing and would sit there reading as coverage. The check i
 *absence of the stale phrase* rather than presence of the corrected one, so rewording the fix does
 not fail a gate. That is the lesson from F13's six registered figure citations, which do fail on a
 rewording.
+
+### A sixth, found later, of a different subtype — and one of the five fixes was wrong
+
+`docs/REVIEW_PASSES.md`'s role 2 found a sixth false status claim in the same document, and it is
+recorded here because the *reason it was invisible* belongs with F16 rather than in a review pass
+nobody reads twice.
+
+The five rows above are **self**-contradictions: a deferral left standing while a later section of
+the same file described the implementation, so the document convicted itself and a hunt for
+deferral wording found all five. §17's "atomic reservation at submission remains future work" is
+neither. Nothing else in the document contradicts it, only the code does, and it is phrased as a
+*completed state* rather than as a deferral — so no search for "will own" or "not yet implemented"
+would ever have surfaced it. It has been in the file since `1446fc6`.
+
+Worse, the §12 fix listed in the table above **replaced one false sentence with another**. The
+correction asserted that 3.1 and 3.3 are both read-only; `core/multiple_testing/budget_tracker.py:105`
+delegates `reserve`/`consume` to B5's gate, so a call through 3.1 spends real program budget. F16's
+own mechanism produced the error: §20's Module 3.1 entry describes only the read-only `status()`
+half, and I trusted the document's later half instead of reading the module.
+
+`STALE_STATUS_CLAIMS` now holds six rows, and a seventh check of a different shape sits below it.
+An absence row cannot notice that a replacement is also false — it asserts only that particular old
+words are gone — so `test_the_multiple_testing_tracker_still_reserves_bindingly` pins the behaviour
+the corrected prose asserts, per method and via the AST, and fails if 3.1's binding half or either
+production reservation call site disappears. That is the general remedy for this class: an absence
+check protects a fix from regressing, and only a behaviour check protects a *reader* from a fix that
+was wrong when it landed.
 
 ## What changed in code during this pass
 

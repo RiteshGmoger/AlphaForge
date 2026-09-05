@@ -579,14 +579,22 @@ def test_only_three_modules_in_the_repository_post_a_reservation() -> None:
     assert executors, "the receiver rule stopped matching any thread pool, so it proves nothing"
 
 
-#: F16, class K. Each row is a sentence that says a module is unbuilt, and the file that says
-#: otherwise. `docs/system_architecture.md` carried all five at once, every one of them
+#: F16, class K. Each row is a sentence that misstates whether a module is built, and the file
+#: that says otherwise. `docs/system_architecture.md` carried five at once, every one of them
 #: contradicted further down the same document, because §20 is an append-only "Next Sequential
 #: Work" log: a module graduating out of it left the sentence that had deferred it standing above.
 #:
+#: The sixth row is a different subtype and was found later, by role 2 of `docs/REVIEW_PASSES.md`
+#: reading the code rather than the document. The first five *under*-claim — a deferral left
+#: standing over finished work — and a hunt for deferrals finds them. This one **mis-describes**:
+#: it asserts a completed state ("remains future work") that reads as current and is false, so no
+#: search for "will own" or "not yet implemented" would surface it. See Q-1.
+#:
 #: The phrase is the *stale* wording, not the corrected wording. An absence check survives a
 #: rewrite of the fix and fails only if the claim comes back; the six `FLOOR_CITATIONS` above are
-#: presence checks and do fail on a rewording, which is the cost of pinning an exact figure.
+#: presence checks and do fail on a rewording, which is the cost of pinning an exact figure. What
+#: an absence check cannot do is notice that the replacement is *also* false — that is what
+#: `test_the_multiple_testing_tracker_still_reserves_bindingly` below is for.
 STALE_STATUS_CLAIMS: tuple[tuple[str, str, str], ...] = (
     (
         "docs/system_architecture.md",
@@ -613,6 +621,11 @@ STALE_STATUS_CLAIMS: tuple[tuple[str, str, str], ...] = (
         "Module 2.15 Judge AI remains deferred",
         "core/judge/judge_ai.py",
     ),
+    (
+        "docs/system_architecture.md",
+        "atomic reservation at submission remains future work",
+        "core/quartermaster/reservation_store.py",
+    ),
 )
 
 
@@ -624,7 +637,7 @@ def test_no_document_says_a_module_is_unbuilt_while_the_file_exists(
 
     Every repository name in `system_architecture.md` resolves — `core/judge/judge_ai.py` exists,
     which is exactly the problem. The audit reads names; "will own" and "not yet implemented" are
-    not names, so a document can hold five false status claims at zero unresolved references. This
+    not names, so a document can hold six false status claims at zero unresolved references. This
     is the same blindness as F13's drifted figures in a second dimension.
 
     The module's existence is asserted first and separately. A row whose file has been deleted
@@ -661,6 +674,71 @@ def test_the_architecture_record_names_what_supersedes_it_for_the_backend() -> N
         "its scope line will conclude B0-B8 does not exist"
     )
     assert (REPO_ROOT / "docs/backend/INDEX.md").exists(), "the successor document moved"
+
+
+# -- Q-1: the replacement sentence is pinned to behaviour, not to its own absence ------------------
+
+
+def _dotted(node: ast.AST) -> str:
+    """`self.governance.reserve` from the AST of that expression; "" for anything else."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        base = _dotted(node.value)
+        return f"{base}.{node.attr}" if base else ""
+    return ""
+
+
+def _calls_in(path: str, *, function: str | None = None) -> set[str]:
+    tree = ast.parse((REPO_ROOT / path).read_text(encoding="utf-8"))
+    if function is not None:
+        tree = next(
+            (
+                node
+                for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and node.name == function
+            ),
+            None,
+        )
+        assert tree is not None, f"{path} no longer defines {function}(), so this proves nothing"
+    return {
+        _dotted(node.func)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and _dotted(node.func)
+    }
+
+
+def test_the_multiple_testing_tracker_still_reserves_bindingly() -> None:
+    """Q-1's real lesson: an absence check cannot notice that the *replacement* is false.
+
+    `STALE_STATUS_CLAIMS` above forbids the sentence "atomic reservation at submission remains
+    future work" from coming back. That guard would have passed just as happily over the sentence
+    this pass replaced it with, because a phrase-absence test asserts only that the old words are
+    gone — and the wrong words that went in during Phase 1 were new words. Six months of that and
+    the register reads as coverage while the document says something no one measured.
+
+    So this pins the two behaviours §12 now asserts, and it fails in the direction that matters: if
+    3.1's binding half is ever removed, or the production path stops reserving, the document is
+    wrong again and a test says which sentence to fix. It deliberately does **not** pin the line
+    numbers §12 cites — `scripts/doc_code_audit.py` does not classify `file.py:123` citations at
+    all, so a rotted line is invisible to the audit and would make this test noisy for no gain.
+    """
+    for method in ("reserve", "consume"):
+        calls = _calls_in("core/multiple_testing/budget_tracker.py", function=method)
+        assert f"self.governance.{method}" in calls, (
+            f"MultipleTestingBudgetTracker.{method}() no longer delegates to the governance gate, "
+            "so system_architecture.md §12's 'is a binding reservation that spends program budget' "
+            f"is false; §20's Module 3.1 entry says the same thing. Found: {sorted(calls)}"
+        )
+
+    assert "budget.reserve" in _calls_in("core/runtime/controller.py"), (
+        "the round loop no longer reserves program budget before submitting; §12 and §20's Sleep "
+        "Mode 8.1 boundary both claim it does, and 8.1 makes it a condition on going live"
+    )
+    assert "self._handle.reserve" in _calls_in("core/simulation/jobs.py"), (
+        "the simulation worker no longer takes a Quartermaster reservation before posting; §12 "
+        "claims two reservations happen before any request is posted"
+    )
 
 
 

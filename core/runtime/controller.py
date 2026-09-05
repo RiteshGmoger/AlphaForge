@@ -94,6 +94,7 @@ from ..simulation.jobs import SUBMIT_BATCH
 from ..sweep.contracts import VariantSet
 from ..sweep.enumerator import GRID_KEYS, enumerate_sweep, sweepable
 from ..sweep.errors import ReauthorisationRequired, SweepError
+from ..sweep.limits import ROUNDS_WITHOUT_REAUTH, VARIANTS_PER_ROUND
 from ..sweep.sweep_ledger import counts_for
 from ..sweep.sweep_ledger import sweep as record_sweep
 from .council_plan import AdvisoryBrief, CouncilFacts, build_council_plan
@@ -331,10 +332,15 @@ class RunLimits:
     ``run_deadline_seconds`` and ``round_deadline_seconds`` are monotonic durations, not
     timestamps. A wall clock moves under NTP and B8's determinism rule (I6) exists because a
     clock branch reaching a decision is a reproducibility failure.
+
+    The two sweep bounds are **imported** rather than written here. `core/sweep/limits.py` calls
+    them overfitting prohibitions and forbids "an argument with a default value that a caller
+    could raise"; a literal `12` in this dataclass was a second copy of that number, and a copy
+    is a thing that drifts. They were equal when this was written, and nothing said so.
     """
 
-    max_rounds: int = 3
-    max_variants: int = 12
+    max_rounds: int = ROUNDS_WITHOUT_REAUTH
+    max_variants: int = VARIANTS_PER_ROUND
     max_steps_per_round: int = DEFAULT_MAX_STEPS_PER_ROUND
     round_deadline_seconds: float = DEFAULT_ROUND_DEADLINE_SECONDS
     run_deadline_seconds: float = DEFAULT_RUN_DEADLINE_SECONDS

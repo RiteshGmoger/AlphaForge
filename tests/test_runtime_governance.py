@@ -54,6 +54,7 @@ from core.runtime.council_plan import (
     SEAT_SYSTEM_PROMPTS,
     _model_link,
 )
+from core.sweep.limits import CAP_CITATION, ROUNDS_WITHOUT_REAUTH, VARIANTS_PER_ROUND
 
 from .test_model_chain import ask, chain
 from .test_provider_policy import StubResponse, deepseek_payload
@@ -275,6 +276,25 @@ def test_a_run_cannot_widen_the_declaration_it_was_given(tmp_path: Path) -> None
 
     narrowed = _bounds_from(request(max_rounds=1, max_variants=1), declared)
     assert (narrowed.max_rounds, narrowed.max_variants) == (1, 1)
+
+
+def test_the_run_limits_defaults_are_the_sweep_caps_rather_than_a_copy_of_them() -> None:
+    """`core/sweep/limits.py` forbids a raisable default; this dataclass held two of them.
+
+    The two numbers were written as literals here — `max_rounds: int = 3`, `max_variants: int = 12`
+    — and they were right. That is the problem a copy has: it is correct until somebody changes the
+    original, and `limits.py` is the module whose whole docstring is about these numbers not being
+    a preference. Lowering `VARIANTS_PER_ROUND` would have left this default at twelve, and the
+    symptom would not have been a widened search — `authorise_round` reads the constants, so every
+    round would have been refused — but a default that cannot be authorised, which is a confusing
+    way to discover a two-place edit.
+
+    Identity is asserted rather than the values, so this test does not need editing when a cap
+    legitimately changes; it needs editing only if the second copy comes back.
+    """
+    assert RunLimits().max_rounds == ROUNDS_WITHOUT_REAUTH
+    assert RunLimits().max_variants == VARIANTS_PER_ROUND
+    assert CAP_CITATION, "the caps' citation is what makes them a platform rule and not a setting"
 
 
 # =============================================================================

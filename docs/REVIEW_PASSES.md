@@ -119,7 +119,7 @@ The third,
 is to catch a future change that reads WAL as permission for two concurrent writers, which B3
 §3.2 forbids. All 46 pre-existing Quartermaster tests pass unchanged under WAL, including
 `test_reserve_transaction_takes_an_immediate_write_lock` and the two-process §12.9 pack, and the
-full repository is `5014 passed, 1 skipped, 5 warnings`.
+full repository was `5014 passed, 1 skipped, 5 warnings` when this role closed.
 
 ### D-2 — there is no single-instance guard, and what that does and does not cost — **recorded**
 
@@ -188,4 +188,156 @@ enough to state a throughput figure. Nothing here was run against the live World
 so no statement in this section describes observed platform latency or observed platform
 concurrency limits.
 
+## Role 2 — Quant research platform architect
 
+### Surface read
+
+The path a trial takes from a declared hypothesis to a counted attempt: `core/runtime/intake.py`'s
+declaration and freeze, `core/governance/preregistration.py`'s validation, B5's reserve/consume in
+`core/governance/budget_reservation.py`, the legacy 3.1 wrapper
+(`core/multiple_testing/budget_tracker.py`) and the 3.3 ordering layer
+(`core/scheduling/slot_budget_negotiator.py`), B8's sweep caps (`core/sweep/limits.py`,
+`authorisation.py`, `enumerator.py`, `sweep_ledger.py`), the two gate stages in
+`core/gates/is_ladder.py` and `core/gates/engine.py`, the interpretability gate
+(`core/governance/experiment_statistician.py`), the round loop and `RunLimits` in
+`core/runtime/controller.py`, and §8, §12, §17 and §20 of `docs/system_architecture.md`.
+
+The question the role exists to ask: **is any statistical claim in this system stronger than the
+thing the code computes?**
+
+### Verified strengths
+
+- **The one module named "statistician" refuses to be one.** `ExperimentStatistician`'s class
+  docstring is `Answer only "is this evidence interpretable?" -- never "is it real?"`, and the
+  module docstring says why the six evidence channels are reported separately: "collapsing them
+  into one number invents a calibration nobody measured". There is no combined score in
+  `core/governance/experiment_statistician.py`, and the verdict carries `dsr_computable` and
+  `pbo_computable` as facts rather than substituting a default when they are false.
+- **The Bonferroni accounting ships its own limitations.**
+  `core/multiple_testing/budget_tracker.py:139` puts "This is budget accounting, not DSR/PBO or
+  calibrated discovery probability" and "WorldQuant-specific multiple-testing policy is unverified"
+  inside the returned object, so a consumer cannot read the number without the caveat. `:137`
+  states the counting scope in the same place: pending, rejected, failed, kept and submitted
+  attempts all count.
+- **Three states, not two, wherever a measurement is missing.** `core/gates/is_ladder.py`
+  distinguishes `PASS` from `CONDITION_INACTIVE` from `NOT_EVALUATED`, and its docstring gives the
+  research reason for each: a step whose condition never activated was never verified, and steps
+  after the platform's first failure have no observation at all. `core/gates/engine.py:225` returns
+  `insufficient_trials` below `MINIMUM_TRIALS_FOR_DEFLATION` and **stops** rather than falling
+  through — "a Deflated Sharpe computed on one trial is not a lenient measurement, it is not a
+  measurement" — and an uncomputable DSR or PBO becomes `not_evaluated`, never a pass.
+- **The graded thresholds are derived, not transcribed.** The ladder computes `SHARPE_MIN[delay]`
+  from B0 times each grade, and says why: "a number written here is a number that no longer has a
+  citation."
+- **The overfitting caps are structural rather than configured.** `core/sweep/limits.py` holds the
+  three numbers as module constants with the citation `2.md:3491`, and `core/sweep/authorisation.py`
+  refuses to truncate — a round asking for twenty variants raises instead of quietly searching
+  twelve, because "a round authorised for twelve out of a requested twenty looks, afterwards,
+  exactly like a round that searched twenty". Re-authorisation needs a named human, a written
+  rationale, and passes a `CHECK` at `core/b8_store.py:634` that refuses a human authorisation
+  signed `"automation"`. The counts are derived from rows, so a crash cannot leave a counter
+  disagreeing with the ledger.
+- **The declaration can only narrow.** `core/runtime/controller.py:_bounds_from` is a directional
+  `min` per field, and freezing a declaration whose bounds exceed the caps is refused at
+  `core/governance/preregistration.py:153` before any search happens.
+
+### Q-1 — the architecture record called a binding reservation read-only, and this pass wrote one of the two sentences — **fixed**
+
+The first thing this role measured was whether the multiple-testing budget is *spent* or only
+*tracked*. `docs/system_architecture.md` answered in two places, and both answers were false:
+
+| Where | The sentence | Written by |
+|---|---|---|
+| §12 | "Neither reserves a slot, increments a counter, or spends budget […] atomic reservation at submission remains future work" | **this recovery pass**, commit `08f29d5` |
+| §17 | "Program-wide multiple-testing accounting and slot-budget scheduling are implemented as read-only/on-demand layers; atomic reservation at submission remains future work" | the document's first commit, `1446fc6` |
+
+What the code does, measured:
+
+- `core/multiple_testing/budget_tracker.py:105` — 3.1's `reserve()` returns
+  `self.governance.reserve(family_id, trials)`, and `consume()` delegates the same way. The
+  docstring on the line above says so: "Binding B5 reservation; the legacy status API remains
+  read-only." `tests/test_b5_governance.py:141` asserts `tracker.reserve("f", 1).allowed`. So the
+  module has two halves, and §20's Module 3.1 entry describes only the read-only one.
+- `core/scheduling/slot_budget_negotiator.py:90` — 3.3 really does reserve nothing. The "neither"
+  was right about one of the two modules.
+- The production path reserves **twice** before any request is posted:
+  `core/runtime/controller.py:814` holds program budget for the round, keyed for idempotency so a
+  resumed run cannot double-charge, and `core/simulation/jobs.py:704` takes a Quartermaster slot per
+  batch. So "atomic reservation at submission remains future work" was false about the system, not
+  merely about 3.1. Neither call site goes through 3.1, which nothing under `core/` calls at all.
+
+**Why the instrument missed it, and why that is the finding.** F16 registered five stale-status
+phrases in this document and `STALE_STATUS_CLAIMS` in
+`tests/test_doc_code_reconciliation.py:590` guards them. It passed throughout. Two separate reasons,
+and the second is the one worth keeping:
+
+1. Those five rows are **absence** checks on the *old* wording. Phase 1 replaced the old §12
+   sentence with a new one, so the guard had nothing to match — a replacement is new words.
+2. The five rows were all found by hunting **deferrals**: "will own", "not yet implemented",
+   "remains deferred". Sentences that under-claim finished work. §17's bullet does the opposite —
+   it asserts a *completed state* that happens to be wrong — and no search for a deferral surfaces
+   it. That subtype was invisible to the pass that found the other five.
+
+And the reason Phase 1 got §12 wrong is recorded here rather than excused: §20's own Module 3.1
+entry describes only `status()`, and I trusted the document's later half instead of reading the
+module — which is the precise mistake F16 was about, made while fixing F16.
+
+**Fixed, in four places in the document and two in the tests.** §12 now names both halves of 3.1,
+says 3.3 reserves nothing, and cites the two production reservation call sites. §17's bullet says
+what is actually incomplete there — that neither legacy module is on the production path, so two
+layers exist for one job. §20's Module 3.1 entry keeps its `status()` paragraph and gains the
+second half, marked as having arrived after the entry was written. And §20's Sleep Mode 8.1
+boundary set two conditions on live unattended execution — battle-test evidence for 6.1/6.2 **and**
+atomic submission capacity reservation — of which the second is now met; it now says so, and says
+that the first is still open because nothing here has run against the live platform. That last
+edit is the one that matters for Phase 18: the blocker is evidence, not machinery.
+
+In the tests, a sixth `STALE_STATUS_CLAIMS` row forbids "atomic reservation at submission remains
+future work" from returning, denied by `core/quartermaster/reservation_store.py`. But an absence
+row is exactly the instrument that just failed, so the second addition is different in kind:
+`test_the_multiple_testing_tracker_still_reserves_bindingly` pins the **behaviour** the new prose
+asserts — that 3.1's `reserve` and `consume` delegate to the gate, that the round loop reserves
+budget, and that the worker reserves a slot. If any of the three stops being true, the document is
+wrong again and a test names the sentence to fix. It reads the AST per method rather than the file,
+which is what makes it discriminating: measured on the same helper, `status()` contains no
+`self.governance` call at all and `family_state()` delegates to a *different* gate method, so a 3.1
+rewritten to be read-only fails the assertion rather than passing it.
+
+It deliberately does not pin the line numbers §12 cites. `scripts/doc_code_audit.py:278`'s `_PATH`
+pattern is anchored so that `file.py:123` is not classified as a citation at all, so a rotted line
+number is invisible to the audit either way — pinning it here would add a failure mode without
+adding a check.
+
+### Q-2 — two of the three overfitting caps had a second copy in the runtime — **fixed**
+
+`core/sweep/limits.py` is the module whose entire docstring argues that the three caps are platform
+rules and not preferences, and its first numbered point is that there is "no configuration path to
+any of them — not a settings key, not a constructor default, not an argument with a default value
+that a caller could raise (§32 case 171)".
+
+`core/runtime/controller.py`'s `RunLimits` held `max_rounds: int = 3` and `max_variants: int = 12`
+as literals. Both were correct — measured: `ROUNDS_WITHOUT_REAUTH` is 3 and `VARIANTS_PER_ROUND` is
+12 — and nothing in `tests/` asserted the equality; the only three modules that import
+`VARIANTS_PER_ROUND` are B8's own sweep tests.
+
+**This was not a control hole, and saying so precisely is the point.** A caller cannot widen a
+search through it: `_bounds_from` clamps downward only, a declaration above the caps cannot be
+frozen, and `authorise_round` re-derives its comparison from the constants. Lowering
+`VARIANTS_PER_ROUND` would therefore not have produced a wider search — it would have produced a
+default that no round can authorise, which is a confusing way to find out that the number lives in
+two files.
+
+**Fixed** by importing the two constants into the defaults, with the reason in the dataclass
+docstring, plus `test_the_run_limits_defaults_are_the_sweep_caps_rather_than_a_copy_of_them` in
+`tests/test_runtime_governance.py`. The test asserts *identity with the constants* rather than the
+values 3 and 12, so a cap that legitimately changes does not need the test edited — only a second
+copy coming back does.
+
+### Not checked by this role
+
+Whether the Bonferroni-style policy in 3.1 matches WorldQuant's actual multiple-testing treatment
+is unverifiable from this repository, and the module says so itself rather than leaving it implied.
+The DSR and PBO implementations were read for how their results are *used* — the three-state
+handling above — and were not checked numerically against a reference implementation; that is a
+separate exercise with its own fixtures. Nothing in this section was run against the live platform,
+so no figure here describes a real trial count, a real cost, or a real rejection.

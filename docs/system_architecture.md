@@ -297,7 +297,7 @@ DefenderAI
 - `evolution/advanced_bandits.py` (3.6): idea scoring/priority ranking using measured field/operator evidence; does not consume simulation budget.
 - `evolution/alpha_quality_monitor.py` (3.4): alpha health/decay monitoring extension over the existing quality monitor.
 
-3.1 and 3.3 are implemented as read-only/on-demand layers — `core/multiple_testing/budget_tracker.py` owns program-wide multiple-testing accounting and `core/scheduling/slot_budget_negotiator.py` owns simulation-slot negotiation (§20). Neither reserves a slot, increments a counter, or spends budget, so current bandit ranking must still not be confused with budget allocation, and atomic reservation at submission remains future work.
+3.1 and 3.3 are both built, and they are **not** the same kind of layer. `core/scheduling/slot_budget_negotiator.py` (3.3) orders candidates and reserves nothing; its own comment at `core/scheduling/slot_budget_negotiator.py:90` calls it a dry-run layer that leaves submission authorization to the Quartermaster. `core/multiple_testing/budget_tracker.py` (3.1) has two halves: `status()` is the read-only quarter accounting §20 describes, while `reserve()` and `consume()` delegate to B5's governance gate at `core/multiple_testing/budget_tracker.py:105`, so a call through them **is** a binding reservation that spends program budget. Atomic reservation at submission is therefore not future work: the production path reserves twice before any request is posted — program budget per round at `core/runtime/controller.py:814`, and a slot per batch at `core/simulation/jobs.py:704`, whose store takes the write lock up front. Neither of those goes through 3.1, which nothing under `core/` calls; it is a compatibility façade over the same gate. Current bandit ranking must still not be confused with budget allocation.
 
 ## 13. Memory And Learning Views
 
@@ -375,7 +375,7 @@ Important incomplete boundaries:
 - Default `ResearchPipeline` constructs the six-check Defender battery; individual checks may report `unavailable` when real evidence is missing.
 - Successful simulations remain pending; final Judge/portfolio acceptance is advisory and requires explicit downstream calls.
 - Unified dashboard, digest, and alert evaluators are implemented as read-only/on-demand consumers; they are not event-driven after Trial creation.
-- Program-wide multiple-testing accounting and slot-budget scheduling are implemented as read-only/on-demand layers; atomic reservation at submission remains future work.
+- Slot-budget scheduling (3.3) is a read-only ordering layer by design. Program-wide multiple-testing accounting (3.1) is read-only only in its `status()` half; its `reserve()`/`consume()` bind through to the governance gate. What is incomplete is that neither module is on the production path — the runtime reserves budget and slots directly, so two layers exist for one job. §12 names both call sites; atomic reservation at submission is built, not future work.
 - Portfolio Manager, Skeptic, Planner, and Judge are implemented as advisory layers; Judge's real disagreement validation remains pending.
 - Module 2.10 Leakage-specific Bias Detector is implemented as a deterministic advisory agent outside the six-check Defender battery. It reads Trial Records through 1.3, consumes explicit metadata through the read-only DataFieldProvenanceCatalog adapter over DataFieldFetcher, and persists a canonical AgentVerdictEnvelope to leakage_verdict through 1.2. It distinguishes suspected point-in-time, survivorship, and revision risks from no detected evidence and insufficient provenance.
 - Module 2.9 Explainer AI is implemented as an advisory downstream agent. It reads survivor evidence through 1.3, uses the shared configured chat-model boundary, writes an AgentVerdictEnvelope to explainer_verdict through 1.2, and never changes Defender or keep/reject state. Its structured payload separates observed facts, tentative interpretations, mechanisms, and limitations. RAG remains deferred to 8.3.
@@ -429,6 +429,15 @@ through 1.3 and emits deterministic `BudgetStatus` data. The current policy is
 explicit Bonferroni-style alpha accounting (`fwer_target / planned_trial_budget`)
 over all distinct Trial Record IDs, including failed and rejected attempts.
 This is separate from per-alpha DSR/PBO and is not a claim of calibrated FWER.
+
+That paragraph describes `status()`, which is the whole of this module's
+read-only surface and was the whole module when this entry was written. It has
+since gained a second half: `reserve()` and `consume()` delegate to the
+governance gate the module constructs in `__init__`, so calling them holds and
+spends real program budget rather than reporting on it. Both halves are one
+class on purpose — the accounting view and the compatibility façade over the
+gate — and §12 records that the production runtime uses the gate directly and
+reaches neither.
 ### Module 3.3 Simulation Slot / Budget Negotiator
 
 `core/scheduling/slot_budget_negotiator.py` is a transient ordering layer over
@@ -557,7 +566,7 @@ thresholds, decisions, or Trial Records.
 
 ### Sleep Mode 8.1 boundary
 
-`core/sleep_mode/sleep_mode.py` is a fail-closed dry-run orchestrator. It consumes existing candidates, rechecks them through RuleBook, previews (without reserving) 3.3 capacity, reuses 7.3 for a morning digest, and may read the shared post-Trial state through `preview_trial()`. It cannot execute analysis stages, submit simulations, modify code/rules/prompts, write Trial Records, or send external alerts. Live unattended execution remains blocked until 6.1/6.2 have operational battle-test evidence and submission capacity reservation is atomic.
+`core/sleep_mode/sleep_mode.py` is a fail-closed dry-run orchestrator. It consumes existing candidates, rechecks them through RuleBook, previews (without reserving) 3.3 capacity, reuses 7.3 for a morning digest, and may read the shared post-Trial state through `preview_trial()`. It cannot execute analysis stages, submit simulations, modify code/rules/prompts, write Trial Records, or send external alerts. Live unattended execution remains blocked, and of the two conditions this entry originally set only one is still open. Submission capacity reservation **is** atomic now: program budget per round and a simulation slot per batch, both taken before any request is posted, at the two call sites §12 names. What remains missing is operational battle-test evidence for 6.1/6.2, and nothing in this repository has produced any against the live platform.
 
 ### Second-Opinion Ensemble 8.2 boundary
 
