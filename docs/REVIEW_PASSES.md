@@ -656,3 +656,222 @@ Named because a reader should know the shape of the hole, not so it reads as cov
   prompt was not traced.
 - **The GUI's provider adapter.** `gui/alphaforge_ui/provider_adapter.py` is in B8's scope and no
   part of this role read it.
+
+## Role 4 — Reliability engineer
+
+### Surface read
+
+Read as the person who gets the phone call at 03:00 about an unattended run. The only question this
+role asks is: **when something breaks, does the report say so?** Not "is it robust" — an offline rig
+cannot answer that — but the narrower, checkable one: a run that was cut short, lost a job, or could
+not reach the platform has to be distinguishable, by whoever or whatever reads the result, from a run
+that finished and found nothing.
+
+The surface: `core/runtime/pump.py`'s `PumpReport` and its bounds, `core/runtime/controller.py`'s
+`_verdict`/`_terminal` and the reservation path, `core/runtime/result.py`'s six terminal states and
+`EXIT_CODES` in `core/runtime/__main__.py`, and the crash-and-restart tests in section 11 of
+`tests/test_runtime_integration.py`. Every claim below was measured by breaking something and reading
+the result object, not by reading the module's account of itself.
+
+### Verified strengths
+
+- **The crash-recovery claim is driven, not described.**
+  `test_a_kill_mid_drain_finishes_on_the_next_process_and_submits_nothing_twice` ends one process with
+  `POLL_PARENT` still `QUEUED`, builds a second runtime over the same SQLite files with a different
+  `Handle`, and drains it: `submitted == []` on the second process, the chain continues
+  `POLL_PARENT → FETCH_CHILD → FETCH_RECORD_SETS ×2`, both packets are stored, and B5's budget reads
+  `(40, 2, 38)` before and after. A third pump takes zero steps. That is idempotency, durability and
+  termination asserted as one sequence over one directory.
+- **A permanently failing read backs off and gives up rather than spinning.** With every
+  `read_progress` raising, the measured pump report is `steps=4 completed=1 retried=2
+  dead_lettered=1`: two retries, then the dead-letter. Nothing loops.
+- **Every step is accounted for.** `PumpReport.accounted` requires
+  `steps == completed + retried + failed + dead_lettered + cancelled + unaccounted`, and its
+  docstring says why — "a step that ran and landed in no bucket is a step nobody can explain". The
+  counter that exists for the unexplainable case is the one `_unfinished` now reads.
+- **`_pause` handles the state machine's refusals instead of reporting them as faults.** `DRAFT` has
+  no `PAUSED` edge, so the table is consulted before the transition is attempted; the alternative
+  put `illegal hypothesis transition DRAFT -> PAUSED` in the warnings of the first run a new
+  operator ever did, which is how an operator learns to skim the warning list.
+- **The exit codes were designed for exactly the distinction this role came to check.**
+  `EXIT_CODES`' comment: "one code for all failures would make 'the budget ran out'
+  indistinguishable from 'the process is blocked', which is the difference between waiting and
+  fixing something." Six states, six codes, `0` for the two that produced something.
+
+### R-1 — a run whose machinery stopped short reported a research verdict — **fixed**
+
+`INCONCLUSIVE` was `_verdict`'s fallthrough. Its own definition at `core/runtime/result.py:68` is
+"The run completed and produced nothing rankable — every candidate's deciding metric came back
+`NOT_EVALUATED`", and `docs/future/ALPHAFORGE_FINAL_SYSTEM_TARGET.md:150` gives the operator's
+reading of exit code `2`: "nothing. The evidence did not decide it, and neither should you."
+
+Five stopping conditions were measured on the offline rig, each by breaking one thing and printing
+the whole result object. Before the fix:
+
+| what was done | `state` | exit | `stop_reasons` | pump |
+| --- | --- | --- | --- | --- |
+| nothing (control) | `HUMAN_DECISION_REQUIRED` | 4 | `MAX_ROUNDS` | `steps=5 completed=5`, `IDLE` |
+| `max_steps_per_round=1` | `INCONCLUSIVE` | 2 | `NO_PACKETS, MAX_ROUNDS` | `steps=1`, `MAX_STEPS` |
+| `round_deadline_seconds=0.001` | `INCONCLUSIVE` | 2 | `NO_PACKETS, MAX_ROUNDS` | `steps=1`, `DEADLINE` |
+| every `read_progress` raises | `INCONCLUSIVE` | 2 | `NO_PACKETS, MAX_ROUNDS` | `steps=4 retried=2 dead_lettered=1`, `IDLE` |
+| the same declaration run twice | `INCONCLUSIVE` | 2 | `NO_PACKETS, MAX_ROUNDS` | `steps=3 completed=3`, `IDLE` |
+
+The last row is the one case that is genuinely `INCONCLUSIVE`: the queue drained, every enqueued job
+completed, and there was nothing to rank because the platform handed back alpha ids already recorded.
+The three rows above it are not, and all four produced a **byte-identical** reason string —
+
+```
+1 round(s) produced no candidate this run could evaluate (NO_PACKETS, MAX_ROUNDS)
+```
+
+— the same exit code, and a `waiting` block that differs only in the `deadline_seconds` the caller
+itself passed. A platform outage that cost two trials and dead-lettered a job was reported to an
+unattended operator in the same words, and with the same exit code, as a hypothesis that was tested
+and did not pan out.
+
+**Where the information went.** `PumpReport.stopped_because` is the field that knows which of these
+happened, and it never reaches the result: `controller.py:1687` folds every pump outcome into
+`self._stop_for("NO_PACKETS" if pump_report.steps else "NOTHING_SIMULATED")`, and those two say what
+the round did not *produce*, not whether it was allowed to finish. The counters survive only in the
+`PUMP` event payload, which is telemetry on the event stream and not on the object the CLI, the GUI
+and the exit code are built from.
+
+**This class of confusion had been recognised twice and fixed at the trigger both times.**
+`controller.py:1586` explains that a round re-asking for work it already had "reported `NO_PACKETS` —
+which reads as a platform fault rather than as this loop re-asking for work it already had".
+`controller.py:2260` refuses a missing region at intake because otherwise
+`REFRESH_CATALOGUE_SNAPSHOT` dead-lettered "and the run reported `INCONCLUSIVE` — a research verdict
+for a missing declaration, after spending two retries discovering something knowable before any work
+started". Both are correct fixes. Neither touched the boundary where the verdict is chosen, so the
+next trigger produced the same wrong verdict again.
+
+**The repository's own crash test asserted the defect.**
+`test_a_kill_mid_drain_finishes_on_the_next_process_and_submits_nothing_twice` uses
+`max_steps_per_round=1` as its stand-in for a killed process, and its first assertion was
+`killed.state == "INCONCLUSIVE"`. The test that exists to prove the system survives a kill recorded,
+as expected behaviour, that a killed process had reached a research conclusion — two trials spent,
+every packet unread.
+
+**The fix.** `Controller._unfinished` reads each round's recorded `PumpReport` and returns what
+stopped that round's queue short of empty, or `""`. Two facts qualify: `stopped_because` in
+`{MAX_STEPS, DEADLINE}` — a bound cut the drain off with work still queued — and a non-zero
+`dead_lettered`, `failed` or `unaccounted`, which is work that was lost. `IDLE` is the healthy drain
+and is not listed; `CANCELLED` and `PAUSED` are not either, because both are a human's decision that
+`HUMAN_DECISION_REQUIRED` reports before this is consulted. When `_unfinished` returns anything and
+the shortlist is empty, `_verdict` pauses the hypothesis and returns `SYSTEM_BLOCKED` naming what
+stopped.
+
+After the fix, the same five conditions:
+
+| what was done | `state` | exit | reason names |
+| --- | --- | --- | --- |
+| nothing (control) | `HUMAN_DECISION_REQUIRED` | 4 | 2 unresolved candidates |
+| `max_steps_per_round=1` | `SYSTEM_BLOCKED` | 5 | "round 1's queue stopped at MAX_STEPS with work still on it" |
+| `round_deadline_seconds=0.001` | `SYSTEM_BLOCKED` | 5 | "round 1's queue stopped at DEADLINE with work still on it" |
+| every `read_progress` raises | `SYSTEM_BLOCKED` | 5 | "round 1 lost work (1 dead lettered)" |
+| the same declaration run twice | `INCONCLUSIVE` | 2 | unchanged |
+
+**Why the promotion is last and not in `blocking`.** `_terminal`'s docstring says `SYSTEM_BLOCKED`
+outranks everything, and the three conditions in `blocking` are startup conditions, so they do. A
+mid-round truncation cannot be promoted the same way: a run that produced a qualified candidate and
+*then* hit its step bound must report `QUALIFIED_RESULT`, because the bound did its job and the
+candidate is the answer. Only an empty shortlist makes the truncation the whole story, and the
+fallthrough is exactly the place where the shortlist is known to be empty.
+
+**What was deliberately not changed.** A run whose deadline had already passed before round 1
+(`RUN_DEADLINE`, `rounds_run=0`) stays `INCONCLUSIVE`. It recorded no round, so there is no
+`PumpReport` to read; it also spent nothing, lost nothing, and its stop reason is `("RUN_DEADLINE",)`
+alone — unique, so a reader *can* tell it apart, which is the property the three promoted cases
+lacked. `STOP_REASONS` was not widened either: `MAX_STEPS` and `DEADLINE` are the pump's vocabulary,
+`RUN_DEADLINE` is already the controller's word for a clock, and a second spelling of "a bound fired"
+in the same tuple would be read as a different event.
+
+**The tests, and the discrimination they pin.** `test_a_platform_that_answers_nothing_is_a_blocked_
+system_and_a_drained_queue_is_not` drives both halves in one function — the unreachable platform and
+the duplicate run — because the finding is not "a dead letter should be blocked" but "these two must
+differ", and a test that asserted only the first would pass if the promotion were unconditional. It
+asserts the exit codes, `5` and `2`, since that pair is the whole report an unattended run makes.
+The two existing tests that asserted `INCONCLUSIVE` for a `max_steps_per_round=1` truncation were
+changed to `SYSTEM_BLOCKED` and each gained an assertion that the reason names the truncation; every
+other assertion in both is untouched, and the docstring of each now records what it used to claim.
+
+**Proven load-bearing in both directions.** Making `_unfinished` return `""` unconditionally fails
+three tests: the pump-bound test, the kill-mid-drain test, and the new test's first half. Making it
+return a constant non-empty string — the blanket promotion — fails three different ones: the new
+test's negative control, `test_a_repeat_warning_survives_a_whole_run_to_the_result`, and
+`test_the_run_deadline_stops_the_loop_before_a_trial_is_spent`. The second mutation is the more
+useful of the two: it shows that the boundary this fix declines to cross was already pinned by tests
+written before the finding existed.
+
+**Two of the state's four documented triggers were closed by this, not just the one that was
+measured.** `core/runtime/result.py:80` defines `SYSTEM_BLOCKED` as "startup refused, no platform
+boundary, a handler-less job kind, an unreadable store". The first two are in `blocking`; the third
+and fourth had no path. Measured after the fix: unregistering `FETCH_RECORD_SETS` — a kind a
+*handler* enqueues, so `ensure_enqueuable`'s refusal lands mid-drain rather than at the front door —
+gives `steps=5 completed=2 retried=2 dead_lettered=1` and `SYSTEM_BLOCKED` naming the lost work.
+Before the fix that run was `INCONCLUSIVE`. An unreadable store reaches the same place by the same
+route whenever it surfaces as a failing job rather than at preflight.
+
+One thing that path does *not* report is worth naming: `RunResult.unhandled_job_kinds` still listed
+exactly the nine `UNIMPLEMENTED_KINDS` and said nothing about `FETCH_RECORD_SETS`. That is correct and
+deliberate — `wiring.py:99` says the field is "a comparison against a written expectation rather than
+whatever the registry happened to contain" — but it means the field answers "was this build wired as
+documented", not "is this kind handled right now".
+
+### R-2 — `_reserve_trials` documents a crash-replay path that nothing in this layer reaches — **recorded**
+
+`_reserve_trials`' docstring at `core/runtime/controller.py:844` says: "``idempotency_key`` is the
+same string. On a replay after a crash `BudgetGate.reserve` returns the original row instead of
+holding a second slice, so a resumed run cannot double-charge the search it already paid for."
+
+The mechanism is real at B5's boundary. The scenario is not reachable from `core/runtime/`.
+`budget_reference(hypothesis_version_id, attempt_ordinal)` is the key, `self._attempt_ordinal` is set
+to `0` in `Controller.__init__` (`controller.py:542`) and only ever incremented (`:901`); there is no
+constructor parameter for it and no store read that recovers it. Nothing in this package resumes a
+`Controller` — `resume_hypothesis` (`core/entities/store.py:97`) flips a hypothesis from `PAUSED`
+back to its `previous_active_state` and returns; it does not rebuild a run. And a second `run()` over
+the same store admits a new hypothesis version, measured directly:
+`first.family_id != second.family_id` is asserted in
+`test_a_repeat_warning_survives_a_whole_run_to_the_result`.
+
+So two runs of the same input cannot collide on a `reference`, and the double-charge the docstring
+guards against cannot occur by that route — the protection is correct and currently redundant. What
+resumption there is happens one level down, in the queue: the kill-mid-drain test proves a second
+process's pump finishes the jobs the first one left, and `record_attempt`'s attempt key is what keeps
+two trials at two across the restart. That is a different mechanism from the one the docstring
+describes.
+
+Recorded rather than fixed because the honest repair is a resumable `Controller` — an ordinal read
+from the store, a round index, and a decision about what a half-finished round means — and that is
+phase 10's crash-and-recovery scope, not a sentence to delete. The docstring is not wrong about what
+`BudgetGate` does; it is describing a caller that does not exist yet.
+
+**Recorded, not changed:** the `round_deadline_seconds=0.001` scenario reported `NOTHING_SIMULATED`
+on one run and `NO_PACKETS` on another, depending on whether one pump step got in before the
+deadline. Both are correct for what happened and the distinction is the one
+`test_a_pump_bound_ends_the_round_rather_than_waiting_for_work_that_never_drains` documents
+(`NOTHING_SIMULATED` means the pump took no step at all). It is noted because a test that pinned
+either string for a 1 ms deadline would be flaky, and the new test therefore keys on the pump
+counters instead.
+
+### Not checked by this role
+
+Named because a reader should know the shape of the hole, not so it reads as covered:
+
+- **Concurrent workers on one queue.** Every measurement here used one worker. `requeue_expired_leases()`
+  runs once at pump entry and is the recovery path for a lease whose holder died, but two workers
+  racing for the same job, and what a lease that expires *while its holder is still working* does to
+  the trial count, were not driven. This is the largest hole in the role.
+- **A store that fails mid-write.** The unreadable-store trigger was reasoned about and reached only
+  through a failing job. A `sqlite3.OperationalError` inside a transaction — a disk full, a lock
+  timeout under WAL — was not induced, so nothing here measured whether a half-written round leaves
+  the queue and B5's ledger agreeing with each other.
+- **Resumption as a feature.** R-2 records that no resumable `Controller` exists. Whether one
+  *should* — what a half-finished round means, whether a resumed run may re-use its preregistration —
+  is phase 10's design question and a contract question before it is a code one.
+- **The GUI's rendering of the two.** The CLI was read and carries the change for free:
+  `RunResult.summary` puts `self.state` first and `self.reason` second, `render` uses it as its first
+  line, and `EXIT_CODES` gives `5` against `INCONCLUSIVE`'s `2` — so a terminal and a shell both see
+  the difference. `summary`'s own docstring says the same string reaches "a log, a journal entry and a
+  GUI status bar", but no GUI surface was opened to check what it does with a `SYSTEM_BLOCKED` that is
+  not a startup failure.

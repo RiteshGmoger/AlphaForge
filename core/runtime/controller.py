@@ -570,6 +570,41 @@ class Controller:
     def _elapsed(self) -> float:
         return self.monotonic() - self._started
 
+    def _unfinished(self) -> str:
+        """What stopped a round's queue short of empty, per round, or `""` if nothing did.
+
+        Read from the `PumpReport` each round recorded rather than from `self._stop`, because
+        `stopped_because` never reaches the stop reasons: `_round` folds every pump outcome into
+        `NO_PACKETS` or `NOTHING_SIMULATED`, which say what the round did not *produce* and are
+        silent on whether it was allowed to finish. `docs/REVIEW_PASSES.md` R-1 is the measurement —
+        a bound the operator set and a platform that answered nothing arrived at a byte-identical
+        result — and this is the fact that separates them.
+
+        `IDLE` is the healthy drain and is not listed. `CANCELLED` and `PAUSED` are not either: both
+        are a human's decision, and `_verdict`'s `HUMAN_DECISION_REQUIRED` branch reports them as
+        one before this is consulted.
+        """
+        truncating = {"MAX_STEPS", "DEADLINE"}
+        found: list[str] = []
+        for outcome in self._rounds:
+            pump = outcome.pump or {}
+            where = f"round {outcome.round_ordinal}"
+            if str(pump.get("stopped_because") or "") in truncating:
+                found.append(
+                    f"{where}'s queue stopped at {pump['stopped_because']} with work still on it"
+                )
+            # `unaccounted` belongs here with the other two: `PumpReport.accounted` calls a step that
+            # landed in no bucket "a step nobody can explain", and an unexplained step is exactly the
+            # thing a research verdict must not be read from.
+            lost = [
+                f"{int(pump[name])} {name.replace('_', ' ')}"
+                for name in ("dead_lettered", "failed", "unaccounted")
+                if int(pump.get(name) or 0)
+            ]
+            if lost:
+                found.append(f"{where} lost work ({', '.join(lost)})")
+        return "; ".join(found)
+
     def _seconds_left(self) -> float:
         return float(self.limits.run_deadline_seconds) - self._elapsed()
 
@@ -1921,6 +1956,12 @@ class Controller:
         Each branch also pauses the hypothesis where a human has to look at it. `PAUSED` stores
         `previous_active_state`, so `resume_hypothesis` has somewhere to go — which is what makes
         "stopped for a human" different from "abandoned".
+
+        `SYSTEM_BLOCKED` is reachable from two places, first and last. First for the three startup
+        conditions, which outrank every finding. Last for a pipeline that stopped short *and*
+        produced nothing — see `_unfinished`, and the comment on that branch for why it cannot move
+        up. There is no third: a mid-run fault that still yielded a rankable candidate is reported as
+        the candidate, with the fault in `warnings` and the pump counters in the round's event.
         """
         blocking = {"STARTUP_UNHEALTHY", "NO_PLATFORM_BOUNDARY", "DETERMINISM_VIOLATION"}
         if self._blocked or blocking.intersection(self._stop):
@@ -1958,6 +1999,22 @@ class Controller:
                 f"{len(ordered)} candidate(s) were evaluated over {len(self._rounds)} round(s) and"
                 f" none cleared every gate; the best is {ordered[0].candidate_id}, blocked at"
                 f" {ordered[0].blocked_at or 'no gate'}"
+            )
+        # The second `SYSTEM_BLOCKED`, and deliberately *here* rather than in `blocking` above.
+        # `blocking` holds three startup conditions, which outrank everything because a run that
+        # never had a platform has no findings at all. A queue truncated mid-round is different: if
+        # it produced a candidate first, the bound did its job and the candidate is the answer, so
+        # promoting on the bound alone would relabel a good run. Only an *empty* shortlist makes the
+        # truncation the whole story, and an empty shortlist is exactly what this branch is.
+        unfinished = self._unfinished()
+        if unfinished:
+            self._pause("the run stopped on a system condition, not on a finding")
+            return SYSTEM_BLOCKED, (
+                f"{len(self._rounds)} round(s) produced no candidate because the pipeline did not"
+                f" finish: {unfinished}. Nothing was measured, so there is no evidence for the"
+                " research to be inconclusive about; the hypothesis is PAUSED and this is one of"
+                " the two that is fixed by looking at the system"
+                f" ({', '.join(self._stop) or 'no stop reason recorded'})"
             )
         return INCONCLUSIVE, (
             f"{len(self._rounds)} round(s) produced no candidate this run could evaluate"

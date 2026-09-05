@@ -53,6 +53,7 @@ from core.runtime import (
     build_runtime,
     run,
 )
+from core.runtime.__main__ import EXIT_CODES
 from core.runtime.council_plan import ADVISORY_SEATS, BINDING_SEATS, SEAT_SYSTEM_PROMPTS
 from core.runtime.pump import pump
 from core.simulation.contracts import PlatformResponse
@@ -629,6 +630,11 @@ def test_a_pump_bound_ends_the_round_rather_than_waiting_for_work_that_never_dra
     `waiting` is the other half. It names what was being waited on and the ceiling that was set,
     both measured — and there is no field anywhere for a predicted finish, because nothing here can
     know one and a number in that shape would be read as a promise.
+
+    The state is `SYSTEM_BLOCKED`, not `INCONCLUSIVE`, and that is `docs/REVIEW_PASSES.md` R-1: a
+    queue that was cut off with work still on it measured nothing, so there is no evidence for the
+    research to be inconclusive about. The stop reasons are unchanged — they still say what the round
+    did not produce — and the reason string is where "why" now lives.
     """
     current = rig(tmp_path, summary_row=True)
 
@@ -639,7 +645,8 @@ def test_a_pump_bound_ends_the_round_rather_than_waiting_for_work_that_never_dra
     assert current.first("PUMP")["stopped_because"] == "MAX_STEPS"
     assert current.first("PUMP")["steps"] == 1
     assert result.stop_reasons == ("NO_PACKETS", "MAX_ROUNDS")
-    assert result.state == "INCONCLUSIVE"
+    assert result.state == "SYSTEM_BLOCKED"
+    assert "queue stopped at MAX_STEPS with work still on it" in result.reason
     assert result.candidates == ()
     assert result.waiting is not None
     assert "SUBMIT_BATCH" in result.waiting.what
@@ -1335,11 +1342,17 @@ def test_a_kill_mid_drain_finishes_on_the_next_process_and_submits_nothing_twice
     nothing; the durable `JobStore` means the chain continues from `POLL_PARENT`; `record_attempt`'s
     attempt key means the two trials are still two; and a third pump finds nothing left, which is
     what distinguishes finished work from work that keeps re-finding itself.
+
+    The killed process reports `SYSTEM_BLOCKED`. It used to report `INCONCLUSIVE`, and that line of
+    this test is where `docs/REVIEW_PASSES.md` R-1 was easiest to see: the repository's own
+    crash-recovery test asserted that a process killed mid-drain had reached a research conclusion,
+    two trials spent and every packet still unread.
     """
     first = rig(tmp_path, summary_row=True)
     killed = drive(first, limits=RunLimits(max_rounds=1, max_variants=2, max_steps_per_round=1))
 
-    assert killed.state == "INCONCLUSIVE"
+    assert killed.state == "SYSTEM_BLOCKED"
+    assert "queue stopped at MAX_STEPS with work still on it" in killed.reason
     assert killed.stop_reasons == ("NO_PACKETS", "MAX_ROUNDS")
     assert first.handle.submitted == ["res-1"]
     assert first.handle.reserved == [2]
@@ -1367,13 +1380,83 @@ def test_a_kill_mid_drain_finishes_on_the_next_process_and_submits_nothing_twice
     assert restarted.runtime.budget.state(killed.family_id).consumed == 2
 
 
+def test_a_platform_that_answers_nothing_is_a_blocked_system_and_a_drained_queue_is_not(
+    tmp_path: Path,
+) -> None:
+    """Two runs, both with an empty shortlist, and the states have to differ. `REVIEW_PASSES.md` R-1.
+
+    The first has every `read_progress` raise, which is what an unreachable platform looks like from
+    inside a handler: `POLL_PARENT` is retried twice and dead-lettered, two trials are already spent
+    on a submission the platform accepted, and no packet is ever read. The second is the duplicate
+    run — the same declaration twice over one directory, the same alpha ids handed back, so no
+    record-set fetch is enqueued for children already recorded and the queue drains to empty with
+    nothing to rank.
+
+    Both end with `candidates == ()`, which is why the promotion cannot be keyed on the shortlist.
+    It is keyed on the pump: `dead_lettered` in the first, a clean `IDLE` in the second. The exit
+    codes are asserted because they are the whole report an unattended run makes to whatever started
+    it, and `EXIT_CODES`' own comment is the standard being applied — "one code for all failures
+    would make 'the budget ran out' indistinguishable from 'the process is blocked', which is the
+    difference between waiting and fixing something".
+    """
+    original = ReadGateway.read_progress
+
+    def unavailable(self: Any, *args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("platform unavailable")
+
+    offline_root = tmp_path / "offline"
+    offline_root.mkdir()
+    ReadGateway.read_progress = unavailable  # type: ignore[method-assign]
+    try:
+        offline = rig(offline_root, summary_row=True)
+        blocked = drive(offline, limits=RunLimits(max_rounds=1, max_variants=2))
+    finally:
+        ReadGateway.read_progress = original  # type: ignore[method-assign]
+
+    assert blocked.state == "SYSTEM_BLOCKED"
+    assert blocked.candidates == ()
+    assert "lost work (1 dead lettered)" in blocked.reason
+    assert offline.first("PUMP")["dead_lettered"] == 1
+    assert offline.first("PUMP")["retried"] == 2, "the retries happened before the dead letter"
+    assert offline.first("PUMP")["stopped_because"] == "IDLE", (
+        "the queue did drain — the promotion here is about work that was lost, not work left over"
+    )
+    assert blocked.trials.remote == 0 and blocked.trials.budget_remaining == 38, (
+        "two trials were reserved against the family and never settled, which is the cost this"
+        " state exists to make visible"
+    )
+
+    drained_root = tmp_path / "drained"
+    drained_root.mkdir()
+    job_kinds.clear_handlers()
+    drive(rig(drained_root, summary_row=True))
+    job_kinds.clear_handlers()
+    repeat = rig(drained_root, summary_row=True)
+    empty = drive(repeat)
+
+    assert empty.state == "INCONCLUSIVE"
+    assert empty.candidates == ()
+    assert repeat.first("PUMP")["stopped_because"] == "IDLE"
+    assert [repeat.first("PUMP")[name] for name in ("dead_lettered", "failed", "unaccounted")] == [
+        0,
+        0,
+        0,
+    ], "nothing was lost, so the run really did complete and really did rank nothing"
+
+    assert (EXIT_CODES[blocked.state], EXIT_CODES[empty.state]) == (5, 2)
+
+
 def test_an_unhealthy_startup_blocks_the_run_before_it_reserves_a_trial(tmp_path: Path) -> None:
-    """`SYSTEM_BLOCKED` — the sixth terminal state, and the only path this module has to it.
+    """`SYSTEM_BLOCKED` from the first of its two branches: a startup that refused.
 
     `readmodel_ledger.startup`'s docstring is "commands stay off until this returns", and this is
     that sentence as behaviour: an unhealthy report stops the run at preflight, before a reservation,
     before a POST, before a state transition out of the ramp. The report still carries the reason and
     the open human items, because a blocked run is a result a person has to read, not an exception.
+
+    The other branch is a pipeline that stopped short with nothing measured, which the two
+    `max_steps_per_round=1` tests above reach. This one is the stronger claim of the two: it spends
+    nothing at all, so `TRIALS_RESERVED` is absent rather than merely unsettled.
     """
     current = rig(tmp_path, summary_row=True)
     unhealthy = SimpleNamespace(

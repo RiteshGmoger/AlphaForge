@@ -47,9 +47,9 @@ Nine findings, all fixed. Full write-up with evidence and node ids in
   citation that resolves to no real test.
 - Focused B6 regression pack (core + expanded + gate + adversarial + spec cases): `344 passed`.
 - Full regression: `1326 passed, 5 pre-existing warnings` — the whole-repository count on the day
-  B6 shipped. It is `5036 passed, 1 skipped, 5 warnings` measured 2026-09-05, and the gate's floor
+  B6 shipped. It is `5037 passed, 1 skipped, 5 warnings` measured 2026-09-05, and the gate's floor
   was raised with it.
-- `python scripts/b6_review_gate.py` (baselines `62 / 344 / 5036`, `max_warnings=5`): all steps PASS.
+- `python scripts/b6_review_gate.py` (baselines `62 / 344 / 5037`, `max_warnings=5`): all steps PASS.
   The first two are B6's own packs and have not moved; the third is the full-suite floor described
   above, and it is the same constant in all three review gates —
   `tests/test_doc_code_reconciliation.py` fails if they diverge or if this sentence stops naming the

@@ -32,7 +32,7 @@ Use this when you want to validate B6 quickly without touching implementation co
 
 4. **Full regression (non-collision gate)**
    - Run `python -m pytest -q`.
-   - Expected baseline: `5036 passed, 5 warnings`. This floor tracks the whole repository, not
+   - Expected baseline: `5037 passed, 5 warnings`. This floor tracks the whole repository, not
      B6: it was `1326` when B6 shipped and was raised as B7 and B8 landed. It is the same
      constant in all three review gates, and `tests/test_doc_code_reconciliation.py` fails if they
      diverge or if this line stops naming it. Raise it when the suite grows; never lower it to make
