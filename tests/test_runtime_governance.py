@@ -35,7 +35,11 @@ platform. Every figure here came from the scripted gateway, and that gap is name
 
 from __future__ import annotations
 
+import ast
+import inspect
 import sqlite3
+import textwrap
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -45,6 +49,9 @@ import pytest
 from core.b8_store import _PACKET_HASH_TARGETS
 from core.compliance.untrusted_text import FENCE_CLOSE, FENCE_OPEN, UNTRUSTED_LABEL
 from core.council.contracts import SeatVerdict
+from core.council.errors import SeatIsolationViolated, SeatObservationRefused
+from core.council.seat import SeatOpinion
+from core.runtime import controller
 from core.runtime.controller import RunLimits, _bounds_from
 from core.runtime.council_plan import (
     ADVERSARIAL_SEATS,
@@ -577,6 +584,133 @@ def test_a_real_chain_records_the_served_model_off_the_client_that_answered() ->
     assert ask(plain) == "again"
     assert plain.last_served_model == ""
     assert _model_link(plain) == "deepseek:DeepSeek-V4-Pro"
+
+
+# =============================================================================
+# 7. The seat isolation §3.2 states as policy, asserted on the production path.
+# =============================================================================
+
+
+def _plan_patch(monkeypatch: pytest.MonkeyPatch, adjust: Any) -> None:
+    """Let a test change the plan the controller builds, without touching the builder.
+
+    `build_council_plan` is called once per candidate inside `_council`, and the two lines under
+    test sit between that call and `run_council`. Patching the name *in the controller's namespace*
+    is what puts the test on the production path: `adjust` receives the real nine-seat plan and
+    returns the one the controller will then guard and wrap.
+    """
+    real = controller.build_council_plan
+
+    def patched(*args: Any, **kwargs: Any) -> Any:
+        return adjust(real(*args, **kwargs))
+
+    monkeypatch.setattr(controller, "build_council_plan", patched)
+
+
+def test_a_production_seat_is_handed_a_seat_view_and_not_the_packet_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A-2: the guarantee was a convention nine seats each kept, and now it is installed.
+
+    `core/council/seat_isolation.py` says `isolated_plan` is "deliberately not applied inside
+    `run_council`" — the wrapping is the caller's statement about that council. Measured before this
+    test existed: the production caller never made it. Every one of the nine production workers
+    opens with `del packet, packet_hash`, so seat independence held because each seat declined the
+    packet it was handed, and a tenth seat that read it would have been handed the real thing.
+
+    Not assertable from a production seat, precisely because all nine discard the argument. So one
+    seat is replaced with a spy that keeps it, and the spy asks the question A-1 was about: a
+    `SeatView` refuses `outcomes`, and an `EvidencePacket` handed over bare would raise
+    `AttributeError` instead. Both branches are recorded rather than asserted inside the worker —
+    `run_seat` turns a raising seat into a `FAILED` row, which would make a broken assertion look
+    like a seat that failed.
+    """
+    seen: dict[str, Any] = {}
+
+    def spy(packet: Any, packet_hash: str) -> SeatOpinion:
+        seen["type"] = type(packet).__name__
+        try:
+            seen["outcomes"] = repr(getattr(packet, "outcomes"))
+        except SeatObservationRefused as refusal:
+            seen["outcomes"] = f"REFUSED:{refusal.details['seat']}"
+        except AttributeError:
+            seen["outcomes"] = "ATTRIBUTE_ERROR"
+        seen["packet_hash"] = getattr(packet, "packet_hash", None) == packet_hash
+        return SeatOpinion(verdict=SeatVerdict.SUPPORT, reason="as measured")
+
+    _plan_patch(monkeypatch, lambda plan: replace(plan, workers={**plan.workers, "skeptic": spy}))
+    drive(rig(tmp_path), chain_factory=Chains({"*": answer("SUPPORT")}))
+
+    assert seen["type"] == "SeatView", "the production path handed a seat the packet itself"
+    assert seen["outcomes"] == "REFUSED:skeptic"
+    assert seen["packet_hash"] is True  # the legitimate read a seat needs still works
+
+
+def test_a_plan_whose_seats_share_state_stops_the_run_rather_than_skipping_the_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second §3.2 mechanism, and the reason its call sits outside the `try`.
+
+    `_council` wraps `run_council` in `except CouncilError` and turns it into a warning and a skipped
+    candidate. That is right for every council error there: they are all about *this* candidate.
+    `SeatIsolationViolated` cannot be — the plan is built the same way for every candidate in the
+    run, so a shared dictionary warned-and-skipped here would be warned and skipped for all of them,
+    and the run would report no candidates and a log nobody reads. This asserts it propagates.
+
+    The shared object is a plain `dict` in two closures, which is `shared_mutable_state`'s subject:
+    two seats that can write where the other reads are one seat with two rows, and §31 E-2 forbids
+    reading the resulting agreement as corroboration.
+    """
+    shared: dict[str, str] = {}
+
+    def leaky(name: str) -> Any:
+        def worker(packet: Any, packet_hash: str) -> SeatOpinion:
+            shared[name] = packet_hash
+            return SeatOpinion(verdict=SeatVerdict.SUPPORT, reason="as measured")
+
+        return worker
+
+    _plan_patch(
+        monkeypatch,
+        lambda plan: replace(
+            plan, workers={**plan.workers, "skeptic": leaky("skeptic"), "critic": leaky("critic")}
+        ),
+    )
+    with pytest.raises(SeatIsolationViolated) as raised:
+        drive(rig(tmp_path), chain_factory=Chains({"*": answer("SUPPORT")}))
+
+    assert raised.value.reason_code == "SEATS_SHARE_MUTABLE_STATE"
+    groups = raised.value.details["groups"]
+    assert "critic" in groups and "skeptic" in groups
+    assert shared == {}, "the plan was refused before dispatch, so no seat ran"
+
+
+def test_the_controller_names_both_mechanisms_between_building_the_plan_and_running_it() -> None:
+    """The order is a guarantee of its own, and this is the test that names it.
+
+    `assert_seat_isolation` inspects `plan.workers`; `isolated_plan` replaces every one of them with
+    a wrapper closing over the original. Wrap first and the check inspects nine identical wrappers
+    instead of the nine workers whose shared state it exists to find — a check that still runs and
+    no longer looks at anything.
+
+    Measured by swapping the two lines: the shared-state test above then fails too, because
+    `_mutable_cells` finds no `dict` in the wrapper's closure and `shared_mutable_state` returns an
+    empty mapping. That is a stronger result than expected and it is not a reason to drop this test.
+    The behavioural test catches the reorder only for the shape it plants — a mutable object in a
+    closure cell — while `_mutable_cells` also reads bound-method holders and callable instances, and
+    a wrapper hides those the same way for a shape no test here plants. This assertion fails on the
+    reorder itself, whatever shape the sharing takes.
+    """
+    source = inspect.getsource(controller.Controller._council)
+    tree = ast.parse(textwrap.dedent(source))
+    called = [
+        node.func.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in {"build_council_plan", "assert_seat_isolation", "isolated_plan"}
+    ]
+    assert called == ["build_council_plan", "assert_seat_isolation", "isolated_plan"], called
 
 
 

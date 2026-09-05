@@ -75,6 +75,7 @@ from ..council.errors import CouncilError
 from ..council.orchestrator import run_council
 from ..council.prosecutor import ProsecutionFacts
 from ..council.quorum import quorum_report
+from ..council.seat_isolation import assert_seat_isolation, isolated_plan
 from ..gates.contracts import GateChainResult, LadderReport
 from ..gates.engine import evaluate_gates
 from ..gates.errors import GateError
@@ -1253,6 +1254,18 @@ class Controller:
             seat_models=self.seat_models,
             disable=self.disable_seats,
         )
+        # §3.2's two mechanisms, applied here because `seat_isolation.py` says they have to be
+        # applied by a caller — `isolated_plan` is "deliberately not applied inside `run_council`",
+        # so a council that does not name it in a caller's line is not isolated. This was that
+        # council: `docs/REVIEW_PASSES.md` A-2 measured nine production seats whose independence
+        # rested entirely on each one voluntarily discarding the packet it was handed.
+        #
+        # `assert_seat_isolation` is outside the `try` on purpose. Every `CouncilError` below is
+        # about this candidate, and this one cannot be: the plan is built the same way for every
+        # candidate in the run, so a shared-state violation warned-and-skipped here would be warned
+        # and skipped for all of them. It stops the run instead, naming the seats.
+        assert_seat_isolation(plan)
+        plan = isolated_plan(plan)
         try:
             council = run_council(
                 result.candidate_id,

@@ -444,3 +444,77 @@ edit that gets forgotten fails closed on a legitimate read — at the moment the
 wants the field. The cost of keeping the deny-list is that it is only as complete as the last person
 to think about it, and A-1 is what that cost looks like when nobody has for a while. The completeness
 test is the interest payment.
+
+### A-2 — the seat isolation mechanism was never installed on the production path — **fixed**
+
+A-1 fixed the deny-list. This is the question that followed from it, and it has a worse answer:
+**nothing in `core/` was using the deny-list at all.**
+
+`core/council/seat_isolation.py:209` says it plainly — `isolated_plan` is "deliberately not applied
+inside `run_council`", because "a guarantee that is applied automatically is a guarantee nobody can
+see" and "`isolated_plan` in a caller's line is a statement about that council". The design therefore
+depends on a caller making that statement. The production caller did not.
+
+**Measured** by grepping every module in `core/` for the three names and then by building the real
+production plan and asking it directly:
+
+```
+seats registered : critic defender devils_advocate experiment_statistician explainer
+                   family_historian prosecutor second_opinion skeptic
+disabled         : []
+shared_mutable_state: {}
+orchestrator wraps packet in SeatView    : False
+controller mentions isolated_plan        : False
+controller mentions assert_seat_isolation: False
+```
+
+`core/runtime/controller.py` built the nine-seat plan at `:1250` and passed it to `run_council`
+untouched, and `run_council` passes `packet=packet` straight to `_dispatch_and_collect`. So every
+seat in every production council received the `EvidencePacket` itself. `SeatView`, `isolated_plan`,
+`isolated_worker`, `assert_seat_isolation` and `shared_mutable_state` were written, exported in
+`core/council/__init__.py`'s `__all__`, covered by 58 tests, and reachable from nothing that runs.
+
+**What was actually protecting the guarantee.** Every one of the nine production workers opens with
+`del packet, packet_hash` — measured across `core/runtime/council_plan.py`,
+`core/council/prosecutor.py` and `core/council/devils_advocate.py`, all ten worker factories. Seat
+independence held because nine seats each voluntarily discarded the argument they were handed. That
+is a real property and it is not the property §3.2 states: the tenth seat, and the seat whose author
+had a good reason to read one field, would have been handed the real object with nothing in the way.
+`shared_mutable_state` returning `{}` on the live plan says the same thing from the other side — the
+plan is clean today, and nothing was checking.
+
+**Fixed** at `core/runtime/controller.py:1267` with the two lines the module's docstring asks a
+caller for, in the order that matters, and three tests in `tests/test_runtime_governance.py`:
+
+- `test_a_production_seat_is_handed_a_seat_view_and_not_the_packet_itself` replaces one seat in the
+  real plan with a spy — necessary precisely because all nine production seats discard the argument,
+  so no production seat can report what it was given — and drives a full run on the rig. The spy
+  records `SeatView` and records `outcomes` as refused, naming its own seat.
+- `test_a_plan_whose_seats_share_state_stops_the_run_rather_than_skipping_the_candidate` plants a
+  `dict` in two seats' closures and asserts `SeatIsolationViolated` propagates out of the run. The
+  call sits **outside** `_council`'s `except CouncilError`, and that placement is the finding's
+  second half: every other council error there is about one candidate, and this one cannot be — the
+  plan is built identically for every candidate, so warn-and-skip would skip all of them and report
+  a run with no candidates. It also asserts no seat ran, so the refusal is before dispatch.
+- `test_the_controller_names_both_mechanisms_between_building_the_plan_and_running_it` reads the AST
+  of `_council` and pins the order. Wrapping before checking leaves `assert_seat_isolation`
+  inspecting nine identical wrappers instead of nine workers.
+
+**Proven load-bearing.** With the two lines removed, all three fail. Swapping them fails two — and
+the second failure was measured rather than predicted: after wrapping, `_mutable_cells` finds no
+mutable object in the wrapper's closure, so `shared_mutable_state` returns `{}` and the planted
+sharing goes undetected. The order test stays anyway, because the behavioural one only catches the
+reorder for the shape it plants, and `_mutable_cells` also reads bound-method holders and callable
+instances that a wrapper hides identically.
+
+**Deliberately not changed:** `run_council` still does not wrap. The module's reasoning holds — B8's
+own council tests build plans that share recorders on purpose, and wrapping inside the orchestrator
+would break them for no gain — and the runtime is where a deployment statement belongs. What was
+wrong was that the deployment never made one.
+
+**A known and documented exception, left alone:** the three advisory seats share `SHARED_BREAKER`
+through their per-seat chains, so one seat's provider failure changes which endpoint answers for the
+next. `core/runtime/council_plan.py:580` states this and gives the reason — a cooling endpoint must
+stay cool for all three — and separates only the provenance. It is a correlation between advisory
+seats, it is not what `shared_mutable_state` looks for, and it is written down where a reader will
+find it. Recorded here rather than changed.
