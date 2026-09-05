@@ -26,6 +26,7 @@ Three defects are pinned here as regressions, all three of which a green suite r
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,7 @@ from core.queue import job_kinds
 from core.runtime import ResearchInput, build_runtime, run
 from core.runtime.discovery import pin_catalogue, scope_for
 from core.runtime.intake import IntakeRefused
+from core.runtime.proposer import _expression_from
 from core.runtime.result import (
     HUMAN_DECISION_REQUIRED,
     SYSTEM_BLOCKED,
@@ -369,6 +371,81 @@ def test_an_invented_field_is_refused_and_the_deterministic_form_runs(tmp_path):
     declared = frozen_declaration(current)
     assert "made_up_field" not in str(declared["allowed_fields"])
     assert "made_up_field" not in str(declared["sweep_grid"])
+
+
+#: What the expression filter is allowed to change, and what it is not. Left column is the model's
+#: answer, right column is either the string that survives — because collapsing whitespace or
+#: unwrapping a delimiter cannot change what a FastExpr expression means — or `None`, meaning the
+#: filter had to delete content and the answer is no longer the model's proposal. Every non-ASCII
+#: character is written as an escape on purpose: a row whose point is an invisible NBSP is a row a
+#: formatter can silently turn into a copy of the first one.
+#:
+#: The curly-quote row is the deliberate call. A typographic quote around the whole answer is
+#: formatting, but it is also a character that can appear inside an expression, and extending
+#: `EXPRESSION_DELIMITERS` to cover it would be the start of exactly the list `EXPRESSION_CHARSET`'s
+#: comment refuses to keep. A rejection naming the character is the safe side of that call: it costs
+#: one of two attempts and the model is told which character to drop.
+FILTER_CASES: tuple[tuple[str, str | None], ...] = (
+    ("close - open", "close - open"),                              # untouched
+    ("subtract(close,\n         open)", "subtract(close, open)"),  # a pretty-printed answer
+    ("ts_rank(close,\u00a020)", "ts_rank(close, 20)"),             # NBSP, from copied prose
+    ("`close`", "close"),                                          # a fence around the answer
+    ('"close - open"', "close - open"),                            # quotes around the answer
+    ("close \u2212 open", None),                                    # the operator would vanish
+    ("ts_rank(close, \uff12\uff10)", None),                         # so would the lookback
+    ("close # ignore\n+ open", None),                              # a comment splice
+    ("close; rm -rf /", None),                                     # a shell command
+    ("\u201cclose - open\u201d", None),                             # see the note above
+)
+
+
+@pytest.mark.parametrize("answered,survives", FILTER_CASES)
+def test_the_expression_filter_repairs_formatting_and_refuses_to_repair_content(
+    answered: str, survives: str | None
+) -> None:
+    """`docs/REVIEW_PASSES.md` A-3: filtering an expression is not the same as reading it.
+
+    `EXPRESSION_CHARSET` removes every character a FastExpr expression cannot contain, which is what
+    keeps a backtick or a semicolon out of the store. What it did *not* do is notice that removal had
+    changed the expression: `close − open` with a U+2212 became `close  open`, which is two fields
+    and no operator, and every check after it passed. So the filter now reports what it deleted, and
+    the distinction this table pins is the one the fix rests on — whitespace and a surrounding
+    delimiter are formatting, and anything else is content.
+    """
+    expression, _, _, removed = _expression_from(json.dumps({"expression": answered}))
+    if survives is None:
+        assert removed, f"{answered!r} was repaired silently: {expression!r}"
+        return
+    assert not removed, f"{answered!r} was treated as a mutation, deleting {removed!r}"
+    assert expression == survives
+
+
+def test_a_homoglyph_operator_is_refused_rather_than_deleted(tmp_path):
+    """The end of A-3, through the controller: a model answers with U+2212 twice, and no candidate
+    carries the expression that deletion would have produced.
+
+    Measured before the fix: `model_proposal` accepted `close  open` as the model's proposal, stored
+    it on the candidate, and attached a rationale describing the subtraction that was no longer
+    there — a spent trial and an evidence row attributing to a model an expression it never wrote.
+    A homoglyph is not an exotic input either; U+2212 and full-width digits are what a model returns
+    when the prose it was given came from a PDF, and `_field_lines` puts platform prose in the prompt.
+
+    The run still reaches a terminal state through the deterministic fallback, for the same reason
+    the invented-field test above gives: a provider's unusable answer is a fact about the provider.
+    """
+    homoglyph = '{"expression": "close − open", "rationale": "the intraday spread"}'
+    chain = Chain(homoglyph, homoglyph)
+    current = rig(tmp_path)
+    result = run(research(), runtime=current.runtime, on_event=current.sink,
+                 chain_factory=lambda: chain)
+
+    assert len(chain.prompts) >= 2, "both proposal attempts were spent before the fallback"
+    assert "−" in chain.prompts[1], "the model was not told which character was refused"
+    assert "not what was proposed" in chain.prompts[1]
+    for candidate in result.candidates:
+        assert "close  open" not in candidate.expression
+        assert "−" not in candidate.expression
+    assert result.state in TERMINAL_STATES
 
 
 def test_region_alone_is_enough_because_the_universe_is_documented(tmp_path):

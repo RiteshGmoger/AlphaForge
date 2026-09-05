@@ -518,3 +518,141 @@ next. `core/runtime/council_plan.py:580` states this and gives the reason — a 
 stay cool for all three — and separates only the provenance. It is a correlation between advisory
 seats, it is not what `shared_mutable_state` looks for, and it is written down where a reader will
 find it. Recorded here rather than changed.
+
+### A-3 — the expression filter repaired a model's answer instead of refusing it — **fixed**
+
+The role's question was whether a model-supplied value can reach a binding gate verdict or a budget
+number. It cannot, and the two places that could carry one are both closed by construction:
+`_opinion_from_model` in `core/runtime/council_plan.py:647` takes a verdict from `MODEL_VERDICTS`, a
+reason as a string and at most six findings capped at 240 characters — **no numeric field is read
+from a model anywhere in a seat's answer** — and `_expression_from` in `core/runtime/proposer.py`
+takes an expression, a rationale and a list of field names. Nothing in either path is cast to a
+number. The measurement that mattered was the one next door: a model's answer does not have to carry
+a number to become a false fact, because the *expression itself* was being rewritten.
+
+**Measured** by handing `model_proposal` a scripted chain and four answers a model actually produces:
+
+```
+model answered            stored as              accepted
+'close − open'  (U+2212)  'close  open'          True
+'ts_rank(close, ２０)'     'ts_rank(close, )'     True
+'`close`'                 'close'                True
+'close - open'            'close - open'         True
+```
+
+Row 1 is the finding. `EXPRESSION_CHARSET` is a whitelist and U+2212 is not in it, so the minus sign
+was deleted and `close  open` — two fields, no operator — was accepted as the model's proposal,
+stored on the candidate, and given the rationale the model wrote for the subtraction that no longer
+existed, followed by a provenance note stating the expression had been checked against the pinned
+snapshot, the operator list and B6's validator. All three statements were true, and all three were
+about a different expression. Row 2 is the same defect with the lookback deleted instead of the
+operator. Row 3 is the case the filter was written for and is correct.
+
+**Why the four documented checks all passed.** Each one answers a narrower question than "is this
+what the model said":
+
+- `unknown_names` walks *bare words* and both `close` and `open` are pinned field ids. A **missing
+  operator is not a word**, so nothing in it can see one; its own docstring is precise about
+  answering a different question than `validate_expression` does, and this is a third question again.
+- `_validate` is B6's `validate_expression`, which asks whether a VECTOR field was reduced.
+- The duplicate check compares the *filtered* string to `prior_expressions`, so a mutation can also
+  make a repeat look new.
+
+None of them is wrong. The gap is that the filter's output was treated as the model's answer, and
+safety and fidelity were being read as one guarantee when the filter only ever provided the first.
+
+**Not an exotic input.** U+2212, full-width digits and curly quotes are what a model returns when its
+context came from a PDF or a rendered page, and `_field_lines` puts the platform's own field
+descriptions into the proposer's prompt. That is the adversarial version of the same finding: whoever
+writes a WorldQuant field description influences which characters the model echoes back, and a
+homoglyph in that description was enough to change which expression a trial spent its slot on.
+
+**Fixed** in `core/runtime/proposer.py` by reporting what removal cost and refusing to proceed on it.
+`_expression_from` now returns a fourth value — the distinct characters deleted — after two
+normalisations that provably cannot change an expression's meaning: `EXPRESSION_WHITESPACE` collapses
+every Unicode space to one ASCII space, and `EXPRESSION_DELIMITERS` strips backticks and quotes
+**only where they surround the whole string**. `model_proposal` gained check 2 of five: a non-empty
+removal is a rejection that names the characters, before `unknown_names`, because the word list of a
+repaired expression is not the answer's word list. The rejection is fed back like every other one, so
+the model gets told which character to drop and the deterministic fallback is still there if it does
+not.
+
+The line the fix draws, measured after it:
+
+```
+'close − open'                   REFUSED  deleting '−'
+'ts_rank(close, ２０)'            REFUSED  deleting '２０'
+'close # ignore\n+ open'          REFUSED  deleting '#'
+'close; rm -rf /'                 REFUSED  deleting ';'
+'“close - open”'                  REFUSED  deleting '“”'
+'`close`'                         accepted as 'close'
+'"close - open"'                  accepted as 'close - open'
+'subtract(close,\n     open)'     accepted as 'subtract(close, open)'
+'ts_rank(close,\xa020)'           accepted as 'ts_rank(close, 20)'
+```
+
+Two of these were rejected before the fix as well — the comment splice for the unknown word `ignore`,
+the shell command for `rm` and `rf` — but for reasons that described the wreckage rather than the
+cause. A reason a human can act on is the point: `#` and `;` in an answer are a formatting slip,
+while `−` and `２０` are a charset problem and `“”` is neither.
+
+**A deliberate call, recorded because it costs something.** Curly quotes *around* the whole answer are
+formatting by the same argument that admits straight quotes, and they are still refused. Adding them
+to `EXPRESSION_DELIMITERS` would begin the list `EXPRESSION_CHARSET`'s own comment refuses to keep —
+"a blacklist of dangerous characters is a list somebody has to keep complete" — and a typographic
+quote can appear inside an expression where a fence cannot. The cost is one of two attempts on a
+model that typesets its answers; the reason names the character, so the second attempt can fix it.
+
+**Eleven tests in `tests/test_runtime_autonomy.py`**, and the two halves are load-bearing on different
+lines. `FILTER_CASES` parametrizes ten rows over
+`test_the_expression_filter_repairs_formatting_and_refuses_to_repair_content`, which pins the
+distinction itself; every non-ASCII character in it is written as an escape, because a row whose whole
+point is an invisible NBSP is a row a formatter can silently turn into a copy of row 1.
+`test_a_homoglyph_operator_is_refused_rather_than_deleted` drives a full run on the rig with a chain
+that answers U+2212 twice, and asserts no candidate carries `close  open`, that the second prompt
+names the character, and that the run still reaches a terminal state through the deterministic
+fallback.
+
+**Proven load-bearing, in both directions.** Deleting the rejection block fails the integration test
+and none of the ten rows — the fourth return value is still computed, so the table still passes,
+which is correct: the table pins what counts as a mutation and the integration test pins that
+something acts on it. Deleting the two normalisations instead fails exactly the four formatting rows
+and not the integration test. Neither half is redundant with the other.
+
+**Recorded, not changed: two authority tables with the same shape and opposite wiring.** A sweep of
+all 122 modules in B8's scope plus `core/runtime/` for module-level mutable state that is genuinely
+mutated at runtime — as opposed to the constant lookup tables `assert_no_candidate_keyed_cache`
+reports — returned exactly two names, and one of them is `TOOL_PERMISSIONS`
+(`core/ai_interface/permissions.py:54`, mutated once at import). `permission_for` reads that mutable
+`dict` live, while the `frozenset` `DENIED_TOOLS` beside it is not consulted by the check at all.
+`core/ai_interface/authorization.py` has the identical two-object shape and wires it the other way:
+`require_authorized` gates on `NOBODY`, a `frozenset` derived from `AUTHORITY` **at import**, so
+mutating that table at runtime cannot widen a nobody row — deleting a row still refuses with
+`AUTHORITY_UNKNOWN`, and rewriting its text still refuses because the snapshot holds. Not raised as a
+defect: this role's attacker influences model output, and reaching either table needs code execution,
+which `model_generated_code_execution` and `shell_execution` both deny. Recorded because the two
+files answer the same question differently and nothing tests the difference, and because
+`ToolSurface` takes its copy at construction (`core/ai_interface/tools.py:140`) — so the one that
+gates on a mutable object is also the one whose snapshot is taken later.
+
+**Also dropped as too weak to record as a finding:** `assert_no_candidate_keyed_cache` sweeps
+`COUNCIL_DIR.glob("*.py")` rather than `rglob`, so a subpackage of `core/council/` would escape it.
+`core/council/` is flat, so this is latent rather than live, and a fix that changed the glob without a
+subpackage to test it against would be a change with no measurement behind it.
+
+### Not checked by this role
+
+Named because a reader should know the shape of the hole, not so it reads as covered:
+
+- **Idempotency and replay double-charging.** Whether the same completed job replayed through the
+  queue can spend a second trial, and whether an outbox event delivered twice moves a counter twice.
+  Both are B4/B7 boundaries this role never reached; phase 10's crash-and-recovery work is where
+  they belong, and this section will be wrong if that pass finds something.
+- **The rate limiter and the credential pool under contention.** `COOLDOWN_SECONDS` in
+  `core/security/credential_pool.py` is a constant table, not the scheduler; nothing here measured
+  what two runs sharing one credential do to each other's slots.
+- **Prompt injection through a *simulation result*.** `_field_lines` fences platform field
+  descriptions, and role 2 covered the hypothesis text; a platform *error message* reaching a
+  prompt was not traced.
+- **The GUI's provider adapter.** `gui/alphaforge_ui/provider_adapter.py` is in B8's scope and no
+  part of this role read it.

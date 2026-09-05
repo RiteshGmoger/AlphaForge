@@ -495,7 +495,9 @@ passing — and **5,011** after F16's six. Three moves in one pass, and three mo
 the distributed-systems review pass gave the Quartermaster's journal mode the three tests
 `docs/REVIEW_PASSES.md` D-1 describes, **5,017** for the three that role 2's Q-1 and Q-2 added, and
 **5,022** for role 3's A-1 — two new functions plus three more cases of a parametrized test, because
-the deny-list it walks grew by three names — and **5,025** for A-2's three.
+the deny-list it walks grew by three names — **5,025** for A-2's three, and **5,036** for A-3's
+eleven: one run on the rig plus ten rows of a table that pins which characters a filter may
+remove from a model's expression.
 That is why the third column says
 "corrected to" and not "is": these rows are the record of a completed correction, and the live
 number is the one `FULL.min_passed` holds, which the check below reads out of the gate instead of
@@ -545,7 +547,7 @@ The three review gates each hold the same whole-suite floor as a private constan
 
 | File | Constant |
 |---|---|
-| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5025, max_warnings=5)` |
+| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5036, max_warnings=5)` |
 | `scripts/b7_review_gate.py` | same |
 | `scripts/b8_review_gate.py` | same |
 

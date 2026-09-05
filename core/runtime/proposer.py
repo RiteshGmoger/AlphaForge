@@ -75,7 +75,27 @@ PROPOSAL_SOURCES = ("model", "deterministic")
 #: reads it, so a backtick, a semicolon, a newline-plus-shell-command or an HTML tag arriving from
 #: a provider is gone before it can be mistaken for part of an expression. Deliberately a
 #: whitelist: a blacklist of dangerous characters is a list somebody has to keep complete.
+#:
+#: Removal keeps the expression safe and does *not* keep it faithful, which is a separate problem
+#: and `docs/REVIEW_PASSES.md` A-3 is the measurement: a model that answered ``close − open`` with
+#: U+2212 had the operator deleted and ``close  open`` accepted as its proposal. So the removal is
+#: still what protects downstream, and :func:`_expression_from` now reports what it removed so
+#: :func:`model_proposal` can refuse a repaired expression instead of simulating one.
 EXPRESSION_CHARSET = re.compile(r"[^A-Za-z0-9_.,()+\-*/<>=! ]+")
+
+#: The two normalisations that cannot change what an expression means, applied before the charset
+#: filter so they are not counted as mutations. Whitespace first: every Unicode space — a newline in
+#: a pretty-printed answer, a tab, the NBSP a model picks up from copied prose — becomes one ASCII
+#: space, because a FastExpr expression's meaning does not depend on which whitespace separates its
+#: tokens. Then the delimiters, but only where they *surround* the whole string: a model that wraps
+#: its answer in backticks or quotes formatted it, whereas a backtick in the middle of an expression
+#: is a character somebody has to reason about. Stripping one and refusing the other is the whole
+#: distinction — a delimiter around the outside is punctuation, a character inside is content.
+#:
+#: The space is in the delimiter set and the other whitespace is not, because by the time `strip`
+#: runs there is no other whitespace left to strip.
+EXPRESSION_WHITESPACE = re.compile(r"\s+")
+EXPRESSION_DELIMITERS = "`'\" "
 
 #: The deterministic forms, each one operator applied to one field over one lookback. Kept small
 #: on purpose — this is a floor that guarantees a run can start, not a strategy library, and every
@@ -312,13 +332,20 @@ def _field_lines(records: Sequence[Any], *, limit: int = PROMPT_FIELD_LIMIT) -> 
     return wrap("\n".join(lines), source="worldquant-data-fields", kind="field-description")
 
 
-def _expression_from(text: Any) -> tuple[str, str, tuple[str, ...]]:
+def _expression_from(text: Any) -> tuple[str, str, tuple[str, ...], str]:
     """The expression a model answered with, filtered to the FastExpr charset.
 
     Two narrowings before anything else touches it, both of them because this is untrusted text:
     the JSON object must parse and carry a string ``expression``, and every character outside
     :data:`EXPRESSION_CHARSET` is removed rather than escaped. Removal is right for the same reason
     the whitelist is: an escaped backtick is still a backtick somebody has to reason about.
+
+    The fourth return value is what removal cost — the distinct characters deleted, after the two
+    normalisations :data:`EXPRESSION_WHITESPACE` and :data:`EXPRESSION_DELIMITERS` describe. It is
+    reported rather than swallowed because filtering an expression and then treating the result as
+    the model's proposal is how ``close − open`` became ``close  open``: safe, accepted, attributed
+    to the model, and not a subtraction. An empty string here means the filter changed nothing that
+    mattered, which is the only case where the filtered expression is still the answer.
     """
     raw = "" if text is None else str(text).strip()
     if raw.startswith("```"):
@@ -327,17 +354,21 @@ def _expression_from(text: Any) -> tuple[str, str, tuple[str, ...]]:
     try:
         payload = json.loads(raw)
     except (TypeError, ValueError):
-        return "", "the model did not answer with a JSON object", ()
+        return "", "the model did not answer with a JSON object", (), ""
     if not isinstance(payload, Mapping):
-        return "", "the model answered with JSON that was not an object", ()
-    expression = EXPRESSION_CHARSET.sub("", str(payload.get("expression", "") or "")).strip()
+        return "", "the model answered with JSON that was not an object", (), ""
+    answered = EXPRESSION_WHITESPACE.sub(" ", str(payload.get("expression", "") or "")).strip(
+        EXPRESSION_DELIMITERS
+    )
+    expression = EXPRESSION_CHARSET.sub("", answered).strip()
+    removed = "".join(dict.fromkeys(EXPRESSION_CHARSET.findall(answered)))
     rationale = str(payload.get("rationale", "") or "").strip()[:400]
     used = tuple(
         str(name).strip()
         for name in (payload.get("fields_used") or ())
         if isinstance(name, str) and str(name).strip()
     )
-    return expression, rationale, used
+    return expression, rationale, used, removed
 
 
 #: Bare words a FastExpr expression may name that are neither a field nor an operator. A closed set,
@@ -439,18 +470,24 @@ def model_proposal(
     max_tokens: int = 600,
     role: str = PROPOSER_ROLE,
 ) -> tuple[Any, tuple[ProposalAttempt, ...]]:
-    """Ask the configured chain for an expression, and accept it only if it survives four checks.
+    """Ask the configured chain for an expression, and accept it only if it survives five checks.
 
-    The four, in order, each closing a different way model text becomes a false fact:
+    The five, in order, each closing a different way model text becomes a false fact:
 
     1. **It must be a JSON object with a string expression** (:func:`_expression_from`), and every
        character outside :data:`EXPRESSION_CHARSET` is *removed*. A backtick, a semicolon or a
        newline-plus-command is gone before anything reads the string.
-    2. **Every bare word must be a listed field or a transcribed operator** (:func:`unknown_names`).
+    2. **Removal must not have changed the expression.** Check 1 keeps the string safe; it does not
+       keep it faithful, and the two are not the same guarantee. `docs/REVIEW_PASSES.md` A-3 measured
+       a model answering ``close − open`` with U+2212: the operator was deleted, ``close  open``
+       passed every other check, and a trial was spent on an expression nobody proposed. So a
+       deletion of anything but whitespace or a surrounding delimiter is a rejection here, naming the
+       characters, and the next attempt is told which ones.
+    3. **Every bare word must be a listed field or a transcribed operator** (:func:`unknown_names`).
        This is what stops an invented field id reaching the platform.
-    3. **B6 must allow it** (:func:`_validate`) — the same `validate_expression` the template
+    4. **B6 must allow it** (:func:`_validate`) — the same `validate_expression` the template
        factory uses, so an unreduced VECTOR is refused here rather than at G0.
-    4. **It must be new.** An expression an earlier round already ran would spend a trial to learn
+    5. **It must be new.** An expression an earlier round already ran would spend a trial to learn
        what is already recorded.
 
     A rejected answer is not a failure of the run: its reason is appended to the next attempt's
@@ -495,11 +532,28 @@ def model_proposal(
             break
 
         link = _model_link(chain)
-        expression, rationale, named = _expression_from(answer)
+        expression, rationale, named, removed = _expression_from(answer)
         if not expression:
             reason = rationale or "the model returned no expression"
             tried.append(ProposalAttempt("model", "", False, reason, link))
             feedback = f"\n\nYour previous answer was unusable: {reason}. Answer again."
+            continue
+        if removed:
+            # Before `unknown_names`, because the word list of a repaired expression is not the
+            # answer's word list. The rejected attempt records the *filtered* string rather than the
+            # model's, since the model's is the untrusted text this module exists to keep out of the
+            # store; the reason names the characters, which is what a human needs to tell a homoglyph
+            # from a prompt-injection attempt.
+            reason = (
+                f"the expression only parses after deleting {removed!r}, so what would be simulated "
+                "is not what was proposed"
+            )
+            tried.append(ProposalAttempt("model", expression, False, reason, link))
+            feedback = (
+                f"\n\nYour previous answer was rejected: {reason}. Use only ASCII letters, digits,"
+                " underscores and the operators ( ) + - * / < > = ! . , — a Unicode minus, a curly"
+                " quote or a full-width digit is not one of them."
+            )
             continue
         strangers = unknown_names(expression, allowed, operators)
         if strangers:
