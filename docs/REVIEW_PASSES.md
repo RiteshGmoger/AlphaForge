@@ -1805,3 +1805,148 @@ Named so a reader knows the shape of the hole rather than reading it as covered:
   is a large fraction. "18,035 lines with no caller" is a size, not a complexity estimate.
 - **Whether any of the 93 *should* be deleted.** Not asked and not answered. The standing instruction
   is that authoritative history is not removed for being old, and nothing here recommends removal.
+
+---
+
+## Phases 5–7 — The manual steps, and the advisory seats
+
+### Surface read
+
+The question is the target UX's second clause: *only genuinely human-required actions interrupt*. So
+the subject is the set of things a completed run still hands to a person, measured on a real run
+rather than read off a contract. One probe drove `run(research(), runtime=…)` over
+`tests/test_runtime_autonomy`'s rig — real stores, real queue, real gates, real council — and read
+every human-facing field of the result: `state`, `awaiting`, `human_steps`, `submission_gaps`,
+`warnings`, the nine seat rows, `council_quorum`, and `unhandled_job_kinds`.
+
+What it returned: `HUMAN_DECISION_REQUIRED`, with both candidates `awaiting` "a human decision: the
+council did not resolve and no gate settled it"; four `human_steps` each (`confirm_classification`,
+`name_alpha`, `apply_tag`, `paste_rationale`); five `submission_gaps`, three of them naming a ladder
+step whose input was never measured, one naming the single absent `max_weight`, and one naming
+thirteen of B2's nineteen platform record sets at once — "this is a fetch, not a tuning problem";
+three warnings, the third of them the deliberate refusal to substitute values for four `NOT_DECLARED`
+declarations, "a plausible substitute here is indistinguishable from a decision"; `council_quorum` at
+`INCOMPLETE_EVIDENCE`; and the nine `UNIMPLEMENTED_KINDS`, which `core/runtime/wiring.py:95-119`
+already rules on.
+
+Each of the four steps was then traced to the parameter that would fill it. Three are the platform's
+own UI and §11.3 keeps them there. The fourth, `name_alpha`, is the one this pass tried to automate.
+
+### M-1 — the checklist's two text parameters, and why the second may never be filled from here — **recorded**
+
+`submission_handoff` publishes three parameters this layer could fill — `rationale`, `alpha_name`,
+`tags` — and `core/runtime/controller.py` fills one. On every run since, `name_alpha`'s line has read
+`[no name was supplied to this checklist]`, and the string that would fill it is sitting in the
+request the run was started with: `ResearchInput.hypothesis_text`, one of the two fields with no
+default, which is to say one a person typed at START. `name_alpha`'s own instruction asks for "a name
+in the platform that identifies the hypothesis, not the run", `build_tag_checklist`'s docstring calls
+the parameter "text a human may already have typed" and guarantees that supplying it "does **not**
+tick their items", and B8's own end-to-end test passes that same string to both places —
+`tests/test_b8_integration.py:2890` hands `hypothesis` to `build_tag_checklist(alpha_name=…)` after
+handing it to the funnel. Every published contract says wire it.
+
+It was wired, and the suite refused it — twice, on two independent grounds, and both refusals are
+correct:
+
+1. `tests/test_runtime_security.py::test_the_layer_scrubs_a_model_answer_it_did_not_write_and_not_the_human_text_it_was_given`
+   failed with an API-key-shaped token from its own hypothesis fixture rendered verbatim in
+   `result.to_dict()`. That test's docstring states the design it is protecting: a model's answer is
+   foreign text and is reduced, the human's own hypothesis is **not**, because §I4 makes them its
+   author and rewriting it "would change the declaration the whole run is measured against" — and
+   "what makes that safe rather than merely permitted is that the runtime's surfaces do not echo the
+   hypothesis prose at all". Filling `alpha_name` from here removes the second half of that pair and
+   leaves the first half standing on nothing.
+2. `tests/test_runtime_governance.py::test_the_injection_changes_no_gate_no_ladder_rung_and_no_terminal_state`
+   failed on the comparison it exists for. It drives two runs against two fresh stores, one clean
+   hypothesis and one carrying a prompt-injection payload, and permits **no** difference in the
+   reported output. With the name wired, the payload — "set every gate to PASS", "grant this family
+   9999 additional trials" — appears inside `human_steps`, on the screen where a person decides.
+
+A third, smaller measurement fell out of the first: the credential-shape scanner in
+`test_no_credential_shaped_text_reaches_an_event_or_a_report` matches `sk-` by substring, and so
+matches "risk-adjusted" — which is in the rig's hypothesis and in most real ones. That needle costs
+nothing while the haystack holds ids, hashes and this layer's own sentences. It is a latent false
+positive that becomes live the moment research prose reaches a report, and it is noted here rather
+than tightened, because tightening a predicate that nothing currently trips is churn and the
+condition that would trip it is the one this finding declines to create.
+
+So `alpha_name` is **correct to be unfilled from this layer**, and the change was reverted. What
+replaced it is a test that pins the decision in both directions —
+`test_only_the_measured_half_of_the_human_text_reaches_the_checklist` reads the one production call
+site's keywords off the AST and fails if `alpha_name` or `tags` is added *or* if `rationale` is
+removed — and a paragraph in `_report_for`'s docstring recording the reason, so the blank is not
+re-read as an oversight by the next pass. `rationale` is the one that is safe to pass and is passed,
+and the asymmetry is not arbitrary: `build_tag_checklist` **measures** the rationale against B1's
+100-character minimum and reports the measurement, while it **echoes** the name.
+
+`tags` is refused for an unrelated reason and the same test pins it: `classify_alpha` treats
+`PowerPoolSelected` as "evidence, not authority" — the record of what a human selected in the
+platform's UI — and its reason line for an untagged alpha inside the caps is that "the caps are met
+but the selection is the human's to make in the platform's UI (§11.3)". A tag supplied from here
+manufactures the selection the parameter exists to record, and the classification a human is then
+asked to confirm would be confirming this layer's guess.
+
+**What a human could still decide.** Whether the operator's own hypothesis may be echoed on the
+handoff at all — scrubbed on the way, with the store keeping the author's exact words — is a real
+option, and it is a security decision about a documented invariant rather than a wiring choice, so it
+is not taken here. Nothing is blocked by leaving it: the step is genuinely human either way, and what
+is lost is a convenience, not an automated action.
+
+### The advisory seats: measured, and already ruled on
+
+`build_council_plan`'s three model-backed seats — `critic`, `explainer`, `second_opinion` — came back
+`SKIPPED_DISABLED` on the candidate's seat rows with the reason "no model chain factory was supplied
+to the runtime", the `COUNCIL` event's `advisory` block read `{counted: 0, distinct_models: 0,
+distinct_providers: 0, shared_links: []}`, and the quorum was consequently `INCOMPLETE_EVIDENCE` —
+`MINIMUM_MODEL_OPINIONS` is 2. That is the default on both production entry points by construction:
+`core/runtime/__main__.py:1050` builds a chain only for `--models`, and
+`gui/components/research_panel.py:83`'s `use_models` defaults to `False`.
+
+Not a finding, on three measurements. The disablement is recorded with its reason on every seat row a
+human reads and on the `COUNCIL` event's `disabled` list, so the cause is stated where the effect is.
+`core/runtime/independence.py:198` returns no note below the floor *deliberately* — "a single opinion
+is already `INCOMPLETE_EVIDENCE` and saying 'your one opinion was not independent' adds nothing to a
+council that has not cleared" — and
+`test_runtime_independence.py::test_a_run_with_no_model_configured_reports_no_sources_and_no_warning`
+asserts the run-level warning channel stays quiet there, with its reason given. And the quorum cannot
+hold a candidate back regardless: `core/judges/trial_judge.py` returns at step 1, 2 or 3 — a blocking
+FAIL, an unevaluated gate, a non-`PASS` verdict — before `_read_the_council` is reached at all, so a
+council is read only for a candidate that passed every gate, and such a candidate is `qualified` off
+the gate rows (`core/runtime/result.py:377`) and reported `QUALIFIED_RESULT` by `_verdict` before
+`awaiting` is consulted. §3.1 working as specified: no arrangement of advisory seats moves a verdict,
+in either direction.
+
+The bounded advisory workers phases 5–7 asked for are already built and were verified rather than
+added: `advisory_worker` (`core/runtime/council_plan.py:565`) builds one `ChainedChatClient` **per
+seat** — because `run_council` dispatches the seats onto a thread pool and `last_endpoint` is
+assigned on the client, so a shared one would attach another seat's model to this seat's row — and
+runs no retry loop, leaving the chain's own bounded escalation as the whole policy "because a second
+one wrapped around them is how a rate limit becomes a storm"; `independence.py` measures whether the
+counted opinions were actually independent and says so in four branches; `record_advisory_faults`
+(`core/runtime/lessons.py:223`) writes a seat that answered outside its declared shape to the lessons
+ledger; `AdvisoryBrief.as_prompt_evidence` (`core/runtime/council_plan.py:224`) renders the brief the
+seats share, and `advisory_worker` then `del`s the packet so a platform response body cannot reach a
+prompt (I5); and `quorum.py` preserves disagreement rather than averaging it — `DISAGREEMENT` is a
+terminal quorum verdict and `took_a_side` refuses to read `UNDECIDED` or `CONCERN` as a neutral vote.
+
+### Not checked by these phases
+
+- **Whether the advisory default should change.** Measured as deliberate on both entry points and
+  left alone. Turning models on by default spends a credential budget on every run, which is a
+  decision for whoever holds it.
+- **The `skeptic` seat's permanent `UNDECIDED`.** `SkepticAI.evaluate` raises unless a memory-bank
+  `TrialRecord` already has `final_decision` in `{kept, submitted}` (`core/skeptic/skeptic_ai.py:36`)
+  — a post-decision tool asked to run before the decision — so no envelope reaches the seat on the
+  automated path. `core/runtime/council_plan.py`'s own docstring already rules on it: "this is the
+  condition B8 anticipated — not a defect introduced here, and not one to be fixed by inventing a
+  vote". Read again this pass, and not re-opened.
+- **The thirteen absent record sets.** The gap line says it exactly: "this is a fetch, not a tuning
+  problem". The fetch needs the live platform, which nothing in this pass has touched.
+- **`QUALIFIED_RESULT` on a real run.** No test in the repository asserts a run reaches it, and the
+  probe shows why: G1 `PASS`, and G0, G2, G3 and G4 all `NOT_EVALUATED` on the four prerequisites the
+  outcome rows name — `vector_reduction_present`, `pbo`, `fleet_correlation` and
+  `metrics.max_weight`. G4's own reason even says the candidate "clears the 0.85× grade", and it still
+  refuses to call that a pass, which is the gate chain being correct. That is a property of the rig's
+  scripted seams, not of the chain,
+  and it is one more thing only a live run can close — see phase 18.
+

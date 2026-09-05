@@ -1524,6 +1524,22 @@ class Controller:
         and the report is in hand at exactly this point and nowhere later. Neither field decides
         anything: `qualified` reads the gate rows, as it always did.
 
+        `submission_handoff` publishes three parameters this layer could fill and fills exactly one.
+        ``rationale`` is `ResearchInput.economic_rationale`, and it is safe because
+        `build_tag_checklist` *measures* it against B1's 100-character minimum rather than echoing
+        it. ``alpha_name`` is not passed, and `hypothesis_text` is why rather than an oversight:
+        that item's `detail` renders the string verbatim, and two registered tests hold the property
+        that makes this layer's treatment of the author's own words safe — `test_runtime_security`
+        does not scrub the hypothesis (I4 makes the human its author and rewriting it would change
+        the declaration the run is measured against) *because* no rendered surface echoes it, and
+        `test_runtime_governance` requires a run over an injection payload pasted into the
+        hypothesis to be byte-identical to a run over a clean one. Echoing it would break both at
+        once, and print a paste on the screen where a human decides. ``tags`` is not passed either,
+        for an unrelated reason: `classify_alpha` reads `PowerPoolSelected` as evidence of what a
+        human selected in the platform's UI (§11.3), and its reason line for an untagged alpha
+        inside the caps is that "the selection is the human's to make". A tag from here would
+        manufacture the selection the parameter exists to record.
+
         ``os_prechecks`` is the same argument one stage later, for `core/tracking/os_battery.py`.
         §4.4 pre-checks B1's six **mandatory** OS tests and three of them read `Metrics.max_weight`,
         `Metrics.sharpe` against `SHARPE_MIN[delay]` and `Metrics.correlation` — all three already in

@@ -94,15 +94,15 @@ actions interrupt → final result.** Nobody should have to operate B0–B8 by h
 - One gateway in the configured provider set is known to be down. It is not a defect to chase.
 
 **Phases closed:** 0 (state recovery) · 2 (dependency graph) · 3 (all six reviewer roles) ·
-4 (the salvage pass, below) · 5–7's automation and the six stopping states · 8 (provider audit) ·
+4 (the salvage pass, below) · 5–7 (automation, the six stopping states, the remaining manual steps
+and the bounded advisory workers — below) · 8 (provider audit) ·
 9 (security, measured at the composed layer) · 12–16 · 11's first item (below).
 
 **Phases remaining:** the tail of 1 — read and reconcile the whole B0–B8 doc set,
 `AGENTS.md`, `docs/FOUNDATION.md`, `docs/system_architecture.md`,
 `docs/UI_DESIGN_SPECIFICATION.md`, every `B*_EXPANDED.md` and `B*_RESULTS.md`, and the remaining
 ~2,200 lines of `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`, recording every doc-vs-code
-discrepancy · 5–7's remaining manual-step automation and the bounded advisory workers that
-preserve disagreement · 10 crash/recovery
+discrepancy · 10 crash/recovery
 at the boundaries not yet covered (a crash after packets exist but before assessment, a crash
 after gate rows are written, an unobserved outcome reaching quarantine through a real run, two
 processes over one store) · the rest of 11's research-quality audit · 17 the human-only checklist
@@ -149,6 +149,43 @@ size" makes a deliberate boundary. The full disposition table is
 `docs/REVIEW_PASSES.md`'s Phase 4 section. Only `os_battery` gained a caller; five other
 `core/tracking/` modules became *importable* and stayed uncalled, which is recorded as an
 over-count of the instrument, not as five salvages.
+
+### What Phases 5–7 found in the four steps a finished run still hands to a human
+
+The four are `confirm_classification`, `name_alpha`, `apply_tag` and `paste_rationale`, measured on a
+real run over the integration rig rather than read off a contract. Three are acts inside the
+platform's own UI and §11.3 keeps them there. The fourth is the one this pass tried to automate, and
+the outcome is a finding that ends in *recorded*: `submission_handoff` publishes three parameters the
+runtime could fill and fills one, and `alpha_name` — the obvious wire, with the operator's own
+`hypothesis_text` sitting in the request and `tests/test_b8_integration.py:2890` passing exactly that
+string to `build_tag_checklist` — **may not be filled from this layer**. It was implemented, and two
+registered tests refused it: `tests/test_runtime_security.py` holds that the human's hypothesis is
+never rewritten *because* no rendered surface echoes it, and `tests/test_runtime_governance.py`
+requires a run over a hypothesis carrying a prompt-injection payload to report identically to a clean
+one — which stops being true the moment the payload is printed in `human_steps`, on the screen where a
+person decides. The change was reverted; what replaced it is
+`tests/test_runtime_handoff.py::test_only_the_measured_half_of_the_human_text_reaches_the_checklist`,
+which reads the one production call site off the AST and fails if `alpha_name` or `tags` is added
+*or* if `rationale` is removed, and a paragraph in `_report_for` recording why the blank is deliberate.
+`rationale` is safe because `build_tag_checklist` **measures** it against B1's 100-character minimum
+instead of echoing it; `tags` is refused because `PowerPoolSelected` records a human's platform
+selection and supplying one manufactures it.
+
+The advisory half needed no code. The three model-backed seats (`critic`, `explainer`,
+`second_opinion`) are off by default on both production entry points, so `MINIMUM_MODEL_OPINIONS` is
+never met and the quorum is permanently `INCOMPLETE_EVIDENCE` on a default run — and that costs
+nothing, because `judge_trial` returns before reading the council on a blocking FAIL, an unevaluated
+gate or a non-PASS verdict, and a candidate that cleared every gate is `qualified` off the gate rows
+before `awaiting` is consulted. §3.1 as specified: no arrangement of advisory seats moves a verdict.
+The bounded workers the phase asked for already exist and were verified rather than added — one chain
+client per seat so provenance is not crossed, no retry loop wrapped around the chain's own escalation,
+schema faults written to the lessons ledger, and a quorum that keeps `DISAGREEMENT` as a terminal
+verdict instead of averaging it. Full write-up: `docs/REVIEW_PASSES.md`'s Phases 5–7 section, finding
+M-1.
+
+**Open for a human, and nothing is blocked by it:** whether the operator's hypothesis may be echoed
+on the handoff at all, scrubbed on the way. That is a security decision about a documented invariant,
+not a wiring choice, so this pass did not take it.
 
 ### What Phase 11's first item found, and what it did about it
 
@@ -699,8 +736,8 @@ Implementation and automated verification are complete for the B8 code scope, an
 acceptance bar is machine-checked rather than asserted. Full results, every recorded
 deviation and every open item: **`docs/backend/B8_RESULTS.md`**.
 
-Current real numbers, measured 2026-09-06: full repository `5108 passed, 1 skipped, 5
-pre-existing warnings` in 216.52s; the focused B8 pack (19 modules, including the gate's own
+Current real numbers, measured 2026-09-06: full repository `5109 passed, 1 skipped, 5
+pre-existing warnings` in 221.04s; the focused B8 pack (19 modules, including the gate's own
 tests) `1283 passed`; the expanded pair (`tests/test_b8_spec_cases.py` +
 `tests/test_b8_determinism_and_boundaries.py`) `18 passed`; B7's packs unchanged at `1591` and
 `52`. The 5 warnings are `PytestReturnNotNoneWarning`s in `tests/test_ollama.py` and

@@ -166,3 +166,57 @@ def test_the_gaps_quote_the_platforms_own_remedy_verbatim():
         assert any(str(step.name) in gap and remedy in gap for gap in found.gaps), (
             step.name, remedy, found.gaps,
         )
+
+
+# -- the three parameters this layer could fill, and the two it must not ------------------------
+
+
+def test_only_the_measured_half_of_the_human_text_reaches_the_checklist():
+    """``rationale`` is passed, ``alpha_name`` and ``tags`` are not, and the asymmetry is the point.
+
+    `submission_handoff` publishes all three and the controller fills one, which reads like a wire
+    left out until the two it leaves out are measured:
+
+    * ``rationale`` is *measured*, not echoed — `build_tag_checklist` reports whether the text clears
+      B1's 100-character minimum — so passing `economic_rationale` puts no free text on a surface.
+    * ``alpha_name`` **is** echoed: `name_alpha`'s `detail` renders it verbatim. `hypothesis_text` is
+      the only string the layer holds that would fit it, and two registered tests hold the property
+      that makes not scrubbing the author's own words safe —
+      `test_runtime_security.py::test_the_layer_scrubs_a_model_answer_it_did_not_write_and_not_the_human_text_it_was_given`
+      states it outright ("the runtime's surfaces do not echo the hypothesis prose at all"), and
+      `test_runtime_governance.py::test_the_injection_changes_no_gate_no_ladder_rung_and_no_terminal_state`
+      requires a run over an injection payload pasted into the hypothesis to be identical to a clean
+      one. Passing it fails both, and the second failure is a paste printed on the screen where a
+      human decides.
+    * ``tags`` is not text at all. `classify_alpha` reads `PowerPoolSelected` as evidence of what a
+      human selected in the platform's UI (§11.3) and says so for an untagged alpha inside the caps:
+      "the selection is the human's to make". A tag from here manufactures it.
+
+    Over the AST rather than a run, for the reason `test_the_submission_board_has_a_production_caller`
+    is: the assertion is about which keywords the one production call site names, and no run can show
+    the absence of one. Both directions are asserted, so this fails if the wire is added *and* if the
+    one that is there is removed.
+    """
+    tree = ast.parse(
+        (REPO / "core/runtime/controller.py").read_text(encoding="utf-8"),
+        filename="controller.py",
+    )
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "submission_handoff"
+    ]
+    assert len(calls) == 1, f"{len(calls)} call sites; this test reasons about exactly one"
+    keywords = {keyword.arg for keyword in calls[0].keywords}
+    assert "rationale" in keywords, (
+        "the rationale is measured rather than echoed, and the checklist says whether it clears "
+        "B1's minimum; dropping it puts a human back to counting characters"
+    )
+    for name in ("alpha_name", "tags"):
+        assert name not in keywords, (
+            f"{name} at this call site echoes the human's own declaration onto a rendered surface "
+            "or manufactures their platform selection; see this test's docstring for the two tests "
+            "that fail when it does"
+        )

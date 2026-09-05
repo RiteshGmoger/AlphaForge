@@ -519,6 +519,11 @@ def test_no_credential_shaped_text_reaches_an_event_or_a_report(tmp_path):
     runtime does not *manufacture* one into a payload — an `Authorization` header echoed into an
     event, a cookie copied into a DTO, a gateway URL with a key in its query string. `_model_link`
     is the shape to keep: provider and model, never the endpoint object that carries `api_key`.
+
+    The needles are substrings and one of them, ``sk-``, is a prefix rather than a word: it matches
+    "risk-adjusted", which is ordinary research English. That costs nothing while the haystack holds
+    only ids, hashes and this layer's own sentences, and it is a second reason the hypothesis prose
+    stays off these surfaces — see `_report_for` on `alpha_name`, and M-1 in `docs/REVIEW_PASSES.md`.
     """
     chain = Chain()
     current = rig(tmp_path)
