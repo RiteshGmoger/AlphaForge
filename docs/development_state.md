@@ -663,7 +663,7 @@ deviation and every open item: **`docs/backend/B8_RESULTS.md`**.
 
 Current real numbers, measured 2026-09-05: full repository `5052 passed, 1 skipped, 5
 pre-existing warnings` in 216.52s; the focused B8 pack (19 modules, including the gate's own
-tests) `1277 passed`; the expanded pair (`tests/test_b8_spec_cases.py` +
+tests) `1283 passed`; the expanded pair (`tests/test_b8_spec_cases.py` +
 `tests/test_b8_determinism_and_boundaries.py`) `18 passed`; B7's packs unchanged at `1591` and
 `52`. The 5 warnings are `PytestReturnNotNoneWarning`s in `tests/test_ollama.py` and
 `tests/test_simulation_fix.py`; neither is B8's.
