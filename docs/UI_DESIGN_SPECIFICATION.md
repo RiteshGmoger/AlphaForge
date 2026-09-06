@@ -1,6 +1,16 @@
 # AlphaForge UI Design Specification
 
-**Status:** Design only. No code, UI files, or repository changes were made.
+**Status:** IMPLEMENTED. `gui/alphaforge_ui/` holds eighteen modules that implement this
+specification, and 114 tests across ten modules (`tests/test_alphaforge_ui_*.py` and
+`tests/test_gui_auth_boundary.py`) measure them. §43's twenty-five acceptance criteria are indexed in
+[UI_SPEC_CASE_MAP.md](UI_SPEC_CASE_MAP.md), which `tests/test_ui_spec_case_map.py` parses, so a
+citation there resolves to a real test function or the suite fails.
+
+*Superseded 2026-09-06.* This line previously said "Design only" and denied that any code, UI file or
+repository change existed. That was accurate when the specification was written and false once the
+shell shipped. The document is deliberately **not** in `scripts/doc_code_audit.py`'s
+`FORWARD_LOOKING` set, because it describes code that exists; §2 below is corrected on the same basis.
+See `docs/DOC_CODE_RECONCILIATION.md` F21.
 
 **Canonical source:** [FOUNDATION.md](/home/ratan/Documents/Projects/worldquant-miner/generation_two/docs/FOUNDATION.md)
 
@@ -78,6 +88,12 @@ Allowed labels:
 
 ## 2. Repository Reality
 
+*Corrected 2026-09-06.* Fourteen rows of this table read `Missing` / `BACKEND REQUIRED` when the
+specification was written, and every one of the fourteen now resolves to a module in the tree —
+measured row by row, not assumed from the fact that B0–B8 shipped. The rows below name what was
+found. The ten `Exists` rows were re-checked in the same pass and are unchanged.
+`docs/DOC_CODE_RECONCILIATION.md` F21.
+
 | Area | Current repository support | UI treatment |
 |---|---|---|
 | Tkinter application shell | Exists | Preserve as compatibility shell during migration |
@@ -92,20 +108,20 @@ Allowed labels:
 | Provider routing | Exists | Add health read model |
 | Dataset caches/search | Exists | Adapt into Dataset Intelligence |
 | Researcher proposal object | Exists, not durable workspace entity | Do not treat as full Hypothesis Workspace |
-| Hypothesis entity | Missing | `BACKEND REQUIRED` |
-| Durable queue | Missing | `BACKEND REQUIRED` |
-| Quartermaster | Missing | `BACKEND REQUIRED` |
-| Multisim adapter | Missing | `BACKEND REQUIRED` |
-| Atomic capacity reservation | Missing | `BACKEND REQUIRED` |
-| Preregistration | Missing | `BACKEND REQUIRED` |
-| Evidence packet entity | Missing | `BACKEND REQUIRED` |
-| Template family entity | Missing | `BACKEND REQUIRED` |
-| Provider credential pools | Missing | `BACKEND REQUIRED` |
-| Prosecutor | Missing | `BACKEND REQUIRED` |
-| Family Historian | Missing | `BACKEND REQUIRED` |
-| Experiment Statistician decision gate | Missing | `BACKEND REQUIRED` |
-| Submission Board | Missing | `BACKEND REQUIRED` |
-| Research Frontier | Missing | `BACKEND REQUIRED` |
+| Hypothesis entity | `core/entities/hypothesis.py` | Hypothesis Workspace read model; commands inert |
+| Durable queue | `core/queue/job_store.py` | Queue rows in the attention queue, read-only |
+| Quartermaster | `core/quartermaster/quartermaster.py` | Quartermaster Control Room, read-only |
+| Multisim adapter | `core/simulation/multisim_client.py` | Simulation Cockpit parent/child tree |
+| Atomic capacity reservation | `core/slot_manager.py` | Reservation ledger, read-only |
+| Preregistration | `core/entities/preregistration.py`, `core/governance/preregistration.py` | Preregistration tab; freezing is a backend command |
+| Evidence packet entity | `core/entities/evidence.py`, `core/evidence/` | Evidence drawer, immutable |
+| Template family entity | `TemplateFamily` in `core/entities/models.py` | Template Lab family/candidate split |
+| Provider credential pools | `core/security/credential_pool.py` | Provider health, fingerprints only |
+| Prosecutor | `core/council/prosecutor.py` | Council seat panel |
+| Family Historian | `core/governance/family_historian.py` | Council seat panel |
+| Experiment Statistician decision gate | `core/governance/experiment_statistician.py` | Statistical Governance panels |
+| Submission Board | `core/submission/board.py` | Submission Board; human approval only |
+| Research Frontier | `ResearchFrontierDTO`, projected in `core/readmodels/provider.py` | Research Frontier screen |
 
 The current `UnifiedDashboardPanel` is useful as a compatibility workbench because it already reads Trial Records and supports `ANALYZE TRIAL` and `RETRY FAILED`. It must not be mistaken for the completed AlphaForge cockpit.
 

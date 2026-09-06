@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-05T23:02:15.214833+00:00",
+  "generated_at": "2026-09-05T23:57:41.047332+00:00",
   "documents": [
     "AGENTS.md",
     "CLAUDE.md",
@@ -10,6 +10,7 @@
     "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
     "docs/REVIEW_PASSES.md",
     "docs/UI_DESIGN_SPECIFICATION.md",
+    "docs/UI_SPEC_CASE_MAP.md",
     "docs/backend/B0.md",
     "docs/backend/B0_5.md",
     "docs/backend/B0_5_RESULTS.md",
@@ -62,16 +63,16 @@
     "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md": "Status: architecture proposal for work after the current B0-B8 program is complete."
   },
   "counts": {
-    "path": 1529,
-    "claims": 4351,
-    "dir": 227,
+    "path": 1565,
+    "claims": 4466,
+    "dir": 234,
     "flag": 31,
-    "constant": 1019,
+    "constant": 1043,
     "call": 180,
     "class_member": 118,
     "table": 88,
     "dotted_call": 26,
-    "test_id": 1112,
+    "test_id": 1160,
     "module": 21
   },
   "max_unresolved": 127,
@@ -92,21 +93,21 @@
     },
     {
       "doc": "docs/UI_DESIGN_SPECIFICATION.md",
-      "line": 598,
+      "line": 614,
       "token": "VALIDATING",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/UI_DESIGN_SPECIFICATION.md",
-      "line": 601,
+      "line": 617,
       "token": "INVALID",
       "kind": "constant",
       "detail": "not defined and not a string literal in the code"
     },
     {
       "doc": "docs/UI_DESIGN_SPECIFICATION.md",
-      "line": 1541,
+      "line": 1557,
       "token": "ace_lib.py",
       "kind": "path",
       "detail": "no such file"
@@ -939,28 +940,28 @@
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1237,
+      "line": 1280,
       "token": "BUILD.md",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1311,
+      "line": 1354,
       "token": "ace_lib.py",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1413,
+      "line": 1456,
       "token": "tests/_probe_worldquant_capability.py",
       "kind": "path",
       "detail": "no such file"
     },
     {
       "doc": "docs/development_state.md",
-      "line": 1651,
+      "line": 1694,
       "token": "generation_two/BUILD.md",
       "kind": "path",
       "detail": "no such file"

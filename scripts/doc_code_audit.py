@@ -53,6 +53,13 @@ AUDITED_DOCS: tuple[str, ...] = (
     "docs/ARCHITECTURE.md",
     "docs/system_architecture.md",
     "docs/UI_DESIGN_SPECIFICATION.md",
+    #: The UI specification's acceptance-bar index, and the sibling of the three
+    #: `docs/backend/B*_SPEC_CASE_MAP.md` documents — which are audited only because they happen to
+    #: match `BACKEND_GLOB`. `tests/test_ui_spec_case_map.py` already resolves every
+    #: `tests/<module>.py::<function>` citation in it against the cited module's AST, which is
+    #: stricter than this script is; what this script adds is the rest of the prose, where
+    #: `approval_binding` and `LiveReadModelProvider` are claims about code that no test in it reads.
+    "docs/UI_SPEC_CASE_MAP.md",
     "docs/development_state.md",
     "docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md",
     "docs/CONFIRM.md",

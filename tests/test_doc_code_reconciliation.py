@@ -120,7 +120,7 @@ def test_the_document_still_has_every_section_a_test_or_a_comment_cites() -> Non
     without naming a section, so a deleted section turns those into citations of a document that no
     longer contains the finding — the exact failure mode F10 catalogues for missing files.
 
-    Twelve is a floor and not the count: the document is at F19. It is the range every one of those
+    Twelve is a floor and not the count: the document is at F21. It is the range every one of those
     unnamed citations was written against, and a later finding is protected by whatever cites it.
     """
     missing = [number for number in range(1, 13) if f"\n## F{number} — " not in TEXT]
@@ -311,8 +311,8 @@ def test_f12s_confirmation_axis_helpers_are_still_the_dead_copy() -> None:
 def test_the_audit_reports_no_more_than_its_recorded_ceiling() -> None:
     """`scripts/doc_code_audit.py` run for real, because a ceiling nobody measures is a comment.
 
-    Costs about one and a half seconds: it indexes every module in the code trees and resolves ~4,000
-    backticked tokens across 45 documents. That is worth paying on every run — the failure it catches
+    Costs about one and a half seconds: it indexes every module in the code trees and resolves ~4,500
+    backticked tokens across 47 documents. That is worth paying on every run — the failure it catches
     is a rename that orphans a documentation reference, and nothing else in the suite looks for one.
 
     `unparsed` is asserted empty separately from the count. A module that fails to parse silently

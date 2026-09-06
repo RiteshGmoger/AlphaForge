@@ -99,11 +99,13 @@ and the bounded advisory workers — below) · 8 (provider audit) ·
 9 (security, measured at the composed layer) · 12–16 · 11's first item (below).
 
 **Phases remaining:** the tail of 1 — read and reconcile the whole B0–B8 doc set,
-`docs/FOUNDATION.md`, `docs/system_architecture.md`,
-`docs/UI_DESIGN_SPECIFICATION.md` and every `B*_EXPANDED.md` and `B*_RESULTS.md`, recording every
-doc-vs-code discrepancy. Two are done: `docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`, all 2,278
-lines read, four findings, one of them a code defect (F17, below); and `AGENTS.md`, every claim
-accurate except one omission that mattered (F20, below) · 10 crash/recovery
+`docs/FOUNDATION.md`, `docs/system_architecture.md` and every `B*_EXPANDED.md` and
+`B*_RESULTS.md`, recording every doc-vs-code discrepancy. Three are done:
+`docs/POST_B8_LIVING_CONTROL_ARCHITECTURE.md`, all 2,278
+lines read, four findings, one of them a code defect (F17, below); `AGENTS.md`, every claim
+accurate except one omission that mattered (F20, below); and `docs/UI_DESIGN_SPECIFICATION.md`, all
+2,331 lines read, accurate about behaviour and wrong about its own status, with an acceptance bar of
+twenty-five criteria that no test could resolve (F21, below) · 10 crash/recovery
 at the boundaries not yet covered (a crash after packets exist but before assessment, a crash
 after gate rows are written, an unobserved outcome reaching quarantine through a real run, two
 processes over one store) · the rest of 11's research-quality audit · 17 the human-only checklist
@@ -245,6 +247,47 @@ a fourth gate that a charter never mentions fails too; mutation-proved against t
 Full write-up: F20 in `docs/DOC_CODE_RECONCILIATION.md`, which the finding also gave a thirteenth
 classification row — the mirror of class L, where the code's check is right and the document that
 governs its reader is the thing to fix.
+
+### What Phase 1's tail found in the specification for the surface the whole UX runs through
+
+`docs/UI_DESIGN_SPECIFICATION.md`, 2,331 lines, the largest document in the repository, read in full.
+Forty-four sections: thirty screens, fourteen hypothesis states, eleven simulation states, a
+twenty-eight-row command matrix, seven read-model DTOs, thirty-four events, and in §43 an acceptance
+bar of twenty-five numbered criteria.
+
+It is **accurate about behaviour and was wrong about its own status.** The screen content survives the
+read — §31's state matrices are the enums the shell renders, §32's rows are the command table it
+holds, §33's DTOs are `contracts.py`, §24's eight-step check order is the order the board applies.
+Line 3 nonetheless read "Design only. No code, UI files, or repository changes were made", and §2's
+Repository Reality table marked fourteen concepts `Missing` / `BACKEND REQUIRED`. Eighteen modules
+under `gui/alphaforge_ui/` implement the document, 114 tests across ten modules measure them, and all
+fourteen "missing" concepts resolve to modules — two of them (`core/queue/job_store.py`,
+`core/slot_manager.py`) are files the b8 gate pins by sha256, so the gate hashes code the
+specification called absent. Corrected with dated supersession notes, not silently rewritten.
+
+The half that could have cost something: `grep -rn "UI_DESIGN_SPECIFICATION" --include=*.py` over
+`core/ gui/ scripts/ tests/` returned **one** hit, the audit's own list of documents to audit, and no
+review gate names a single `gui/` test. So any of the 114 UI tests could have been renamed and all
+three gates would still have reported green — a whole-suite floor notices a deleted test because the
+count drops, and notices a renamed one not at all. §43 did have a test
+(`test_full_25_acceptance_criteria_have_direct_evidence`, found by measurement after this pass
+hypothesised the opposite), and every one of its twenty-five assertions runs against the fixture
+provider. What landed is the index the other three acceptance bars already have:
+`docs/UI_SPEC_CASE_MAP.md` plus `tests/test_ui_spec_case_map.py`, 5 tests — criterion count derived
+from §43's own numbering rather than written as `25`, citations resolved against the cited module's
+AST, tallies re-derived from the table, and a **substrate** column recording that 12 criteria have
+live-store evidence and 13 are fixture-only. The column exists because six defects in this repository
+(S-2…S-6, F17) lived in precisely that gap and none was visible from a fixture. Mutation-proved both
+ways. Full write-up: F21 in `docs/DOC_CODE_RECONCILIATION.md`.
+
+**Recorded, not fixed:** criteria 10, 19 and 23 are the genuine residue where a live-store assertion
+would say something new — writing them means building live council seats, a live chat read model and
+a live event emitter, which is implementation, not reconciliation.
+
+**Open for a human:** all fifteen of §42's "must wait for backend" contracts now exist under `core/`,
+measured, while the shell's commands are still inert by six tests. §42's gate has opened and nobody
+has decided whether the UI walks through it. `APPROVE_FINAL_SUBMISSION` must stay inert whatever is
+decided, because §32's own rule is that approval does not submit. Open question 13.
 
 ### What Phase 11's first item found, and what it did about it
 
@@ -795,7 +838,7 @@ Implementation and automated verification are complete for the B8 code scope, an
 acceptance bar is machine-checked rather than asserted. Full results, every recorded
 deviation and every open item: **`docs/backend/B8_RESULTS.md`**.
 
-Current real numbers, measured 2026-09-06: full repository `5117 passed, 1 skipped, 5
+Current real numbers, measured 2026-09-06: full repository `5122 passed, 1 skipped, 5
 pre-existing warnings` in 226.02s; the focused B8 pack (19 modules, including the gate's own
 tests) `1283 passed`; the expanded pair (`tests/test_b8_spec_cases.py` +
 `tests/test_b8_determinism_and_boundaries.py`) `18 passed`; B7's packs unchanged at `1591` and

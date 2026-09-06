@@ -2077,4 +2077,94 @@ names a command:
   `agent_coord.py`; whether it fails open as documented was measured in an earlier phase, not this
   one.
 
+## Phase 1 (tail) — The UI specification, read against the eighteen modules that implement it
+
+`docs/UI_DESIGN_SPECIFICATION.md`, 2,331 lines, read in full. It is the largest document in the
+repository and the only one that describes the surface the target UX actually runs through: forty-four
+sections covering thirty screens, a fourteen-state hypothesis matrix, a twenty-eight-row command
+table, seven read-model DTOs, thirty-four events, and — in §43 — an acceptance bar of twenty-five
+numbered criteria opening "The UI specification is satisfied only when:".
+
+### Surface read
+
+The document is **substantially accurate about behaviour** and was **wrong about its own status**. The
+screen-by-screen content survives the read: §31's fourteen hypothesis states and eleven simulation
+states are the enums the shell renders, §32's twenty-eight command rows are the command table the
+shell holds, §33's seven DTOs are the contracts in `gui/alphaforge_ui/contracts.py`, and §24's
+eight-step submission check order is the order the board applies. Where the document constrains
+behaviour it constrains it correctly, and two of its constraints are load-bearing enough that tests
+exist purely to keep them: that approval never submits (§32) and that no screen may print a
+probability of an alpha being real (§43.8).
+
+What the read measured against the tree:
+
+- **Eighteen modules** under `gui/alphaforge_ui/` implement it, and **114 tests across ten modules**
+  (`tests/test_alphaforge_ui_*.py`, `tests/test_gui_auth_boundary.py`) measure them. Both numbers are
+  now floors asserted by a test rather than sentences in a document.
+- **All fifteen of §42's "must wait for backend" contracts now exist under `core/`**, each resolving
+  to at least three modules. §42's precondition has been satisfied since the document was written.
+- **§43's twenty-five criteria did have a test** —
+  `tests/test_alphaforge_ui_part6.py::test_full_25_acceptance_criteria_have_direct_evidence` asserts
+  all twenty-five in one function. This was measured *after* forming the opposite hypothesis, and it
+  is the reason the finding below is narrower than the one this phase went looking for: the coverage
+  exists, and what it lacked was resolvability and a second substrate.
+- **Every assertion in that test runs against `FixtureReadModelProvider`.** Twelve of the
+  twenty-five have live-store evidence elsewhere, in
+  `tests/test_alphaforge_ui_live_provider.py`; thirteen do not.
+
+### F21 — the status line denied the code existed, and the acceptance bar had no index — **fixed**
+
+Two halves, and the second is the one that could have cost something.
+
+- **The stale half (class K).** Line 3 read "Design only. No code, UI files, or repository changes
+  were made", and §2's Repository Reality table marked fourteen concepts `Missing` /
+  `BACKEND REQUIRED`. All fourteen resolve to modules — pinned one at a time, not inferred from B0–B8
+  having shipped — and two of the fourteen (`core/queue/job_store.py`, `core/slot_manager.py`) are
+  members of the b8 gate's `FROZEN_PATHS`, so the gate hashes files the specification called missing.
+  Corrected with dated supersession notes rather than a silent rewrite: a status line that is deleted
+  instead of superseded leaves the question of whether the document is a proposal unanswerable again.
+- **The half that mattered (class L).** `grep -rn "UI_DESIGN_SPECIFICATION" --include=*.py` over
+  `core/ gui/ scripts/ tests/` returned exactly one hit — `scripts/doc_code_audit.py`'s own list of
+  documents to audit. No review gate names a single `gui/` test. So **any of the 114 UI tests could
+  have been renamed and all three gates would still have reported green**: the whole-suite floor
+  notices a *deleted* test, because the count drops, and notices a *renamed* one not at all. That is
+  precisely the rot the three backend maps resolve their citations against the cited module's AST to
+  prevent, and the surface it was missing from is the one the target UX runs through.
+
+Fixed in the shape this repository already uses for an acceptance bar: `docs/UI_SPEC_CASE_MAP.md`
+plus `tests/test_ui_spec_case_map.py`, which parses it. Criterion count is derived from §43's own
+numbering rather than written as `25`, so renumbering the specification fails the test instead of
+quietly shrinking the bar; citations resolve against the AST; the closing tallies are re-derived from
+the table. The map carries a **substrate** column — `FIXTURE` or `BOTH` — because six defects in this
+repository lived in exactly the gap it names (S-2 … S-6 in role 5, and F17) and not one of them was
+visible from a fixture. Mutation-proved in both directions: renaming a cited test fails the citation
+test, deleting a criterion row fails both the coverage test and the tally test.
+
+### Recorded, not fixed — three criteria whose live half would say something new
+
+Of the thirteen `FIXTURE`-only criteria, ten are correctly fixture-only: 4, 5, 6, 15 and 17 assert
+that *present* data is presented correctly and separately, which is vacuous on an empty store, and 8,
+11, 21, 24 and 25 are read off source, route tables or command tables rather than off a provider.
+That leaves **10, 19 and 23** — model agreement not shown as proof, chat confirmation, event replay —
+where a live-store assertion would genuinely say something the fixture one does not, and none exists.
+Writing them means building live council seats, a live chat read model and a live event emitter: that
+is implementation, not reconciliation, and doing it here would be inventing scope inside a review
+pass.
+
+### Not checked by this phase
+
+- **Whether the shell's commands should become functional now that §42's fifteen contracts exist.**
+  This is a scope decision with an owner, and it is recorded as open question 13 in
+  `docs/DOC_CODE_RECONCILIATION.md` rather than settled here.
+  `APPROVE_FINAL_SUBMISSION` must stay inert whatever is decided, because §32's own rule is that
+  approval does not submit; the question is about the other fourteen.
+- **Whether `tests/test_alphaforge_ui_live_provider.py` belongs inside the b8 gate.** `CLAUDE.md`
+  declares `gui/alphaforge_ui/provider_adapter.py` to be B8 scope, but the gate's `inventory` check
+  globs `test_b8_*.py`, so the module that tests it cannot be added under the naming convention as it
+  stands. Renaming a test module to move it between gates is a change to gate scope, which is not
+  this phase's to make.
+- **§37's visual design system and §38's accessibility rules.** Colour tokens, contrast ratios and
+  focus order are assertions about rendered output; the tests measure the palette module's values, not
+  what a terminal draws. Nothing here contradicts them and nothing here proves them.
+
 

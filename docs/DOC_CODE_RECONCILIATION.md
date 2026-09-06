@@ -15,17 +15,17 @@ against this repository.
 python scripts/doc_code_audit.py          # RESULT + a finding per line, evidence JSON written
 ```
 
-`scripts/doc_code_audit.py` reads 45 documents, extracts every backticked token that *looks
+`scripts/doc_code_audit.py` reads 47 documents, extracts every backticked token that *looks
 like* a reference to this repository — a path, a `CONSTANT`, a `Class.member`, a `call()`, a
 `prefix_table` — and resolves it against the code's AST plus every string literal in `core/`,
 `gui/`, `scripts/` and `tests/`. Last run:
 
 | | |
 |---|---|
-| documents audited | 45 |
-| claims resolved | 3,977 |
+| documents audited | 47 |
+| claims resolved | 4,466 |
 | unresolved, counted | 127 |
-| unresolved, forward-looking (not counted) | 65 |
+| unresolved, forward-looking (not counted) | 67 |
 | documents that failed to parse | 0 |
 
 `MAX_UNRESOLVED` in that script is a **ceiling that only comes down**, and it is `127` — the
@@ -566,7 +566,7 @@ The three review gates each hold the same whole-suite floor as a private constan
 
 | File | Constant |
 |---|---|
-| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5117, max_warnings=5)` |
+| `scripts/b6_review_gate.py` | `FULL = GateStep(..., min_passed=5122, max_warnings=5)` |
 | `scripts/b7_review_gate.py` | same |
 | `scripts/b8_review_gate.py` | same |
 
@@ -921,6 +921,106 @@ gate.
 `scripts/doc_code_audit.py:49` audits `AGENTS.md` and does not treat it as forward-looking, so
 every name added resolves: unresolved stayed at 127 with no `AGENTS.md` findings.
 
+## F21 — the UI specification says it describes nothing built, and its acceptance bar had no index (class K/L, fixed)
+
+`docs/UI_DESIGN_SPECIFICATION.md` is 2,331 lines and 44 sections. Two things were wrong with it, and
+the second is the one that mattered.
+
+### The stale half (class K)
+
+Line 3 read **"Status: Design only. No code, UI files, or repository changes were made."**
+`gui/alphaforge_ui/` holds eighteen modules that implement this exact document — `shell.py`,
+`part2`–`part7`, `contracts.py`, `fixtures.py`, `provider_adapter.py`, `attention.py`, `portfolio.py`,
+`components.py`, `palette.py`, `density.py`, `layout_state.py`, `search.py`, `__init__.py` — and 114
+tests across ten modules measure them. The sentence is the worst kind of stale status: it tells a
+reader that everything below it is a proposal, and under that reading not one of §43's twenty-five
+acceptance criteria is anybody's obligation.
+
+§2's "Repository Reality" table has the same shape of error, fourteen times. Every row it marks
+`Missing` / `BACKEND REQUIRED` now resolves to a module, measured row by row rather than inferred
+from B0–B8 having shipped: Hypothesis entity → `core/entities/hypothesis.py`; Durable queue →
+`core/queue/job_store.py`; Quartermaster → `core/quartermaster/quartermaster.py`; Multisim adapter →
+`core/simulation/multisim_client.py`; Atomic capacity reservation → `core/slot_manager.py`;
+Preregistration → `core/entities/preregistration.py` and `core/governance/preregistration.py`;
+Evidence packet entity → `core/entities/evidence.py` and `core/evidence/`; Template family entity →
+`TemplateFamily` in `core/entities/models.py`; Provider credential pools →
+`core/security/credential_pool.py`; Prosecutor → `core/council/prosecutor.py`; Family Historian →
+`core/governance/family_historian.py`; Experiment Statistician decision gate →
+`core/governance/experiment_statistician.py`; Submission Board → `core/submission/board.py`;
+Research Frontier → `ResearchFrontierDTO`, projected in `core/readmodels/provider.py`. The table's ten
+`Exists` rows were re-checked in the same sweep and are unchanged. Two of the fourteen are
+`FROZEN_PATHS` members of B8's gate, which is a second, independent confirmation that they exist.
+
+The document is correctly **not** in `scripts/doc_code_audit.py`'s `FORWARD_LOOKING` set. That set's
+own docstring says a promoted document's row must be deleted "and the ceiling rises to meet it — which
+is the intended failure", so the audit was right and the status line was the thing that was wrong.
+
+### The half that mattered (class L)
+
+§43 opens "The UI specification is satisfied only when:" and lists twenty-five criteria. That is an
+acceptance bar in the same shape as B6/B7/B8 §36.1 — and it was the only one in this repository with
+no evidence index. Measured: **nothing in the tree named `docs/UI_DESIGN_SPECIFICATION.md` except
+`scripts/doc_code_audit.py`'s own list of documents to audit**, and no review gate names a single
+`gui/` test module. B8's gate declares `gui/alphaforge_ui/provider_adapter.py` to be B8 scope
+(`CLAUDE.md`), yet its focused step is nineteen `tests/test_b8_*.py` modules and its `inventory` check
+globs `test_b8_*.py`, so the module that tests `provider_adapter.py` —
+`tests/test_alphaforge_ui_live_provider.py` — cannot be added to the gate that governs it under the
+naming convention as it stands.
+
+The consequence is precise: **any of the 114 UI tests could have been renamed and all three gates
+would still have reported green.** The whole-suite floor notices a *deleted* test, because the count
+drops; it notices a *renamed* one not at all. Resolving citations against the AST is exactly what the
+three backend maps do to prevent this, and the surface it was missing from is the one the target UX
+runs through.
+
+### Fix
+
+New `docs/UI_SPEC_CASE_MAP.md`, parsed by new `tests/test_ui_spec_case_map.py` (5 tests). Every one of
+§43's twenty-five criteria maps to the test functions that measure it, each resolved against the cited
+module's AST. The count is read out of §43's own numbering rather than written as `25`, so renumbering
+the specification fails the guard instead of silently shrinking the bar; both directions are checked,
+because an invented row reads as coverage of a requirement nobody wrote.
+
+The map carries a **substrate** column, and it is the part worth a reviewer's time. Twelve criteria
+have evidence on both the fixture provider and `LiveReadModelProvider` over empty real stores;
+thirteen have fixture evidence only. That distinction is not pedantry — six defects in this repository
+lived in exactly that gap (S-2 … S-6 and F17), and none was visible from a fixture.
+`tests/test_alphaforge_ui_part6.py::test_full_25_acceptance_criteria_have_direct_evidence` asserts all
+twenty-five in one function and every assertion in it is on the fixture provider; the map does not
+weaken that test, it records which rows have only that half.
+
+Three divergences are recorded in the map. Two are correct by construction: for ten of the thirteen
+fixture-only rows a live assertion would be vacuous or does not apply (they are read off source and
+route tables, not off a provider), and criterion 13 cannot be asserted in §43's own form on an empty
+store because `approval_binding` *refuses* rather than returning a binding. **Criteria 10, 19 and 23
+are the real residue** — model agreement not shown as proof, chat confirmation, event replay — where a
+live-store assertion would say something the fixture one does not and none exists. Recorded, not
+fixed: building them means building live council seats, a live chat read model and a live event
+emitter, which is implementation rather than reconciliation.
+
+Divergence 3 is the third, and it is an open question rather than a divergence to close — see open
+question 13 below.
+
+### The new document is audited, and one word in it had to change spelling to keep it honest
+
+`docs/UI_SPEC_CASE_MAP.md` is in `scripts/doc_code_audit.py`'s `AUDITED_DOCS`. The three backend spec
+case maps are audited only because they happen to match `BACKEND_GLOB`, and leaving the fourth out
+would have made it the one evidence index whose *prose* nothing checks: its citations are resolved
+against the AST by its own test, but `approval_binding`, `LiveReadModelProvider` and the fifteen
+command names are claims that test never reads. Measured after adding it: 47 documents, 4,466 claims
+resolved, unresolved unchanged at 127 — the map contributed **no** unresolved name.
+
+It cost one spelling change. The substrate words were first written as `` `BOTH` `` and
+`` `FIXTURE` ``, and a backticked ALL-CAPS token is read by the audit as a claim that a constant of
+that name exists. `FIXTURE` does exist — `gui/alphaforge_ui/contracts.py:358` defaults `actor_type` to
+it — but `BOTH` exists nowhere except as a string literal inside
+`tests/test_ui_spec_case_map.py`, the module that parses the map. That is the circularity
+`NON_DEFINING_MODULES` was added to refuse, arriving from the other end: documentation satisfied by
+the test whose subject is that documentation. Both words are now **bold** rather than code-quoted in
+the map, which is what they are — values in a column of this document, not names in the code — and the
+tally guard anchors on the bold form. The alternative, listing the new test as non-defining, would have
+pushed the unresolved count to 128 against a ceiling that only comes down.
+
 ## What changed in code during this pass
 
 Everything else above is recorded, not fixed. These are the exceptions:
@@ -1003,6 +1103,25 @@ None of these can be closed by reading more code.
     `docs/REVIEW_PASSES.md`: the runtime refuses to echo `hypothesis_text` onto a *local* rendered
     surface and two registered tests hold that refusal, while the same string is egressed here.
     Different threat models, defensible either way — but only one of the two has been ruled on.
+13. **§42's gate has opened and nobody has decided whether the UI walks through it.**
+    `docs/UI_DESIGN_SPECIFICATION.md` §42 lists fifteen commands under "Do not make these functional
+    in the UI until their contracts exist." Measured 2026-09-06: all fifteen contracts exist under
+    `core/` — `START_RESEARCH`, `FREEZE_PREREGISTRATION`, `GENERATE_TEMPLATES`,
+    `APPROVE_TEMPLATE_SET`, `START_CAMPAIGN`, `PAUSE_HYPOTHESIS`, `RESUME_HYPOTHESIS`,
+    `STOP_HYPOTHESIS`, `KILL_HYPOTHESIS`, `REVIVE_HYPOTHESIS`, `CANCEL_QUEUED_JOB`,
+    `RETRY_FAILED_JOB`, `RECONCILE_EXTERNAL_STATE`, `APPROVE_FINAL_SUBMISSION`, `AUTHORIZE_SWEEP` —
+    each in at least three modules, pinned by
+    `tests/test_ui_spec_case_map.py::test_every_command_contract_divergence_3_names_really_exists`.
+    The AlphaForge shell's commands are nonetheless still inert, held there by six tests
+    (`UI_SPEC_CASE_MAP.md` row 25).
+
+    This is a scope decision, not a defect, and it is stated here rather than acted on because it is
+    the one question in this pass whose answer changes what the product *is*. The executable path
+    today is the legacy route (§43 criterion 21) and `core/runtime/wiring.py`; the target UX's START
+    therefore lives on the legacy screen while the cockpit that documents it is a viewer.
+    `APPROVE_FINAL_SUBMISSION` must stay inert whatever is decided — §32's own rule is that approval
+    does not submit, and a live WorldQuant submission is human-owned. The question is about the other
+    fourteen.
 
 ## The ceiling
 
